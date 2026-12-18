@@ -7,7 +7,9 @@
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "pdfs:scan": "node scripts/generate-pdf-manifest.mjs"
+    "pdfs:scan": "node scripts/generate-pdf-manifest.mjs",
+    "predev": "npm run pdfs:scan",
+    "prebuild": "npm run pdfs:scan"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.0",
