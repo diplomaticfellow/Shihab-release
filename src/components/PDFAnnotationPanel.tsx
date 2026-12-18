@@ -532,7 +532,7 @@ export function PDFAnnotationPanel({pdfUrl,pdfFilename,annotations,onAddAnnotati
               playerReady={false}
               onAddAnnotation={(input) => onAddAnnotation(input)}
               onUpdateText={(id, updates) => onUpdateAnnotation(id, updates)}
-              onDeleteAnnotation={(id) => onDeleteAnnotation(pdfFilename, id)}
+              onDeleteAnnotation={(id) => onDeleteAnnotation(id)}
               onJumpToLectureTimestamp={() => {}}
               registerPageElement={registerPageElement}
             />
