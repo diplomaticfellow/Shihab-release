@@ -136,7 +136,6 @@ export function PDFAnnotationPanel({pdfUrl,pdfFilename,annotations,onAddAnnotati
   useEffect(() => {
     if (typeof window === "undefined") return;
     let cancelled = false;
-    let loadedDoc: PDFDocumentProxy | null = null;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let loadingTask: any = null;
 
@@ -167,7 +166,6 @@ export function PDFAnnotationPanel({pdfUrl,pdfFilename,annotations,onAddAnnotati
           }
           return;
         }
-        loadedDoc = doc;
 
         const firstPage = await doc.getPage(1);
         const vp = firstPage.getViewport({ scale: 1 });
@@ -191,10 +189,6 @@ export function PDFAnnotationPanel({pdfUrl,pdfFilename,annotations,onAddAnnotati
       // Cancel the in-flight load task (works whether promise resolved or not)
       if (loadingTask && typeof loadingTask.destroy === "function") {
         loadingTask.destroy().catch(() => {});
-      }
-      // Also destroy the resolved doc if it exists
-      if (loadedDoc && typeof loadedDoc.destroy === "function") {
-        loadedDoc.destroy().catch(() => {});
       }
     };
   }, [pdfUrl]);
