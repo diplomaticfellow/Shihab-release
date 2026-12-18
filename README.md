@@ -11,14 +11,13 @@ Standalone sandbox for the PDF.js reader and annotation features extracted from 
 - Browser-local annotation persistence per PDF
 
 ## Add PDFs
-Place PDFs anywhere inside `public/pdfs/` (subfolders are supported), then run:
+Place PDFs anywhere inside `public/pdfs/` (subfolders are supported). The manifest scan runs automatically before both `npm run dev` and `npm run build`. To run the scan manually:
 
 ```bash
 npm run pdfs:scan
-npm run dev
 ```
 
-The scan script regenerates `src/pdf-manifest.json`. Restart Vite after adding PDFs. Commit both the PDF files and regenerated manifest to make them available on the deployed site.
+The scan script recursively regenerates `src/pdf-manifest.json`. All discovered files appear in the website library and can be selected in the sidebar. For local development, restart the Vite server after adding PDFs (or run `npm run pdfs:scan` to update the manifest while it is running). Commit the PDFs; the production build regenerates the manifest automatically.
 
 ## Run
 
