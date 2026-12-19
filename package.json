@@ -9,11 +9,12 @@
     "preview": "vite preview --host 0.0.0.0",
     "pdfs:scan": "node scripts/generate-pdf-manifest.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "predev": "npm run pdfs:scan",
-    "prebuild": "npm run pdfs:scan",
+    "predev": "npm run pdfs:scan && npm run pdfjs:assets",
+    "prebuild": "npm run pdfs:scan && npm run pdfjs:assets",
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build"
+    "desktop:build": "tauri build",
+    "pdfjs:assets": "node scripts/copy-pdfjs-assets.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.0",
