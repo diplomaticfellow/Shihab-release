@@ -283,7 +283,7 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .reader-mark-area { position: absolute; inset: 0; border: 2px dashed; background: #7aa2f714; }
 .reader-mark-underline-visual { position: absolute; height: 3px; border-radius: 3px; transform-origin: left center; pointer-events: none; }
 .reader-mark-symbol-visual { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: visible; font-weight: 850; line-height: 1; text-shadow: 0 1px 2px #fff, 0 0 4px #fff; white-space: nowrap; pointer-events: none; }
-.reader-mark-text-visual { position: absolute; inset: 0; overflow: hidden; padding: 5px 7px; border-radius: 3px; background: #ffffffd9; color: #202335; font-size: 12px; line-height: 1.45; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
+.reader-mark-text-visual { position: absolute; inset: 0; overflow: hidden; padding: 5px 7px; border-radius: 3px; background: #ffffffd9; color: #202335; font-size: 12px; line-height: 1.45; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: auto; user-select: text; }
 .reader-mark-image-visual { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .reader-resize-handle { position: absolute; z-index: 8; width: 9px; height: 9px; padding: 0; border: 1px solid #fff; border-radius: 2px; background: #bb9af7; box-shadow: 0 1px 3px #0008; touch-action: none; }
 .handle-nw { left: -5px; top: -5px; cursor: nwse-resize; }
@@ -449,3 +449,67 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 @media (max-width: 560px) {
   .library-setup-card { margin: 28px auto; padding: 20px; }
 }
+
+/* Narrow desktop windows: keep the reader controls on their own row.
+   The revision control must never share coordinates with the pin action. */
+@media (max-width: 1180px) {
+  .reader-toolbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px 12px;
+    padding: 8px 12px;
+  }
+  .reader-toolbar .reader-back { grid-column: 1; grid-row: 1; order: 0; }
+  .reader-toolbar .reader-title { grid-column: 2; grid-row: 1; width: 100%; min-width: 0; flex: none; order: 0; padding: 0; }
+  .reader-toolbar .reader-controls {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    margin: 0;
+  }
+  .reader-controls > * { position: relative; flex: 0 0 auto; }
+  .reader-controls .add-pin-button { margin: 0; }
+}
+
+@media (max-width: 900px) {
+  .reader-controls .revision-toggle span { display: none !important; }
+  .reader-controls .revision-toggle { width: 38px; min-width: 38px; padding: 0; justify-content: center; }
+  .reader-controls .add-pin-button { max-width: 190px; overflow: hidden; padding: 0 9px; text-overflow: ellipsis; }
+}
+
+.reader-mark-text-visual[contenteditable="true"] {
+  pointer-events: auto;
+  user-select: text;
+  overflow: auto;
+  cursor: text;
+}
+
+.reader-text-drag-handle {
+  position: absolute;
+  z-index: 13;
+  top: -25px;
+  left: 50%;
+  display: grid;
+  width: 25px;
+  height: 21px;
+  place-items: center;
+  transform: translateX(-50%);
+  padding: 0;
+  border: 1px solid #70619a;
+  border-radius: 5px;
+  background: #26243a;
+  color: #d7c8ff;
+  box-shadow: 0 2px 6px #0008;
+  cursor: move;
+  touch-action: none;
+}
+.reader-text-drag-handle:hover { border-color: #bb9af7; background: #453961; color: #fff; }
+.reader-mark-text-visual[contenteditable="true"]:focus { outline: 1px dashed #7aa2f7; outline-offset: 2px; }
