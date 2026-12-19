@@ -217,6 +217,27 @@ async fn save_library_document(
 }
 
 #[tauri::command]
+async fn replace_library_reading_copy(
+    app: AppHandle,
+    id: String,
+    reading_bytes: Vec<u8>,
+) -> Result<(), String> {
+    let id = safe_id(&id)?.to_string();
+    if !has_pdf_header(&reading_bytes) {
+        return Err("The rebuilt reading copy is not a valid PDF.".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = library_root(&app)?.join("documents").join(id);
+        if !folder.is_dir() || !folder.join("original.pdf").is_file() {
+            return Err("The original source PDF is missing from this library document.".to_string());
+        }
+        write_bytes_safely(&folder.join("reading.pdf"), &reading_bytes)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn read_library_pdf(app: AppHandle, id: String, kind: String) -> Result<Vec<u8>, String> {
     let id = safe_id(&id)?.to_string();
     let filename = match kind.as_str() {
@@ -277,6 +298,7 @@ pub fn run() {
             set_library_root,
             list_library_documents,
             save_library_document,
+            replace_library_reading_copy,
             read_library_pdf,
             load_document_study_data,
             save_document_study_data
