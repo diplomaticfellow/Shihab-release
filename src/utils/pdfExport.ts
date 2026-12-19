@@ -93,7 +93,7 @@ export async function buildAnnotatedPdfBytes(originalPdfBytes:ArrayBuffer|Uint8A
    const x=annotation.x*pageWidth,w=Math.max(2,annotation.w*pageWidth),h=Math.max(2,annotation.h*pageHeight),y=pageHeight-(annotation.y+annotation.h)*pageHeight;
    page.drawRectangle({x,y:Math.max(0,y),width:w,height:h,color,opacity:.42});
   }else if(annotation.type==="underline"){
-   page.drawLine({start:{x:annotation.x1*pageWidth,y:pageHeight-annotation.y1*pageHeight},end:{x:annotation.x2*pageWidth,y:pageHeight-annotation.y2*pageHeight},thickness:2,color,opacity:.9});
+   page.drawLine({start:{x:annotation.x1*pageWidth,y:pageHeight-annotation.y1*pageHeight},end:{x:annotation.x2*pageWidth,y:pageHeight-annotation.y1*pageHeight},thickness:2,color,opacity:.9});
   }else if(annotation.type==="bracket"){
    bracketPath(page,annotation.x,annotation.y,annotation.w,annotation.h,pageWidth,pageHeight,color);
   }else if(annotation.type==="crop"){
