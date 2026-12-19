@@ -3,7 +3,7 @@
 ## Implemented
 
 - Tauri 2 wraps the existing React + TypeScript Study Lab interface.
-- PDF.js CMaps, standard-font data and decoder WASM are copied from the installed package into `public/pdfjs` before dev/build; the desktop app does not rely on a public CDN for PDF rendering resources.
+- PDF.js CMaps, standard-font data, decoder WASM and ICC colour profiles are copied from the installed package into `public/pdfjs` before dev/build; the desktop app does not rely on a public CDN for PDF rendering resources.
 - Previously imported PDFs can rebuild their rasterized `reading.pdf` from the preserved `original.pdf` without deleting their pins or annotations.
 - The Windows window is resizable, starts at 1440 × 920, and has a 720 × 520 minimum size.
 - Existing responsive CSS breakpoints remain in place.
@@ -31,7 +31,7 @@ Study Lab library/
 - `document.json` is per-document index metadata used to recover a missing or damaged library index.
 - `library-index.json` lists documents for the library dashboard.
 
-Metadata and PDF files are written through temporary-file replacement. Per-document study writes are serialised in the frontend to prevent older writes overwriting newer annotations. The native backend validates document IDs before composing paths. PDF.js rasterization now uses the bundled CMap, standard-font and decoder assets rather than CDN URLs.
+Metadata and PDF files are written through temporary-file replacement. Per-document study writes are serialised in the frontend to prevent older writes overwriting newer annotations. The native backend validates document IDs before composing paths. PDF.js rasterization now uses the bundled CMap, standard-font, WebAssembly decoder and ICC profile assets rather than CDN URLs.
 
 The browser development build continues to use its existing IndexedDB/localStorage adapter. Native production builds use Tauri filesystem commands.
 
