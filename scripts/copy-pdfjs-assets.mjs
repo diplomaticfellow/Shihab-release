@@ -11,10 +11,9 @@ for (const resource of resources) {
   try {
     await access(source);
   } catch {
-    if (resource === "wasm") continue;
     throw new Error(
-      "PDF.js asset folder is missing: " + source +
-      ". Reinstall dependencies before building Study Lab."
+      "Required PDF.js asset folder is missing: " + source +
+      ". Reinstall dependencies before building Study Lab. CMaps, standard fonts and WebAssembly image decoders are required for reliable multilingual PDF rendering."
     );
   }
   await mkdir(path.dirname(target), { recursive: true });
