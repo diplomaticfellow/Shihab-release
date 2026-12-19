@@ -3,7 +3,7 @@ import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist/types/src/displa
 import {
   ArrowLeft, MapPin, Minus, Plus, MousePointer, Highlighter, Underline, Brackets, Grip,
   Square, Check, ArrowRight, Star, Type, ImagePlus, Crop, Trash2, X, Save,
-  Download, PanelLeft, Lock, Unlock, Bold, Italic, Quote, AlignLeft, AlignCenter, AlignRight
+  Download, PanelLeft, Lock, Unlock, Bold, Italic, Quote, AlignLeft, AlignCenter, AlignRight, RefreshCw
 } from "lucide-react";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import type { StudyPin } from "../utils/pinNotes";
@@ -36,6 +36,7 @@ interface Props {
   onDeleteMark: (id: string) => void;
   onDeleteAllMarks: () => void;
   onBack: () => void;
+  onRebuildReadingCopy?: () => void;
 }
 
 const MARK_TOOLS: { id: MarkTool; label: string; icon: React.ReactNode }[] = [
@@ -472,7 +473,7 @@ function PageSurface({
 
 export function PDFReader({
   title, pdfUrl, pageNumber, onPageChange, pins, isAddingPin, onToggleAddPin, onPlacePin, onOpenPin,
-  marks, onAddMark, onUpdateMark, onDeleteMark, onDeleteAllMarks, onBack
+  marks, onAddMark, onUpdateMark, onDeleteMark, onDeleteAllMarks, onBack, onRebuildReadingCopy
 }: Props) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const pageRefs = useRef<Record<number, HTMLDivElement | null>>({});
@@ -663,6 +664,7 @@ export function PDFReader({
           <span className="reader-zoom">{Math.round(zoom * 100)}%</span>
           <button type="button" onClick={() => setZoom(value => Math.min(4, +(value + .1).toFixed(2)))} disabled={zoom >= 4} title="Zoom in"><Plus size={16}/></button>
           <button type="button" onClick={() => void exportMarks()} disabled={exporting || loading || !marks.length} title="Download PDF with annotations"><Download size={15}/></button>
+          {onRebuildReadingCopy && <button type="button" onClick={onRebuildReadingCopy} disabled={loading} title="Rebuild the reading copy from the original PDF (refresh Arabic font and encoding rendering)"><RefreshCw size={15}/></button>}
           <button type="button" className={showRevisionGuide ? "revision-toggle active" : "revision-toggle"} onClick={() => setShowRevisionGuide(value => !value)} title="Show or hide revision guide"><PanelLeft size={15}/><span>Revision guide</span></button>
           <button type="button" className={isAddingPin ? "add-pin-button active" : "add-pin-button"} onClick={onToggleAddPin}><MapPin size={15}/>{isAddingPin ? "Click page to place pin" : "Add numbered pin"}</button>
         </div>
