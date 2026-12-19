@@ -82,7 +82,8 @@ export async function rasterizePdfForLibrary(
   ...getLocalPDFJSAssetUrls(),
   cMapPacked:true,
   useWorkerFetch:true,
-  useSystemFonts:true
+  useSystemFonts:true,
+  useWasm:true
  });
 
  let source:Awaited<typeof loadingTask.promise>|undefined;
