@@ -7,7 +7,7 @@ import { rasterizePdfForLibrary } from "./utils/pdfRasterizer";
 import { loadLocalPDFs, loadWorkspace, saveLocalPDF } from "./utils/workspaceStorage";
 import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } from "./utils/pinNotes";
 import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks";
-import { chooseNativeLibraryFolder, getNativeLibraryRoot, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot } from "./utils/nativeLibrary";
+import { chooseNativeLibraryFolder, getNativeLibraryRoot, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot } from "./utils/nativeLibrary";
 
 interface PDFEntry {
   id: string;
@@ -168,6 +168,7 @@ function App() {
   const [uploading, setUploading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState("");
   const [preparingSource, setPreparingSource] = useState(false);
+  const [preparingMessage, setPreparingMessage] = useState("Converting pages into a consistent image-only PDF…");
   const [sourceError, setSourceError] = useState("");
   const [dialog, setDialog] = useState<PinDialog | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
@@ -513,6 +514,33 @@ function App() {
     }
   };
 
+  const rebuildReadingCopy = async () => {
+    if (!selectedFile?.id.startsWith("native:")) return;
+    const documentId = selectedFile.id.slice("native:".length);
+    setPreparingSource(true);
+    setPreparingMessage("Opening the original PDF…");
+    try {
+      const original = await readNativeDocumentPdf(documentId, "original");
+      const source = new File([original], selectedFile.name, { type: "application/pdf" });
+      const rebuilt = await rasterizePdfForLibrary(source, (page, total) => {
+        setPreparingMessage("Rebuilding reading copy · page " + page + " of " + total);
+      });
+      setPreparingMessage("Saving the rebuilt reading copy…");
+      await replaceNativeReadingCopy(documentId, rebuilt);
+      const refreshed = await readNativeDocumentPdf(documentId, "reading");
+      const nextUrl = URL.createObjectURL(refreshed);
+      const oldUrl = localUrls[selectedFile.id];
+      setLocalUrls(current => ({ ...current, [selectedFile.id]: nextUrl }));
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      setUploadStatus("Rebuilt " + selectedFile.name + " from its original PDF. Your pins and annotations were preserved.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not rebuild this PDF reading copy.";
+      setUploadStatus("Reading copy was not replaced. The original PDF and existing notes remain unchanged. " + message);
+    } finally {
+      setPreparingSource(false);
+    }
+  };
+
   const openMarkSearchResult = (fileId: string, mark: PDFMark) => {
     const file = files.find(item => item.id === fileId);
     if (!file) return;
@@ -631,7 +659,7 @@ function App() {
 
       {mode === "study" && selectedFile && (
         preparingSource ? (
-          <div className="reader-preparing"><div className="spinner"/><strong>Preparing document</strong><span>Converting pages into a consistent image-only PDF…</span></div>
+          <div className="reader-preparing"><div className="spinner"/><strong>Preparing document</strong><span>{preparingMessage}</span></div>
         ) : sourceError ? (
           <div className="reader-preparing reader-preparing-error"><strong>Could not open this PDF</strong><span>{sourceError}</span><button type="button" onClick={() => setMode("library")}>Back to library</button></div>
         ) : localUrls[selectedFile.id] ? (
@@ -651,6 +679,7 @@ function App() {
             onDeleteMark={id => deleteMark(selectedFile.id, id)}
             onDeleteAllMarks={() => deleteAllMarks(selectedFile.id)}
             onBack={() => { setIsAddingPin(false); setDialog(null); setMode("library"); }}
+            onRebuildReadingCopy={selectedFile.id.startsWith("native:") ? () => void rebuildReadingCopy() : undefined}
           />
         ) : (
           <div className="reader-preparing"><div className="spinner"/><strong>Loading document</strong><span>Getting the rasterized reading copy…</span></div>
