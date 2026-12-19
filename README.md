@@ -33,7 +33,9 @@ Available page annotations:
 - Highlights, underlines, brackets and area markers. An area marker is a dashed outline around a region; it does not crop or remove page content.
 - Revision symbols: must-revise tick, important square, read-passage arrow, optional arrow, graded stars and memorise marker.
 - Continuous page scrolling, zoom controls and desktop trackpad pinch zoom. Every annotation type can be moved and resized. Optional locks are available for highlights, brackets, area markers, text and images.
-- PDF text is edited inline on the page, with contextual controls for font size, bold, italic, underline, quote styling and alignment. Only numbered pins open the separate note dialog.
+- PDF text annotations are clicked to edit, with formatting controls for size, bold, italic, underline, quote styling and alignment. A dedicated grip moves the text box and resize handles change its size. Only numbered pins open the separate note dialog.
+- Underline marks always stay horizontal (0°), including after moving, resizing, migration and PDF export.
+- PDF.js CMaps, standard fonts and decoder WASM files are bundled locally. Import and rasterization do not depend on fetching PDF rendering assets from a public CDN, so the native app can render supported Arabic/encoded PDFs while offline. Previously imported native PDFs can use **Rebuild reading copy** to rasterize again from their preserved originals.
 - Pin-linked notes use rich text with headings, bold, italic, underline, strikethrough, highlight, quote blocks, lists, undo and redo.
 - The collapsible Revision guide groups pages by symbol. Tick pages are the bookmark list (highest-priority must-revise material); memorise, important, passage and optional marks have their own page filters.
 - **Delete all annotations** removes PDF annotations from the current document after confirmation. It deliberately keeps numbered pin notes, which are a separate feature.
@@ -58,7 +60,7 @@ The Windows desktop application uses a user-selected library folder. Each docume
 
 The selected library folder is remembered in the application's per-user configuration. The library itself consists of ordinary files and can be copied or backed up using File Explorer. Study Lab does not upload PDFs or study notes to a Study Lab server.
 
-Metadata writes use temporary-file replacement. The browser development build retains its IndexedDB/localStorage backend; the Windows desktop build uses the native filesystem library. Google Drive import/synchronisation and accounts/usage analytics are not included yet.
+Metadata and PDF writes use temporary-file replacement. The native PDF rasterizer uses locally bundled PDF.js CMaps, standard fonts and decoder assets. The reader provides a Rebuild reading copy action for existing documents, which preserves the original PDF, numbered pins and annotations. The browser development build retains its IndexedDB/localStorage backend; the Windows desktop build uses the native filesystem library. Google Drive import/synchronisation and accounts/usage analytics are not included yet.
 
 ## Windows desktop application
 
