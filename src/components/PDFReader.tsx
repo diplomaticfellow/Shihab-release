@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist/types/src/display/api";
 import {
-  ArrowLeft, MapPin, Minus, Plus, MousePointer, Highlighter, Underline, Brackets,
+  ArrowLeft, MapPin, Minus, Plus, MousePointer, Highlighter, Underline, Brackets, Grip,
   Square, Check, ArrowRight, Star, Type, ImagePlus, Crop, Trash2, X, Save,
   Download, PanelLeft, Lock, Unlock, Bold, Italic, Quote, AlignLeft, AlignCenter, AlignRight
 } from "lucide-react";
@@ -12,6 +12,7 @@ import type { PDFAnnotation } from "./pdfTypes";
 import { MARK_MEANINGS } from "./pdfTypes";
 import { exportAnnotatedPdf } from "../utils/pdfExport";
 import { clampMarkPoint } from "../utils/pdfMarks";
+import { getLocalPDFJSAssetUrls } from "../utils/pdfjsAssets";
 
 type MarkTool = "select" | "highlight" | "underline" | "bracket" | "area" | PDFMarkSymbol | "text";
 type NewPDFMark = Omit<PDFMark, "id" | "createdAt" | "updatedAt">;
@@ -112,7 +113,8 @@ function moveMark(mark: PDFMark, dx: number, dy: number): PDFMark {
     return { ...mark, x: clampMarkPoint((mark.x ?? .5) + dx), y: clampMarkPoint((mark.y ?? .5) + dy), size: Number(mark.size) || size.h };
   }
   if (mark.type === "underline") {
-    return { ...mark, x1: clampMarkPoint((mark.x1 ?? .1) + dx), x2: clampMarkPoint((mark.x2 ?? .2) + dx), y1: clampMarkPoint((mark.y1 ?? .5) + dy), y2: clampMarkPoint((mark.y2 ?? mark.y1 ?? .5) + dy) };
+    const y = clampMarkPoint((mark.y1 ?? .5) + dy);
+    return { ...mark, x1: clampMarkPoint((mark.x1 ?? .1) + dx), x2: clampMarkPoint((mark.x2 ?? .2) + dx), y1: y, y2: y };
   }
   const bounds = markBounds(mark);
   const x = Math.max(0, Math.min(1 - bounds.w, bounds.x + dx));
@@ -131,9 +133,10 @@ function resizeMark(mark: PDFMark, handle: Handle, dx: number, dy: number): PDFM
   }
   if (mark.type === "underline") {
     const x1 = mark.x1 ?? .1, x2 = mark.x2 ?? .2;
+    const y = clampMarkPoint(mark.y1 ?? mark.y2 ?? .5);
     const moveFirstEndpoint = handle === "w" || handle === "nw" || handle === "sw" ? x1 <= x2 : x1 > x2;
-    if (moveFirstEndpoint) return { ...mark, x1: clampMarkPoint(x1 + dx), y1: clampMarkPoint((mark.y1 ?? .5) + dy) };
-    return { ...mark, x2: clampMarkPoint(x2 + dx), y2: clampMarkPoint((mark.y2 ?? mark.y1 ?? .5) + dy) };
+    if (moveFirstEndpoint) return { ...mark, x1: clampMarkPoint(x1 + dx), y1: y, y2: y };
+    return { ...mark, x2: clampMarkPoint(x2 + dx), y1: y, y2: y };
   }
   const initial = markBounds(mark);
   let left = initial.x, top = initial.y, right = initial.x + initial.w, bottom = initial.y + initial.h;
@@ -265,6 +268,13 @@ function PageSurface({
     const target = event.target as HTMLElement;
     if (target.closest("[contenteditable=true]")) return;
     const handle = target.closest("[data-resize-handle]")?.getAttribute("data-resize-handle") as Handle | null;
+    const isTextDragHandle = !!target.closest("[data-text-drag-handle]");
+    // A normal click enters text editing. The explicit grip moves the box.
+    if (mark.type === "text" && !handle && !isTextDragHandle) {
+      setEditingTextMarkId(mark.id);
+      setFocusNewText(false);
+      return;
+    }
     const start = pointFromEvent(event);
     interactionRef.current = {
       id: mark.id,
@@ -329,8 +339,10 @@ function PageSurface({
       };
       onAddMark({ ...base, type: activeTool === "highlight" ? "highlight" : activeTool === "bracket" ? "bracket" : "crop" });
     } else if (activeTool === "underline") {
-      if (dx < .008 && dy < .008) return;
-      onAddMark({ type: "underline", page: pageNumber, color: activeColor, x1: start.x, y1: start.y, x2: end.x, y2: end.y });
+      if (dx < .008) return;
+      // Underlines represent a baseline, not a freehand stroke.
+      const baselineY = clampMarkPoint((start.y + end.y) / 2);
+      onAddMark({ type: "underline", page: pageNumber, color: activeColor, x1: start.x, y1: baselineY, x2: end.x, y2: baselineY });
     } else if (activeTool === "text") {
       const id = onAddMark({
         type: "text", page: pageNumber, color: activeColor,
@@ -365,9 +377,16 @@ function PageSurface({
     const handles: Handle[] = mark.type === "underline" ? ["w", "e"] :
       mark.type === "symbol" ? ["nw", "ne", "se", "sw"] :
       ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
-    return handles.map(handle => <button key={handle} type="button" data-reader-marker data-resize-handle={handle}
-      className={"reader-resize-handle handle-" + handle} aria-label={"Resize " + markLabel(mark)} title="Drag to resize"
-      onPointerDown={event => { event.stopPropagation(); beginMarkInteraction(event as unknown as React.PointerEvent<HTMLDivElement>, mark); }}/>);
+    return <>
+      {mark.type === "text" && <button type="button" data-reader-marker data-text-drag-handle
+        className="reader-text-drag-handle" aria-label="Move text annotation" title="Drag to move this text box"
+        onPointerDown={event => { event.stopPropagation(); beginMarkInteraction(event as unknown as React.PointerEvent<HTMLDivElement>, mark); }}>
+        <Grip size={12}/>
+      </button>}
+      {handles.map(handle => <button key={handle} type="button" data-reader-marker data-resize-handle={handle}
+        className={"reader-resize-handle handle-" + handle} aria-label={"Resize " + markLabel(mark)} title="Drag to resize"
+        onPointerDown={event => { event.stopPropagation(); beginMarkInteraction(event as unknown as React.PointerEvent<HTMLDivElement>, mark); }}/>)}
+    </>;
   };
 
   return (
@@ -399,11 +418,10 @@ function PageSurface({
           else if (mark.type === "bracket") visual = <div className="reader-mark-bracket" style={{ borderColor: mark.color }}/>;
           else if (mark.type === "crop") visual = <div className="reader-mark-area" style={{ borderColor: mark.color }}/>;
           else if (mark.type === "underline") {
-            const left = ((mark.x1 ?? .1) - bounds.x) * width;
+            const left = (Math.min(mark.x1 ?? .1, mark.x2 ?? .2) - bounds.x) * width;
             const top = ((mark.y1 ?? .5) - bounds.y) * height;
-            const lineWidth = Math.max(2, Math.hypot(((mark.x2 ?? .2) - (mark.x1 ?? .1)) * width, ((mark.y2 ?? mark.y1 ?? .5) - (mark.y1 ?? .5)) * height));
-            const angle = Math.atan2(((mark.y2 ?? mark.y1 ?? .5) - (mark.y1 ?? .5)) * height, ((mark.x2 ?? .2) - (mark.x1 ?? .1)) * width) * 180 / Math.PI;
-            visual = <div className="reader-mark-underline-visual" style={{ left, top, width: lineWidth, transform: "rotate(" + angle + "deg)", background: mark.color }}/>;
+            const lineWidth = Math.max(2, Math.abs((mark.x2 ?? .2) - (mark.x1 ?? .1)) * width);
+            visual = <div className="reader-mark-underline-visual" style={{ left, top, width: lineWidth, background: mark.color }}/>;
           } else if (mark.type === "symbol") {
             visual = <div className="reader-mark-symbol-visual" style={{ color: mark.color, fontSize: Math.max(14, (Number(mark.size) || .026) * height * 1.1) + "px" }}>{symbolGlyph(mark)}</div>;
           } else if (mark.type === "text") {
@@ -488,7 +506,7 @@ export function PDFReader({
         const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
         if (cancelled) return;
         pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-        const task = pdfjs.getDocument({ url: pdfUrl });
+        const task = pdfjs.getDocument({ url: pdfUrl, ...getLocalPDFJSAssetUrls(), cMapPacked: true, useWorkerFetch: true, useSystemFonts: true });
         destroy = () => task.destroy();
         const document = await task.promise;
         if (cancelled) { await task.destroy(); return; }
