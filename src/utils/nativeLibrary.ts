@@ -66,6 +66,11 @@ export async function readNativeDocumentPdf(
   return new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
 }
 
+export async function replaceNativeReadingCopy(id: string, readingCopy: Blob): Promise<void> {
+  const readingBytes = Array.from(new Uint8Array(await readingCopy.arrayBuffer()));
+  await invoke<void>("replace_library_reading_copy", { id, readingBytes });
+}
+
 export function loadNativeStudyData(id: string): Promise<NativeStudyData> {
   return invoke<NativeStudyData>("load_document_study_data", { id });
 }
