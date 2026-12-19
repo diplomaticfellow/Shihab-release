@@ -507,7 +507,7 @@ export function PDFReader({
         const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
         if (cancelled) return;
         pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-        const task = pdfjs.getDocument({ url: pdfUrl, ...getLocalPDFJSAssetUrls(), cMapPacked: true, useWorkerFetch: true, useSystemFonts: true });
+        const task = pdfjs.getDocument({ url: pdfUrl, ...getLocalPDFJSAssetUrls(), cMapPacked: true, useWorkerFetch: true, useSystemFonts: true, useWasm: true });
         destroy = () => task.destroy();
         const document = await task.promise;
         if (cancelled) { await task.destroy(); return; }
