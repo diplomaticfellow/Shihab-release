@@ -1,6 +1,7 @@
 import { PDFDocument } from "pdf-lib";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import type { PDFDocumentProxy } from "pdfjs-dist/types/src/display/api";
+import { getLocalPDFJSAssetUrls } from "./pdfjsAssets";
 
 export type RasterizeProgress = (page:number,total:number)=>void;
 
@@ -45,6 +46,9 @@ async function renderPageToJpeg(
   const jpeg=await canvasToJpeg(canvas,.92);
   const imageBytes=new Uint8Array(await jpeg.arrayBuffer());
   return {pageWidth:originalViewport.width,pageHeight:originalViewport.height,imageBytes};
+ }catch(cause){
+  const detail=cause instanceof Error?cause.message:String(cause);
+  throw new Error("Could not rasterize PDF page "+pageNumber+". "+detail);
  }finally{
   canvas.width=0;
   canvas.height=0;
@@ -72,13 +76,11 @@ export async function rasterizePdfForLibrary(
 
  const pdfjs=await import("pdfjs-dist/legacy/build/pdf.mjs");
  pdfjs.GlobalWorkerOptions.workerSrc=pdfWorkerUrl;
- const cdnBase="https://cdn.jsdelivr.net/npm/pdfjs-dist@"+pdfjs.version+"/";
  const sourceBytes=new Uint8Array(await file.arrayBuffer());
  const loadingTask=pdfjs.getDocument({
   data:sourceBytes,
-  cMapUrl:cdnBase+"cmaps/",
+  ...getLocalPDFJSAssetUrls(),
   cMapPacked:true,
-  standardFontDataUrl:cdnBase+"standard_fonts/",
   useWorkerFetch:true,
   useSystemFonts:true
  });
