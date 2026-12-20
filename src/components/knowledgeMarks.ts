@@ -72,15 +72,15 @@ export function decoratePlainHashtags(value: string): string {
     if (node.parentElement?.closest("a,code,pre,span[data-study-tag],span[data-pin-ref]")) continue;
     if (/#\p{L}|#\p{N}/u.test(node.data)) nodes.push(node);
   }
-  const pattern = /(^|[\s([{“"'—–,:;])#([\p{L}\p{N}][\p{L}\p{N}_/-]*)/gu;
+  const pattern = /(?<![\p{L}\p{N}_#])#([\p{L}\p{N}][\p{L}\p{N}_/-]*)/gu;
   for (const node of nodes) {
     const text = node.data;
     const fragment = document.createDocumentFragment();
     let cursor = 0;
     let match: RegExpExecArray | null;
     while ((match = pattern.exec(text))) {
-      const tag = match[2]!;
-      const tokenStart = match.index + match[1]!.length;
+      const tag = match[1]!;
+      const tokenStart = match.index;
       const tokenEnd = tokenStart + tag.length + 1;
       if (tokenStart > cursor) fragment.append(document.createTextNode(text.slice(cursor, tokenStart)));
       const span = document.createElement("span");
