@@ -161,3 +161,16 @@ export function renameHashtagInRichHtml(value: string, fromTag: string, toTag: s
   }
   return document.body.innerHTML;
 }
+
+
+export function updateNoteReferenceLabelInRichHtml(value: string, noteId: string, title: string): string {
+  if (!value || typeof DOMParser === "undefined") return value;
+  const document = new DOMParser().parseFromString(value, "text/html");
+  document.body.querySelectorAll<HTMLElement>("span[data-note-ref]").forEach(element => {
+    if (element.dataset.noteRef !== noteId) return;
+    const label = "[[" + title + "]]";
+    element.dataset.noteLabel = label;
+    element.textContent = label;
+  });
+  return document.body.innerHTML;
+}
