@@ -44,6 +44,10 @@ export function deleteNativeDocument(id: string): Promise<void> {
   return invoke<void>("delete_library_document", { id });
 }
 
+export function isNativeReadingCopyCurrent(id: string): Promise<boolean> {
+  return invoke<boolean>("is_library_reading_copy_current", { id });
+}
+
 async function sendBlobInChunks(id: string, kind: "original" | "reading", blob: Blob): Promise<void> {
   for (let offset = 0; offset < blob.size; offset += PDF_TRANSFER_CHUNK_SIZE) {
     const part = blob.slice(offset, Math.min(blob.size, offset + PDF_TRANSFER_CHUNK_SIZE));
@@ -60,7 +64,7 @@ async function sendBlobInChunks(id: string, kind: "original" | "reading", blob: 
 export async function saveNativeDocument(
   name: string,
   original: Blob,
-  readingCopy?: Blob
+  readingCopy: Blob
 ): Promise<NativeLibraryDocument> {
   const id = await invoke<string>("begin_library_document_upload", { name });
   let saved: NativeLibraryDocument;
@@ -76,14 +80,17 @@ export async function saveNativeDocument(
     throw error;
   }
 
-  // Backup restores may include a previously rebuilt reading copy. If not,
-  // the native backend makes a byte-for-byte reading copy of the original.
-  if (readingCopy && readingCopy !== original) {
-    try {
-      await replaceNativeReadingCopy(saved.id, readingCopy);
-    } catch (error) {
-      console.warn("The original PDF was imported, but its optional reading copy could not be restored.", error);
-    }
+  // A document is not considered imported until its normalized reading copy
+  // has been written successfully. Preserve the original and roll back the
+  // incomplete library entry if that second step fails.
+  try {
+    await replaceNativeReadingCopy(saved.id, readingCopy);
+  } catch (error) {
+    await deleteNativeDocument(saved.id).catch(cleanupError => {
+      console.error("Could not clean up an incomplete PDF import.", cleanupError);
+    });
+    throw new Error("The original PDF was not changed, but Shihab could not prepare its reading copy. The document was not added. " +
+      (error instanceof Error ? error.message : String(error)));
   }
   return saved;
 }
