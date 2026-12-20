@@ -8,7 +8,8 @@ import {
   Quote, List, ListOrdered, Highlighter, Undo2, Redo2, Link2
 } from "lucide-react";
 import { NoteReferenceMark, PinReferenceMark, StudyTagMark, decoratePlainHashtags, plainTextToRichHtml } from "./knowledgeMarks";
-import type { NoteReferenceOption, PinReferenceOption } from "../utils/knowledge";
+import type { PinReferenceOption } from "../utils/knowledge";
+import type { NoteReferenceOption } from "../utils/standaloneNotes";
 
 interface Props {
   value: string;
