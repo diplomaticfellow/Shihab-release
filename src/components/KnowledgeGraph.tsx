@@ -92,38 +92,6 @@ function shortLabel(value: string, max = 28): string {
   const label = value.replace(/\s+/g, " ").trim();
   return label.length > max ? label.slice(0, max - 1) + "…" : label;
 }
-function convexHull(points: GraphPoint[]): GraphPoint[] {
-  if (points.length <= 2) return points;
-  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
-  const cross = (o: GraphPoint, a: GraphPoint, b: GraphPoint) =>
-    (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-  const lower: GraphPoint[] = [];
-  for (const point of sorted) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2]!, lower[lower.length - 1]!, point) <= 0) lower.pop();
-    lower.push(point);
-  }
-  const upper: GraphPoint[] = [];
-  for (let index = sorted.length - 1; index >= 0; index--) {
-    const point = sorted[index]!;
-    while (upper.length >= 2 && cross(upper[upper.length - 2]!, upper[upper.length - 1]!, point) <= 0) upper.pop();
-    upper.push(point);
-  }
-  lower.pop();
-  upper.pop();
-  return lower.concat(upper);
-}
-function expandHull(points: GraphPoint[], padding: number): GraphPoint[] {
-  if (!points.length) return [];
-  const center = points.reduce((sum, point) => ({
-    x: sum.x + point.x / points.length, y: sum.y + point.y / points.length
-  }), { x: 0, y: 0 });
-  return points.map(point => {
-    const dx = point.x - center.x;
-    const dy = point.y - center.y;
-    const length = Math.hypot(dx, dy) || 1;
-    return { x: point.x + dx / length * padding, y: point.y + dy / length * padding };
-  });
-}
 function graphBounds(positions: ReadonlyMap<string, GraphPoint>) {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const point of positions.values()) {
@@ -232,52 +200,22 @@ export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: P
     const hoverId = hovered?.node.id ?? null;
     const relativeZoom = camera.k / Math.max(.001, fitScaleRef.current);
     const labelAlpha = clamp((relativeZoom - .48) / .42, 0, 1);
-    const clusterAlpha = 1 - labelAlpha;
 
     context.save();
     context.translate(camera.x, camera.y);
     context.scale(camera.k, camera.k);
 
-    const visibleNodeIds = new Set(visibleNodes.map(node => node.id));
-    const pdfNodes = data.nodes.filter(node => node.type === "pdf" && visibleNodeIds.has(node.id));
-    const contained = new Map<string, GraphPoint[]>();
-    for (const pdf of pdfNodes) {
-      const point = positions.get(pdf.id);
-      if (point) contained.set(pdf.id, [point]);
-    }
-    for (const edge of visibleEdges) {
-      if (edge.type !== "contains" || !contained.has(edge.source)) continue;
-      const point = positions.get(edge.target);
-      if (point) contained.get(edge.source)!.push(point);
-    }
-    for (const pdf of pdfNodes) {
-      const points = contained.get(pdf.id);
-      if (!points || points.length < 2) continue;
-      const hull = expandHull(convexHull(points), 34);
-      if (hull.length < 3) continue;
-      const colour = nodeColour(pdf, colours);
-      context.beginPath();
-      context.moveTo(hull[0]!.x, hull[0]!.y);
-      for (let index = 1; index < hull.length; index++) context.lineTo(hull[index]!.x, hull[index]!.y);
-      context.closePath();
-      context.fillStyle = rgba(colour, .075);
-      context.fill();
-      context.strokeStyle = rgba(colour, .27);
-      context.lineWidth = 1 / camera.k;
-      context.setLineDash([7 / camera.k, 6 / camera.k]);
-      context.stroke();
-      context.setLineDash([]);
-      if (clusterAlpha > .06) {
-        const boundsMap = new Map(hull.map((point, index) => [String(index), point]));
-        const bounds = graphBounds(boundsMap);
-        context.globalAlpha = clusterAlpha;
-        context.fillStyle = rgba(colour, .95);
-        context.font = "600 " + (11 / camera.k) + "px Inter, system-ui, sans-serif";
-        context.textAlign = "center";
-        context.fillText(shortLabel(pdf.label, 46), bounds.centerX, bounds.minY - 8 / camera.k);
-        context.globalAlpha = 1;
+    const focusedNodeIds = new Set<string>();
+    if (hoverId) {
+      focusedNodeIds.add(hoverId);
+      for (const edge of visibleEdges) {
+        if (edge.source === hoverId || edge.target === hoverId) {
+          focusedNodeIds.add(edge.source);
+          focusedNodeIds.add(edge.target);
+        }
       }
     }
+    const focusColour = hovered ? nodeColour(hovered.node, colours) : "#eaebea";
 
     for (const edge of visibleEdges) {
       const source = positions.get(edge.source), target = positions.get(edge.target);
@@ -295,9 +233,12 @@ export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: P
       context.beginPath();
       context.moveTo(x1, y1);
       context.lineTo(x2, y2);
-      context.lineWidth = (edge.type === "reference" ? 1.65 : 1.05) / camera.k;
-      context.strokeStyle = edge.type === "tag" ? "rgba(187,154,247,.52)"
-        : edge.type === "reference" ? "rgba(224,175,104,.82)" : "rgba(128,145,180,.34)";
+      const isFocusedEdge = !!hoverId && (edge.source === hoverId || edge.target === hoverId);
+      context.lineWidth = (isFocusedEdge ? 2.15 : edge.type === "reference" ? 1.65 : 1.05) / camera.k;
+      context.strokeStyle = isFocusedEdge ? rgba(focusColour, .98)
+        : edge.type === "tag" ? rgba("#bb9af7", hoverId ? .17 : .52)
+        : edge.type === "reference" ? rgba("#e0af68", hoverId ? .24 : .82)
+        : rgba("#8091b4", hoverId ? .13 : .34);
       if (edge.type === "contains") context.setLineDash([3 / camera.k, 5 / camera.k]);
       else context.setLineDash([]);
       context.stroke();
@@ -310,7 +251,7 @@ export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: P
         context.lineTo(x2 - Math.cos(angle - .48) * length, y2 - Math.sin(angle - .48) * length);
         context.lineTo(x2 - Math.cos(angle + .48) * length, y2 - Math.sin(angle + .48) * length);
         context.closePath();
-        context.fillStyle = "rgba(224,175,104,.9)";
+        context.fillStyle = isFocusedEdge ? rgba(focusColour, .98) : rgba("#e0af68", hoverId ? .24 : .9);
         context.fill();
       }
     }
@@ -321,10 +262,12 @@ export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: P
       const radius = nodeRadius(node, degree.get(node.id) || 0);
       const colour = nodeColour(node, colours);
       const isHovered = hoverId === node.id;
+      const isConnected = focusedNodeIds.has(node.id);
       const x = point.x, y = point.y;
-      const glowRadius = radius * (isHovered ? 3.15 : 2.35);
+      const glowRadius = radius * (isHovered ? 3.4 : isConnected ? 3.0 : 2.35);
+      const glowAlpha = hoverId ? (isConnected ? (isHovered ? .78 : .56) : .24) : .17;
       const glow = context.createRadialGradient(x, y, radius * .35, x, y, glowRadius);
-      glow.addColorStop(0, rgba(colour, isHovered ? .42 : .17));
+      glow.addColorStop(0, rgba(colour, glowAlpha));
       glow.addColorStop(1, rgba(colour, 0));
       context.fillStyle = glow;
       context.beginPath();
@@ -346,8 +289,8 @@ export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: P
       }
       context.fillStyle = colour;
       context.fill();
-      context.lineWidth = (isHovered ? 2.7 : 1.35) / camera.k;
-      context.strokeStyle = isHovered ? "#ffffff" : "rgba(12,16,26,.92)";
+      context.lineWidth = (isHovered ? 2.7 : isConnected ? 2.1 : 1.35) / camera.k;
+      context.strokeStyle = isHovered ? "#ffffff" : isConnected ? rgba(focusColour, .96) : "rgba(12,16,26,.92)";
       context.stroke();
 
       if (node.type === "pdf" || node.type === "note") {
@@ -357,12 +300,13 @@ export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: P
         context.lineWidth = 1.4 / camera.k;
         context.stroke();
       }
-      if (labelAlpha > .015 || isHovered) {
-        context.globalAlpha = isHovered ? 1 : labelAlpha;
-        context.font = (isHovered ? "600 " : "500 ") + (11 / camera.k) + "px Inter, system-ui, sans-serif";
+      const nodeLabelAlpha = hoverId ? (isConnected ? 1 : Math.max(labelAlpha, .68)) : labelAlpha;
+      if (nodeLabelAlpha > .015 || isHovered) {
+        context.globalAlpha = isHovered ? 1 : nodeLabelAlpha;
+        context.font = (isHovered || isConnected ? "600 " : "500 ") + (11 / camera.k) + "px Inter, system-ui, sans-serif";
         context.textAlign = "center";
         context.textBaseline = "top";
-        context.fillStyle = isHovered ? "#ffffff" : "#d8e1f5";
+        context.fillStyle = isConnected ? "#ffffff" : "#d8e1f5";
         context.fillText(shortLabel(node.label, 32), x, y + radius + 7 / camera.k, 176 / camera.k);
         context.globalAlpha = 1;
       }
