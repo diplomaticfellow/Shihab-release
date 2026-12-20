@@ -124,3 +124,14 @@ export function saveNativeNotes(notes: unknown[]): Promise<void> {
   pendingNotesWrite.current = next;
   return next;
 }
+
+export async function writeNativeMarkdownExport(fileName: string, content: string): Promise<boolean> {
+  const path = await save({
+    title: "Export Markdown note",
+    defaultPath: fileName,
+    filters: [{ name: "Markdown", extensions: ["md"] }]
+  });
+  if (!path) return false;
+  await invoke<void>("write_markdown_export", { path, content });
+  return true;
+}
