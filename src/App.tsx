@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, ArrowLeft, Network, Tags, Link2, BookOpen, Hash, Type } from "lucide-react";
+import { FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Hash, Type } from "lucide-react";
 import pdfManifest from "./pdf-manifest.json";
 import { PDFReader } from "./components/PDFReader";
 import { RichTextEditor } from "./components/RichTextEditor";
@@ -590,6 +590,7 @@ function App() {
   };
 
   const openKnowledgeTag = (tag: string) => {
+    setDialog(null);
     setSelectedTag(normalizeTag(tag));
     setKnowledgeQuery("");
     setKnowledgeTab("tags");
