@@ -1283,10 +1283,10 @@ function App() {
                 <Upload size={16}/><span>{uploading ? "Importing…" : "Upload PDFs"}</span>
                 <input type="file" accept="application/pdf,.pdf" multiple hidden disabled={!ready || uploading} onChange={event => void uploadPDFs(event)}/>
               </label>
-              <button type="button" className="backup-action-button" onClick={() => void exportLibraryBackup()} disabled={!ready || backupBusy || uploading}>
+              <button type="button" className="backup-action-button" title="Creates a ZIP archive containing original PDFs, reading copies, numbered pins, annotations and standalone notes." onClick={() => void exportLibraryBackup()} disabled={!ready || backupBusy || uploading}>
                 <Download size={15}/><span>{backupBusy ? "Working…" : "Export backup"}</span>
               </button>
-              <label className="backup-action-button backup-import-button" aria-disabled={!ready || backupBusy || uploading}>
+              <label className="backup-action-button backup-import-button" title="Import a Study Lab .studybackup archive or a compatible ZIP backup." aria-disabled={!ready || backupBusy || uploading}>
                 <FolderOpen size={15}/><span>Import backup</span>
                 <input type="file" accept=".studybackup,.zip,application/zip" hidden disabled={!ready || backupBusy || uploading} onChange={event => void importLibraryBackup(event)}/>
               </label>
