@@ -1019,3 +1019,32 @@ button:disabled { cursor: not-allowed; opacity: .42; }
   .knowledge-note-editor-actions .primary-button { width: 100%; }
 }
 
+/* Library-wide tag rename and merge controls. */
+.knowledge-detail-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 13px;
+  margin-bottom: 15px;
+}
+.knowledge-tag-heading-copy h2 { margin: 5px 0 0; color: #e8eaff; font-size: 27px; }
+.knowledge-tag-rename { display: flex; align-items: center; gap: 7px; }
+.knowledge-tag-rename input {
+  width: min(230px, 34vw);
+  min-height: 33px;
+  padding: 0 9px;
+  border: 1px solid #3a4562;
+  border-radius: 7px;
+  outline: 0;
+  background: #171d2b;
+  color: #e0e6ff;
+  font-size: 11px;
+}
+.knowledge-tag-rename input:focus { border-color: #7aa2f7; }
+.knowledge-tag-rename button { min-height: 33px; padding: 0 10px; }
+@media (max-width: 560px) {
+  .knowledge-tag-rename { width: 100%; }
+  .knowledge-tag-rename input { width: auto; min-width: 0; flex: 1; }
+}
+
