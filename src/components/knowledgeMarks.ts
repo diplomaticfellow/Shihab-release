@@ -98,3 +98,26 @@ export function decoratePlainHashtags(value: string): string {
   }
   return document.body.innerHTML;
 }
+
+
+export const NoteReferenceMark = Mark.create({
+  name: "noteReference",
+  inclusive: false,
+  addAttributes() {
+    return {
+      noteId: { default: null },
+      label: { default: "Linked note" }
+    };
+  },
+  parseHTML() {
+    return [{ tag: "span[data-note-ref]" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    const { noteId, label, ...rest } = HTMLAttributes;
+    return ["span", mergeAttributes(rest, {
+      "data-note-ref": noteId,
+      "data-note-label": label,
+      class: "knowledge-note-reference"
+    }), 0];
+  }
+});
