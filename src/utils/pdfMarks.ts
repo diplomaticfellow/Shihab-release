@@ -23,10 +23,6 @@ export interface PDFMark {
   quote?: boolean;
   textAlign?: "left" | "center" | "right";
   locked?: boolean;
-  reviewStep?: number;
-  reviewNextAt?: number;
-  reviewLastAt?: number;
-  reviewCount?: number;
   text?: string;
   textHtml?: string;
   src?: string;
