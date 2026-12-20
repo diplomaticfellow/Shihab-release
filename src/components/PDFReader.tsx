@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist/types/src/display/api";
 import {
   ArrowLeft, MapPin, Minus, Plus, MousePointer, Highlighter, Underline, Brackets, Grip,
@@ -218,7 +218,8 @@ function resizeMark(mark: PDFMark, handle: Handle, dx: number, dy: number): PDFM
 }
 
 interface PageSurfaceProps {
-  page: PDFPageProxy;
+  document: PDFDocumentProxy;
+  onPageSize: (pageNumber: number, size: { width: number; height: number }) => void;
   pageNumber: number;
   width: number;
   height: number;
@@ -247,13 +248,14 @@ interface PageSurfaceProps {
 }
 
 function PageSurface({
-  page, pageNumber, width, height, zoom, scrollRoot, pins, marks, activeTool, activeColor,
+  document, onPageSize, pageNumber, width, height, zoom, scrollRoot, pins, marks, activeTool, activeColor,
   starCount, isAddingPin, isTouchPinching, selectedMarkId, onSelectMark, onTextMarkPlaced, onPlacePin, onOpenPin, onAddMark, onUpdateMark, pinOptions, noteOptions, tagOptions, onOpenTag, onNavigatePinReference, onNavigateNote
 }: PageSurfaceProps) {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const interactionRef = useRef<Interaction | null>(null);
   const [nearViewport, setNearViewport] = useState(false);
+  const [page, setPage] = useState<PDFPageProxy | null>(null);
   const [drawStart, setDrawStart] = useState<{ x: number; y: number } | null>(null);
   const [drawPoint, setDrawPoint] = useState<{ x: number; y: number } | null>(null);
   const [interactionPreview, setInteractionPreview] = useState<PDFMark | null>(null);
@@ -282,6 +284,23 @@ function PageSurface({
     return () => observer.disconnect();
   }, [scrollRoot]);
 
+  // Fetch page objects only as they approach the viewport. The reader can
+  // display the first page without waiting for metadata from every page.
+  useEffect(() => {
+    if (!nearViewport) return;
+    let cancelled = false;
+    setPage(null);
+    void document.getPage(pageNumber).then(nextPage => {
+      if (cancelled) return;
+      const viewport = nextPage.getViewport({ scale: 1 });
+      setPage(nextPage);
+      onPageSize(pageNumber, { width: viewport.width, height: viewport.height });
+    }).catch(error => {
+      if (!cancelled) console.error("Page " + pageNumber + " could not be loaded.", error);
+    });
+    return () => { cancelled = true; };
+  }, [document, pageNumber, nearViewport, onPageSize]);
+
   useEffect(() => {
     if ((!focusNewText && !editingTextMarkId) || !selectedMarkId || activeTool !== "select") return;
     const frame = window.requestAnimationFrame(() => {
@@ -292,7 +311,7 @@ function PageSurface({
   }, [focusNewText, selectedMarkId, activeTool, editingTextMarkId]);
 
   useEffect(() => {
-    if (!nearViewport || !canvasRef.current) return;
+    if (!page || !nearViewport || !canvasRef.current) return;
     let cancelled = false;
     let renderTask: { cancel: () => void } | null = null;
     const render = async () => {
@@ -565,7 +584,6 @@ export function PDFReader({
   const initialPage = useRef(pageNumber);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [pageSizes, setPageSizes] = useState<{ width: number; height: number }[]>([]);
-  const [pageProxies, setPageProxies] = useState<PDFPageProxy[]>([]);
   const [containerWidth, setContainerWidth] = useState(900);
   const [zoom, setZoom] = useState(1);
   const previousZoom = useRef(1);
@@ -580,6 +598,17 @@ export function PDFReader({
   const [exporting, setExporting] = useState(false);
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
   const [isTouchPinching, setIsTouchPinching] = useState(false);
+  const updatePageSize = useCallback((targetPage: number, size: { width: number; height: number }) => {
+    setPageSizes(current => {
+      const index = targetPage - 1;
+      if (index < 0 || index >= current.length) return current;
+      const previous = current[index]!;
+      if (Math.abs(previous.width - size.width) < .1 && Math.abs(previous.height - size.height) < .1) return current;
+      const next = current.slice();
+      next[index] = size;
+      return next;
+    });
+  }, []);
 
   useEffect(() => { setSelectedMarkId(initialMarkId); }, [initialMarkId]);
 
@@ -588,7 +617,6 @@ export function PDFReader({
     let destroy: (() => Promise<void>) | undefined;
     setPdf(null);
     setPageSizes([]);
-    setPageProxies([]);
     setLoading(true);
     setError("");
     const load = async () => {
@@ -600,15 +628,16 @@ export function PDFReader({
         destroy = () => task.destroy();
         const document = await task.promise;
         if (cancelled) { await task.destroy(); return; }
-        setPdf(document);
-        const loadedPages = await Promise.all(Array.from({ length: document.numPages }, async (_, index) => {
-          const page = await document.getPage(index + 1);
-          const viewport = page.getViewport({ scale: 1 });
-          return { page, size: { width: viewport.width, height: viewport.height } };
-        }));
+        // Only inspect the first page before showing the reader. Remaining
+        // page proxies and exact sizes are loaded on demand near the viewport.
+        const firstPage = await document.getPage(1);
+        const firstViewport = firstPage.getViewport({ scale: 1 });
         if (cancelled) return;
-        setPageProxies(loadedPages.map(item => item.page));
-        setPageSizes(loadedPages.map(item => item.size));
+        setPdf(document);
+        setPageSizes(Array.from({ length: document.numPages }, () => ({
+          width: firstViewport.width,
+          height: firstViewport.height
+        })));
         setLoading(false);
       } catch (cause) {
         if (!cancelled) {
@@ -1022,7 +1051,7 @@ export function PDFReader({
             const currentPage = index + 1;
             const rendered = renderedPageSizes[index]!;
             return <div key={currentPage} ref={element => { pageRefs.current[currentPage] = element; }} className="reader-page-slot">
-              <PageSurface pageNumber={currentPage} page={pageProxies[index]!}
+              <PageSurface document={pdf} pageNumber={currentPage} onPageSize={updatePageSize}
                 width={rendered.width} height={rendered.height} zoom={zoom} scrollRoot={scrollRef.current}
                 pins={pins.filter(pin => pin.page === currentPage)} marks={marks.filter(mark => mark.page === currentPage)}
                 activeTool={activeTool} activeColor={activeColor} starCount={starCount} isAddingPin={isAddingPin} isTouchPinching={isTouchPinching}
