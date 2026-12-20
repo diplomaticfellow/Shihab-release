@@ -478,7 +478,8 @@ async fn replace_library_reading_copy(
         if !folder.is_dir() || !folder.join("original.pdf").is_file() {
             return Err("The original source PDF is missing from this library document.".to_string());
         }
-        write_bytes_safely(&folder.join("reading.pdf"), &reading_bytes)
+        write_bytes_safely(&folder.join("reading.pdf"), &reading_bytes)?;
+        write_bytes_safely(&reading_copy_marker_path(&folder), b"1\\n")
     })
     .await
     .map_err(|error| error.to_string())?
