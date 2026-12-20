@@ -16,7 +16,7 @@ const NODE_LABELS: Record<KnowledgeNodeType, string> = {
   pdf: "PDFs", pin: "Numbered pins", text: "Text snippets", note: "Standalone notes", tag: "Tags"
 };
 const DEFAULT_COLOURS: GraphColours = {
-  pdf: "#7294e8", pin: "#e0af68", text: "#9ece6a", tag: "#bb9af7"
+  pdf: "#7294e8", pin: "#e0af68", text: "#9ece6a", note: "#f7768e", tag: "#bb9af7"
 };
 
 function hashAngle(value: string): number {
