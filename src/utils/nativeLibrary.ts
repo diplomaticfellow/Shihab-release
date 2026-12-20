@@ -115,6 +115,12 @@ export function loadNativeNotes(): Promise<unknown[]> {
   return invoke<unknown[]>("load_library_notes");
 }
 
+const pendingNotesWrite = { current: Promise.resolve() as Promise<void> };
+
 export function saveNativeNotes(notes: unknown[]): Promise<void> {
-  return invoke<void>("save_library_notes", { notes });
+  const next = pendingNotesWrite.current.catch(() => undefined).then(() =>
+    invoke<void>("save_library_notes", { notes })
+  );
+  pendingNotesWrite.current = next;
+  return next;
 }
