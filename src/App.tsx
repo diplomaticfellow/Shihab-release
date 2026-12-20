@@ -9,8 +9,9 @@ import { rasterizePdfForLibrary } from "./utils/pdfRasterizer";
 import { loadLocalPDFs, loadWorkspace, saveLocalPDF } from "./utils/workspaceStorage";
 import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } from "./utils/pinNotes";
 import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks";
-import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
-import { chooseNativeLibraryFolder, getNativeLibraryRoot, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup } from "./utils/nativeLibrary";
+import { buildKnowledgeGraph, buildKnowledgeIndex, createNoteReferenceOptions, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
+import { searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
+import { chooseNativeLibraryFolder, getNativeLibraryRoot, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes } from "./utils/nativeLibrary";
 
 interface PDFEntry {
   id: string;
@@ -58,6 +59,7 @@ const pinCounterKey = (path: string) => "study-lab:pin-counter:v1:" + path;
 const markStorageKey = (path: string) => "study-lab:pdf-marks:v1:" + path;
 const uid = () => crypto.randomUUID();
 const GRAPH_COLOUR_KEY = "study-lab:knowledge-graph-colours:v1";
+const STANDALONE_NOTES_KEY = "study-lab:standalone-notes:v1";
 const DEFAULT_GRAPH_COLOURS: GraphColours = { pdf: "#7294e8", pin: "#e0af68", text: "#9ece6a", tag: "#bb9af7" };
 
 function legacyHtmlToText(value: string): string {
@@ -167,7 +169,11 @@ function App() {
   const [selectedSource, setSelectedSource] = useState("");
   const [initialMarkId, setInitialMarkId] = useState<string | null>(null);
   const [mode, setMode] = useState<"library" | "study" | "knowledge">("library");
-  const [knowledgeTab, setKnowledgeTab] = useState<"tags" | "graph">("tags");
+  const [knowledgeTab, setKnowledgeTab] = useState<"tags" | "graph" | "notes">("tags");
+  const [notes, setNotes] = useState<StudyNote[]>([]);
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [noteDraftTitle, setNoteDraftTitle] = useState("");
+  const [noteDraftContent, setNoteDraftContent] = useState("");
   const [knowledgeQuery, setKnowledgeQuery] = useState("");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [graphColours, setGraphColours] = useState<GraphColours>(() => {
@@ -197,9 +203,10 @@ function App() {
           if (cancelled) return;
           if (!root) { setReady(true); return; }
           setChoosingLibrary(true);
-          const restored = await hydrateNativeLibrary();
+          const [restored, storedNotes] = await Promise.all([hydrateNativeLibrary(), loadNativeNotes()]);
           if (cancelled) { Object.values(restored.urls).forEach(URL.revokeObjectURL); return; }
           setLibraryRoot(root);
+          setNotes(sanitizeStandaloneNotes(storedNotes));
           setFiles(restored.files);
           setLocalUrls(restored.urls);
           setPinsByFile(restored.pins);
@@ -222,6 +229,7 @@ function App() {
         })
       ]);
       if (cancelled) return;
+      setNotes(readStandaloneNotes());
 
       const legacyNotes = new Map((legacyWorkspace.notes ?? []).map(note => [note.id, note]));
       const restoredFiles: PDFEntry[] = [];
@@ -268,8 +276,9 @@ function App() {
       const selected = await chooseNativeLibraryFolder();
       if (!selected) return;
       const root = await setNativeLibraryRoot(selected);
-      const restored = await hydrateNativeLibrary();
+      const [restored, storedNotes] = await Promise.all([hydrateNativeLibrary(), loadNativeNotes()]);
       setLibraryRoot(root);
+      setNotes(sanitizeStandaloneNotes(storedNotes));
       setFiles(restored.files);
       setLocalUrls(restored.urls);
       setPinsByFile(restored.pins);
@@ -289,6 +298,22 @@ function App() {
       console.error("Could not save the Study Lab document metadata.", error);
       setUploadStatus("A study-data save failed. Keep the application open and check the library folder is writable.");
     });
+  };
+
+  const saveStandaloneNotes = (nextNotes: StudyNote[]) => {
+    setNotes(nextNotes);
+    if (isNativeDesktop()) {
+      void saveNativeNotes(nextNotes).catch(error => {
+        console.error("Could not save standalone notes.", error);
+        setUploadStatus("A standalone note could not be saved. Check that the library folder is writable.");
+      });
+    } else {
+      try { localStorage.setItem(STANDALONE_NOTES_KEY, JSON.stringify(nextNotes)); }
+      catch (error) {
+        console.error("Could not save standalone notes.", error);
+        setUploadStatus("A standalone note could not be saved because browser storage is unavailable.");
+      }
+    }
   };
 
   const selectedFile = files.find(file => file.id === selectedSource);
@@ -312,8 +337,8 @@ function App() {
     [files, marksByFile, noteQuery]
   );
   const knowledgeIndex = useMemo(
-    () => buildKnowledgeIndex(files, pinsByFile, marksByFile),
-    [files, pinsByFile, marksByFile]
+    () => buildKnowledgeIndex(files, pinsByFile, marksByFile, notes),
+    [files, pinsByFile, marksByFile, notes]
   );
   const knowledgeGraph = useMemo(
     () => buildKnowledgeGraph(files, pinsByFile, marksByFile, knowledgeIndex),
@@ -323,6 +348,8 @@ function App() {
     () => createPinReferenceOptions(files, pinsByFile),
     [files, pinsByFile]
   );
+  const noteReferenceOptions = useMemo(() => createNoteReferenceOptions(notes), [notes]);
+  const noteResults = useMemo(() => searchStandaloneNotes(notes, noteQuery), [notes, noteQuery]);
   const filteredKnowledgeTags = useMemo(() => {
     const query = normalizeSearchText(knowledgeQuery);
     return knowledgeIndex.tags.filter(item => !query || normalizeSearchText(item.tag).includes(query));
@@ -790,6 +817,53 @@ function App() {
     openPinView(fileId, pin);
   };
 
+  const openStandaloneNote = (noteId: string) => {
+    const note = notes.find(item => item.id === noteId);
+    if (!note) return;
+    setSelectedNoteId(note.id);
+    setNoteDraftTitle(note.title);
+    setNoteDraftContent(note.content);
+    setSelectedTag(null);
+    setKnowledgeTab("notes");
+    setMode("knowledge");
+  };
+
+  const createStandaloneNote = () => {
+    const now = Date.now();
+    const note: StudyNote = {
+      id: uid(),
+      title: "Untitled note",
+      content: "<p></p>",
+      createdAt: now,
+      updatedAt: now
+    };
+    saveStandaloneNotes([...notes, note]);
+    setSelectedNoteId(note.id);
+    setNoteDraftTitle(note.title);
+    setNoteDraftContent(note.content);
+    setSelectedTag(null);
+    setKnowledgeTab("notes");
+    setMode("knowledge");
+  };
+
+  const saveStandaloneNote = () => {
+    if (!selectedNoteId) return;
+    const now = Date.now();
+    const next = notes.map(note => note.id === selectedNoteId
+      ? { ...note, title: noteDraftTitle.trim() || "Untitled note", content: noteDraftContent, updatedAt: now }
+      : note);
+    saveStandaloneNotes(next);
+  };
+
+  const deleteStandaloneNote = () => {
+    if (!selectedNoteId) return;
+    if (!window.confirm("Delete this standalone note? Links to it will become unresolved.")) return;
+    saveStandaloneNotes(notes.filter(note => note.id !== selectedNoteId));
+    setSelectedNoteId(null);
+    setNoteDraftTitle("");
+    setNoteDraftContent("");
+  };
+
   const openKnowledgeTag = (tag: string) => {
     setDialog(null);
     setSelectedTag(normalizeTag(tag));
@@ -810,6 +884,7 @@ function App() {
   };
 
   const openTagOccurrence = (occurrence: TagOccurrence) => {
+    if (occurrence.type === "note" && occurrence.noteId) { openStandaloneNote(occurrence.noteId); return; }
     const file = files.find(item => item.id === occurrence.fileId);
     if (!file) return;
     if (occurrence.type === "pin" && occurrence.pinId) {
@@ -825,6 +900,7 @@ function App() {
 
   const openKnowledgeNode = (node: KnowledgeNode) => {
     if (node.type === "tag" && node.tag) { openKnowledgeTag(node.tag); return; }
+    if (node.type === "note" && node.noteId) { openStandaloneNote(node.noteId); return; }
     const file = files.find(item => item.id === node.fileId);
     if (!file) return;
     if (node.type === "pin" && node.pinId) {
@@ -867,6 +943,9 @@ function App() {
             <button type="button" role="tab" aria-selected={knowledgeTab === "graph"}
               className={knowledgeTab === "graph" ? "knowledge-tab active" : "knowledge-tab"}
               onClick={() => setKnowledgeTab("graph")}><Network size={15}/> Graph view</button>
+            <button type="button" role="tab" aria-selected={knowledgeTab === "notes"}
+              className={knowledgeTab === "notes" ? "knowledge-tab active" : "knowledge-tab"}
+              onClick={() => setKnowledgeTab("notes")}><BookOpen size={15}/> Notes <span>{notes.length}</span></button>
           </div>
 
           {knowledgeTab === "tags" ? (
@@ -886,12 +965,12 @@ function App() {
                     <div className="knowledge-occurrence-list">
                       {selectedTagOccurrences.map((occurrence, index) => (
                         <button type="button" key={occurrence.id + ":" + index} className="knowledge-occurrence-card" onClick={() => openTagOccurrence(occurrence)}>
-                          <span className={occurrence.type === "pin" ? "knowledge-source-icon pin" : "knowledge-source-icon text"}>
-                            {occurrence.type === "pin" ? <MapPin size={16}/> : <Type size={16}/>}
+                          <span className={"knowledge-source-icon " + occurrence.type}>
+                            {occurrence.type === "pin" ? <MapPin size={16}/> : occurrence.type === "note" ? <BookOpen size={16}/> : <Type size={16}/>}
                           </span>
                           <span className="knowledge-occurrence-copy">
                             <strong>{occurrence.title}</strong>
-                            <small>{occurrence.fileName} · page {occurrence.page} · {occurrence.type === "pin" ? "Numbered pin" : "PDF text snippet"}</small>
+                            <small>{occurrence.type === "note" ? "Standalone note" : occurrence.fileName + " · page " + occurrence.page + " · " + (occurrence.type === "pin" ? "Numbered pin" : "PDF text snippet")}</small>
                             <span>{occurrence.snippet}</span>
                           </span>
                           <ArrowRight size={16}/>
@@ -919,8 +998,64 @@ function App() {
                 </>
               )}
             </section>
-          ) : (
+          ) : knowledgeTab === "graph" ? (
             <KnowledgeGraph data={knowledgeGraph} colours={graphColours} onColoursChange={setGraphColours} onOpenNode={openKnowledgeNode}/>
+          ) : (
+            <section className="knowledge-notes-layout">
+              <aside className="knowledge-notes-sidebar">
+                <div className="knowledge-notes-sidebar-heading">
+                  <div><h2>Standalone notes</h2><p>Independent notes linked to your books and ideas.</p></div>
+                  <button type="button" className="primary-button" onClick={createStandaloneNote}><Plus size={14}/> New note</button>
+                </div>
+                <div className="search-field knowledge-search">
+                  <Search size={15}/>
+                  <input value={knowledgeQuery} onChange={event => setKnowledgeQuery(event.target.value)} placeholder="Search standalone notes…"/>
+                  {knowledgeQuery && <button type="button" onClick={() => setKnowledgeQuery("")} aria-label="Clear note search"><X size={14}/></button>}
+                </div>
+                <div className="knowledge-note-list">
+                  {notes.filter(note => {
+                    const query = normalizeSearchText(knowledgeQuery);
+                    return !query || normalizeSearchText(note.title + " " + legacyHtmlToText(note.content)).includes(query);
+                  }).sort((a,b)=>b.updatedAt-a.updatedAt).map(note => (
+                    <button type="button" key={note.id}
+                      className={selectedNoteId === note.id ? "knowledge-note-list-item active" : "knowledge-note-list-item"}
+                      onClick={() => openStandaloneNote(note.id)}>
+                      <strong>{note.title || "Untitled note"}</strong>
+                      <span>{legacyHtmlToText(note.content).slice(0, 110) || "No content yet"}</span>
+                      <small>Updated {new Date(note.updatedAt).toLocaleDateString()}</small>
+                    </button>
+                  ))}
+                  {!notes.length && <div className="empty-state compact">No standalone notes yet. Create one to begin building your Zettelkasten.</div>}
+                </div>
+              </aside>
+              <main className="knowledge-note-editor">
+                {selectedNoteId && notes.some(note => note.id === selectedNoteId) ? (
+                  <>
+                    <div className="knowledge-note-editor-heading">
+                      <div><span className="knowledge-eyebrow">STANDALONE KNOWLEDGE NOTE</span><p>Use #hashtags for topics and [[ to link another note.</p></div>
+                      <button type="button" className="danger-text-button" onClick={deleteStandaloneNote}><Trash2 size={14}/> Delete</button>
+                    </div>
+                    <input className="knowledge-note-title-input" value={noteDraftTitle} onChange={event => setNoteDraftTitle(event.target.value)} placeholder="Note title"/>
+                    <RichTextEditor value={noteDraftContent} editable={true} onChange={setNoteDraftContent}
+                      placeholder="Develop an idea, connect sources and link related notes…" className="knowledge-standalone-editor"
+                      pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions}
+                      onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference}
+                      onNavigateNote={openStandaloneNote}/>
+                    <div className="knowledge-note-editor-actions">
+                      <span>Changes are saved when you press Save note.</span>
+                      <button type="button" className="primary-button" onClick={saveStandaloneNote}><Save size={14}/> Save note</button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="knowledge-note-empty">
+                    <BookOpen size={28}/>
+                    <h2>Your notes, connected</h2>
+                    <p>Create a standalone note that can link to numbered PDF pins and other notes using [[wikilinks]].</p>
+                    <button type="button" className="primary-button" onClick={createStandaloneNote}><Plus size={14}/> Create your first note</button>
+                  </div>
+                )}
+              </main>
+            </section>
           )}
         </section>
       )}
@@ -1028,12 +1163,22 @@ function App() {
                     </span>
                   </button>
                 ))}
+                {noteResults.map(note => (
+                  <button key={"standalone:" + note.id} type="button" className="pin-result" onClick={() => openStandaloneNote(note.id)}>
+                    <span className="pin-result-number"><BookOpen size={15}/></span>
+                    <span className="pin-result-copy">
+                      <strong>{note.title || "Untitled note"}</strong>
+                      <small>Standalone knowledge note</small>
+                      <span>{legacyHtmlToText(note.content).slice(0, 160)}</span>
+                    </span>
+                  </button>
+                ))}
                 {knowledgeIndex.tags.filter(item => normalizeSearchText(item.tag).includes(normalizeSearchText(noteQuery))).map(item => (
                   <button key={"tag:" + item.normalized} type="button" className="knowledge-tag-search-result" onClick={() => openKnowledgeTag(item.tag)}>
                     <span><Hash size={14}/>{item.tag}</span><small>{item.count} occurrence{item.count === 1 ? "" : "s"}</small>
                   </button>
                 ))}
-                {!pinResults.length && !markResults.length && !knowledgeIndex.tags.some(item => normalizeSearchText(item.tag).includes(normalizeSearchText(noteQuery))) && <div className="empty-state compact">No notes, snippets or tags match this search.</div>}
+                {!pinResults.length && !markResults.length && !noteResults.length && !knowledgeIndex.tags.some(item => normalizeSearchText(item.tag).includes(normalizeSearchText(noteQuery))) && <div className="empty-state compact">No notes, snippets or tags match this search.</div>}
               </div>
             )}
           </section>
@@ -1069,7 +1214,7 @@ function App() {
             onDeleteAllMarks={() => deleteAllMarks(selectedFile.id)}
             onBack={() => { setIsAddingPin(false); setDialog(null); setMode("library"); }}
             onRebuildReadingCopy={selectedFile.id.startsWith("native:") ? () => void rebuildReadingCopy() : undefined}
-            pinOptions={pinReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference}
+            pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference} onNavigateNote={openStandaloneNote}
           />
         ) : (
           <div className="reader-preparing"><div className="spinner"/><strong>Loading document</strong><span>Getting the rasterized reading copy…</span></div>
@@ -1095,7 +1240,7 @@ function App() {
             {dialog.mode === "view" ? (
               <>
                 {activePin.noteContent.trim()
-                  ? <RichTextEditor value={activePin.noteContent} editable={false} className="pin-rich-note" pinOptions={pinReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference}/>
+                  ? <RichTextEditor value={activePin.noteContent} editable={false} className="pin-rich-note" pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference} onNavigateNote={openStandaloneNote}/>
                   : <div className="pin-note-readonly note-empty">This pin has no note yet.</div>}
                 <footer className="pin-note-actions">
                   <span/>
@@ -1109,7 +1254,7 @@ function App() {
                 <label className="note-field-label">NOTE</label>
                 <RichTextEditor value={draftContent} editable={true} onChange={setDraftContent}
                   placeholder="Write the explanation or reminder for this page…" className="pin-rich-note pin-rich-note-edit"
-                  pinOptions={pinReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference}/>
+                  pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference} onNavigateNote={openStandaloneNote}/>
                 <footer className="pin-note-actions">
                   <button type="button" className="danger-text-button" onClick={dialog.isNew ? cancelPinEditor : deletePin}><Trash2 size={14}/> {dialog.isNew ? "Discard pin" : "Delete pin"}</button>
                   <span/>
