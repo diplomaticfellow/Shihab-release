@@ -1,11 +1,12 @@
 import type { StudyPin } from "./pinNotes";
 import type { PDFMark } from "./pdfMarks";
+import type { StudyNote } from "./standaloneNotes";
 
-export type KnowledgeSourceType = "pin" | "text";
+export type KnowledgeSourceType = "pin" | "text" | "note";
 export interface KnowledgeSource {
   id: string; type: KnowledgeSourceType; fileId: string; fileName: string;
   page: number; title: string; content: string; plainText: string;
-  pinId?: string; markId?: string;
+  pinId?: string; markId?: string; noteId?: string;
 }
 export interface TagOccurrence extends KnowledgeSource { tag: string; snippet: string; }
 export interface TagSummary { tag: string; normalized: string; count: number; }
@@ -14,10 +15,10 @@ export interface PinReferenceOption {
   id: string; fileId: string; page: number; number: number; title: string;
   fileName: string; label: string; searchText: string;
 }
-export type KnowledgeNodeType = "pdf" | "pin" | "text" | "tag";
+export type KnowledgeNodeType = "pdf" | "pin" | "text" | "note" | "tag";
 export interface KnowledgeNode {
   id: string; type: KnowledgeNodeType; label: string; subtitle?: string;
-  fileId?: string; page?: number; pinId?: string; markId?: string; tag?: string;
+  fileId?: string; page?: number; pinId?: string; markId?: string; noteId?: string; tag?: string;
 }
 export interface KnowledgeEdge { id: string; source: string; target: string; type: "contains" | "tag" | "reference"; }
 export interface KnowledgeGraphData { nodes: KnowledgeNode[]; edges: KnowledgeEdge[]; }
@@ -64,6 +65,16 @@ export function extractPinReferenceIds(htmlOrText: string): string[] {
   return Array.from(found);
 }
 
+export function extractNoteReferenceIds(htmlOrText: string): string[] {
+  const found = new Set<string>();
+  const pattern = /data-note-ref=["']([^"'<>]+)["']/g;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(htmlOrText || ""))) found.add(match[1]!);
+  const textPattern = /\[\[note:([^\]|]+)(?:\|[^\]]*)?\]\]/g;
+  while ((match = textPattern.exec(htmlOrText || ""))) found.add(match[1]!);
+  return Array.from(found);
+}
+
 function excerptForTag(text: string, tag: string): string {
   const index = text.toLocaleLowerCase().indexOf("#" + tag.toLocaleLowerCase());
   if (index < 0) return text.slice(0, 180);
@@ -89,7 +100,8 @@ export function createPinReferenceOptions(
 export function buildKnowledgeIndex(
   files: readonly { id: string; name: string }[],
   pinsByFile: Readonly<Record<string, readonly StudyPin[]>>,
-  marksByFile: Readonly<Record<string, readonly PDFMark[]>>
+  marksByFile: Readonly<Record<string, readonly PDFMark[]>>,
+  notes: readonly StudyNote[] = []
 ): KnowledgeIndex {
   const sources: KnowledgeSource[] = [];
   const occurrences: TagOccurrence[] = [];
@@ -130,6 +142,21 @@ export function buildKnowledgeIndex(
     }
   }
 
+  for (const note of notes) {
+    const content = [note.title || "", note.content || ""].filter(Boolean).join("\n");
+    const plainText = stripMarkup(content);
+    const source: KnowledgeSource = {
+      id: "note:" + note.id, type: "note", fileId: "", fileName: "Standalone note",
+      page: 0, title: note.title || "Untitled note", content, plainText, noteId: note.id
+    };
+    sources.push(source);
+    for (const tag of extractHashtags(content)) {
+      const normalized = normalizeTag(tag);
+      if (!tagLabels.has(normalized)) tagLabels.set(normalized, tag);
+      occurrences.push({ ...source, tag, snippet: excerptForTag(plainText, tag) });
+    }
+  }
+
   const counts = new Map<string, number>();
   for (const occurrence of occurrences) {
     const key = normalizeTag(occurrence.tag);
@@ -164,11 +191,11 @@ export function buildKnowledgeGraph(
   for (const source of index.sources) {
     addNode({
       id: source.id, type: source.type,
-      label: source.type === "pin" ? source.title : (source.title || "Text snippet"),
-      subtitle: source.fileName + " · p. " + source.page,
-      fileId: source.fileId, page: source.page, pinId: source.pinId, markId: source.markId
+      label: source.title || (source.type === "text" ? "Text snippet" : "Untitled note"),
+      subtitle: source.type === "note" ? "Standalone note" : source.fileName + " · p. " + source.page,
+      fileId: source.fileId, page: source.page, pinId: source.pinId, markId: source.markId, noteId: source.noteId
     });
-    addEdge("pdf:" + source.fileId, source.id, "contains");
+    if (source.fileId) addEdge("pdf:" + source.fileId, source.id, "contains");
     for (const tag of extractHashtags(source.content)) {
       const normalized = normalizeTag(tag);
       const tagId = "tag:" + normalized;
@@ -181,6 +208,12 @@ export function buildKnowledgeGraph(
   for (const source of index.sources) {
     for (const targetPinId of extractPinReferenceIds(source.content)) {
       const target = index.sources.find(candidate => candidate.type === "pin" && candidate.pinId === targetPinId);
+      if (target) addEdge(source.id, target.id, "reference");
+    }
+  }
+  for (const source of index.sources) {
+    for (const targetNoteId of extractNoteReferenceIds(source.content)) {
+      const target = index.sources.find(candidate => candidate.type === "note" && candidate.noteId === targetNoteId);
       if (target) addEdge(source.id, target.id, "reference");
     }
   }
