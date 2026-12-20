@@ -10,7 +10,7 @@ A deliberately small PDF study workspace. Read rasterized PDFs, annotate page co
 4. Select the **Text** tool and click the page to place text directly on the PDF. Type in place; double-click an existing text object to edit it. Formatting controls appear only while a text object is selected.
 5. Choose **Add numbered pin** and click a page location to create a numbered study-note pin. Study Lab assigns the next number and opens that pin's note editor.
 6. Format pin notes with headings, bold, italic, underline, strikethrough, highlighting, quotes, lists, undo and redo. Clicking the pin later opens the formatted note in read-only mode; choose **Edit note** to change it.
-7. Search the Library's **Search notes & annotations** field to find pin-note text, annotation text, and annotation labels. Printed words on PDF pages are not indexed.
+7. Search the Library's global search field to find pin-note text, annotation text, annotation labels and hashtags. Use **Knowledge** to browse tag backlinks and the graph. Printed words on PDF pages are not indexed.
 
 ## PDF rasterization
 
@@ -48,7 +48,18 @@ Older annotations saved by the previous Study Lab version are migrated into the 
 
 A pin stores its own identifier, page, normalized position, number, note title and note text. Pin numbering continues after the highest number used for that PDF, including numbers that were previously deleted. Clicking a pin opens its note in read-only mode; editing is a deliberate separate action.
 
-Standalone notes, tags, graph links and the old notes sidebar are not part of the interface.
+## Tags, linked pins and the Knowledge workspace
+
+Tags and links are library-wide. They work in numbered pin notes and PDF text annotations, not just within one document.
+
+- Type a hashtag such as `#Tawheed` and press Space. Study Lab marks it as a clickable tag. Tags are case-insensitive; Arabic diacritics are ignored when matching, so vocalized and unvocalized spellings resolve to the same tag.
+- Click a tag to open **Knowledge → Tags & backlinks**. The tag page lists every matching numbered pin and PDF text snippet across all PDFs, including the book name, page, source type and surrounding excerpt. Select a result to open its source; text snippets are selected in the reader and numbered pins open their note.
+- Type `@` in a pin note or PDF text snippet to search numbered pins across the entire library. Select a result to insert a linked reference to the original pin. The reference does not duplicate the note. Click it to navigate to the original book, page and pin.
+- **Knowledge → Graph view** draws PDF, numbered-pin, text-snippet and tag nodes. Edges show which document contains a note, which tags it uses, and which pins it references. Select a node to open its source.
+- Filter node types, zoom and pan the graph, set a colour for each node group, and assign individual colours to tags. Colour preferences are stored locally.
+- The Library's global search also returns matching hashtags alongside note and annotation results.
+
+The graph is built from Study Lab notes, text snippets, tags and explicit pin references. It does not index words printed on the PDF pages.
 
 ## Local-first desktop library
 
