@@ -171,6 +171,10 @@ export function buildKnowledgeGraph(
       addNode({ id: tagId, type: "tag", label: "#" + tag, tag: normalized });
       addEdge(source.id, tagId, "tag");
     }
+  }
+  // Resolve pin references after all note nodes are registered, so links work
+  // regardless of PDF order or the order in which users created their pins.
+  for (const source of index.sources) {
     for (const targetPinId of extractPinReferenceIds(source.content)) {
       const target = index.sources.find(candidate => candidate.type === "pin" && candidate.pinId === targetPinId);
       if (target) addEdge(source.id, target.id, "reference");
