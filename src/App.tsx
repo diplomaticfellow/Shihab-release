@@ -238,7 +238,7 @@ function App() {
           setReady(true);
           setChoosingLibrary(false);
         } catch (error) {
-          if (!cancelled) { setChoosingLibrary(false); setLibraryRoot(null); setLibrarySetupError(error instanceof Error ? error.message : "Could not open the Study Lab library."); setReady(true); }
+          if (!cancelled) { setChoosingLibrary(false); setLibraryRoot(null); setLibrarySetupError(error instanceof Error ? error.message : "Could not open the Shihab library."); setReady(true); }
         }
         return;
       }
@@ -310,7 +310,7 @@ function App() {
       setReady(true);
     } catch (error) {
       setLibraryRoot(null);
-      setLibrarySetupError(error instanceof Error ? error.message : "Could not create the Study Lab library.");
+      setLibrarySetupError(error instanceof Error ? error.message : "Could not create the Shihab library.");
     } finally { setChoosingLibrary(false); }
   };
 
@@ -319,7 +319,7 @@ function App() {
     const documentId = fileId.slice("native:".length);
     const nextPin = Number(localStorage.getItem(pinCounterKey(fileId))) || nextPinNumber(pins);
     void saveNativeStudyData(documentId, pins, marks, nextPin).catch(error => {
-      console.error("Could not save the Study Lab document metadata.", error);
+      console.error("Could not save the Shihab document metadata.", error);
       setUploadStatus("A study-data save failed. Keep the application open and check the library folder is writable.");
     });
   };
@@ -660,7 +660,7 @@ function App() {
       return;
     }
     setBackupBusy(true);
-    setUploadStatus("Preparing a backup of your complete Study Lab library…");
+    setUploadStatus("Preparing a backup of your complete Shihab library…");
     try {
       const archive = new JSZip();
       const browserPDFs = isNativeDesktop() ? [] : await loadLocalPDFs();
@@ -717,8 +717,8 @@ function App() {
         "STUDY LAB BACKUP",
         "",
         "This file is a ZIP archive with a .studybackup extension.",
-        "To inspect it outside Study Lab, open it with 7-Zip or rename a copy to .zip and open it with your archive utility.",
-        "To restore it, choose Import backup in Study Lab and select this .studybackup or .zip file.",
+        "To inspect it outside Shihab, open it with 7-Zip or rename a copy to .zip and open it with your archive utility.",
+        "To restore it, choose Import backup in Shihab and select this .studybackup or .zip file.",
         "",
         "CONTENTS",
         "- manifest.json: backup format version and document index.",
@@ -746,7 +746,7 @@ function App() {
       if (isNativeDesktop()) {
         const saved = await writeNativeStudyBackup(backup);
         setUploadStatus(saved
-          ? "Study Lab backup exported successfully. It contains " + manifestDocuments.length + " documents and their study data."
+          ? "Shihab backup exported successfully. It contains " + manifestDocuments.length + " documents and their study data."
           : "Backup export cancelled.");
       } else {
         const url = URL.createObjectURL(backup);
@@ -757,7 +757,7 @@ function App() {
         anchor.click();
         anchor.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-        setUploadStatus("Study Lab backup downloaded. It contains " + manifestDocuments.length + " documents and their study data.");
+        setUploadStatus("Shihab backup downloaded. It contains " + manifestDocuments.length + " documents and their study data.");
       }
     } catch (error) {
       setUploadStatus(error instanceof Error ? "Backup failed: " + error.message : "Backup failed.");
@@ -771,7 +771,7 @@ function App() {
     event.currentTarget.value = "";
     if (!backupFile) return;
     setBackupBusy(true);
-    setUploadStatus("Reading Study Lab backup…");
+    setUploadStatus("Reading Shihab backup…");
 
     const importedFiles: PDFEntry[] = [];
     const importedUrls: Record<string, string> = {};
@@ -781,14 +781,14 @@ function App() {
     try {
       const archive = await JSZip.loadAsync(backupFile);
       const manifestFile = archive.file("manifest.json");
-      if (!manifestFile) throw new Error("This archive is missing its Study Lab manifest.");
+      if (!manifestFile) throw new Error("This archive is missing its Shihab manifest.");
       const manifest = JSON.parse(await manifestFile.async("string")) as {
         format?: string;
         version?: number;
         documents?: { folder?: string; name?: string; addedAt?: number }[];
       };
       if (manifest.format !== "study-lab-backup" || manifest.version !== 1 || !Array.isArray(manifest.documents)) {
-        throw new Error("Unsupported or invalid Study Lab backup format.");
+        throw new Error("Unsupported or invalid Shihab backup format.");
       }
       const notesFile = archive.file("knowledge-notes.json");
       const backupNotes = notesFile
@@ -1273,12 +1273,12 @@ function App() {
         isNativeDesktop() && !libraryRoot ? (
           <section className="library-page library-setup-page">
             <header className="library-header">
-              <div className="brand-mark"><FileText size={19}/></div>
-              <div className="brand-copy"><h1>Study Lab</h1><p>Your study materials stay in a folder you control.</p></div>
+              <div className="brand-mark"><img src="/favicon/logo.png" alt="" /></div>
+              <div className="brand-copy"><h1>Shihab</h1><p>Your study materials stay in a folder you control.</p></div>
             </header>
             <section className="library-setup-card">
               <FolderOpen size={38}/>
-              <h2>Choose your Study Lab library folder</h2>
+              <h2>Choose your Shihab library folder</h2>
               <p>Imported PDFs, reading copies, numbered pin notes and PDF annotations will be stored inside this folder. You can back it up or move it like any other folder.</p>
               <button type="button" className="primary-button" onClick={() => void createOrOpenLibrary()} disabled={choosingLibrary}>
                 <FolderOpen size={16}/>{choosingLibrary ? "Preparing library…" : "Choose library folder"}
@@ -1289,9 +1289,9 @@ function App() {
         ) : (
         <section className="library-page">
           <header className="library-header">
-            <div className="brand-mark"><FileText size={19}/></div>
+            <div className="brand-mark"><img src="/favicon/logo.png" alt="" /></div>
             <div className="brand-copy">
-              <h1>Study Lab</h1>
+              <h1>Shihab</h1>
               <p>Your personal workspace for reading, annotation and connected knowledge.</p>
             </div>
             <div className="library-header-actions">
@@ -1302,13 +1302,13 @@ function App() {
               <button type="button" className="backup-action-button" title="Creates a ZIP archive containing original PDFs, reading copies, numbered pins, annotations and standalone notes." onClick={() => void exportLibraryBackup()} disabled={!ready || backupBusy || uploading}>
                 <Download size={15}/><span>{backupBusy ? "Working…" : "Export backup"}</span>
               </button>
-              <label className="backup-action-button backup-import-button" title="Import a Study Lab .studybackup archive or a compatible ZIP backup." aria-disabled={!ready || backupBusy || uploading}>
+              <label className="backup-action-button backup-import-button" title="Import a Shihab .studybackup archive or a compatible ZIP backup." aria-disabled={!ready || backupBusy || uploading}>
                 <FolderOpen size={15}/><span>Import backup</span>
                 <input type="file" accept=".studybackup,.zip,application/zip" hidden disabled={!ready || backupBusy || uploading} onChange={event => void importLibraryBackup(event)}/>
               </label>
             </div>
           </header>
-          <section className="dashboard-hero" aria-label="Study Lab overview">
+          <section className="dashboard-hero" aria-label="Shihab overview">
             <div className="dashboard-hero-copy">
               <span className="dashboard-eyebrow">YOUR PERSONAL STUDY WORKSPACE</span>
               <h2>Read with focus.<br/><span>Connect what you learn.</span></h2>
