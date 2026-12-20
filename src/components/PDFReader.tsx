@@ -327,8 +327,7 @@ function PageSurface({
         const context = canvas.getContext("2d", { alpha: false });
         if (!context) throw new Error("Your browser could not render this PDF page.");
         context.setTransform(dpr, 0, 0, dpr, 0, 0);
-        context.fillStyle = "#ffffff";
-        context.fillRect(0, 0, viewport.width, viewport.height);
+        // PDF.js paints the configured white page background itself.
         renderTask = page.render({ canvas, canvasContext: context, viewport, background: "#ffffff" });
         await (renderTask as unknown as { promise: Promise<void> }).promise;
         page.cleanup();
@@ -491,7 +490,7 @@ function PageSurface({
       onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp}
       onPointerCancel={() => { interactionRef.current = null; setInteractionPreview(null); setDrawStart(null); setDrawPoint(null); }}
       onClick={handleClick}>
-      {nearViewport ? <canvas ref={canvasRef} className="reader-canvas"/> : <div className="reader-page-placeholder" style={{ width, height }}/>}
+      {nearViewport && page ? <canvas ref={canvasRef} className="reader-canvas"/> : <div className="reader-page-placeholder" style={{ width, height }}/>}
       <div className="reader-annotation-layer" style={{ width, height, pointerEvents: activeTool === "select" ? "auto" : "none" }}>
         {marks.map(original => {
           const mark = interactionPreview?.id === original.id ? interactionPreview : original;
