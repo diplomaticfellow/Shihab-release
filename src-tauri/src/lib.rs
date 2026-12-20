@@ -479,7 +479,7 @@ async fn replace_library_reading_copy(
             return Err("The original source PDF is missing from this library document.".to_string());
         }
         write_bytes_safely(&folder.join("reading.pdf"), &reading_bytes)?;
-        write_bytes_safely(&reading_copy_marker_path(&folder), b"1\\n")
+        write_bytes_safely(&reading_copy_marker_path(&folder), b"1\n")
     })
     .await
     .map_err(|error| error.to_string())?
@@ -685,7 +685,7 @@ mod tests {
         assert!(!has_current_reading_copy(folder));
         write_bytes_safely(&reading_copy_marker_path(folder), b"1\n").expect("write marker");
         assert!(has_current_reading_copy(folder));
-        write_bytes_safely(&reading_copy_marker_path(folder), b"0\\n").expect("write old marker");
+        write_bytes_safely(&reading_copy_marker_path(folder), b"0\n").expect("write old marker");
         assert!(!has_current_reading_copy(folder));
     }
 
