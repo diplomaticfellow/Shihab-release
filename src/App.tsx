@@ -4,6 +4,7 @@ import { FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, 
 import pdfManifest from "./pdf-manifest.json";
 import { PDFReader } from "./components/PDFReader";
 import { RichTextEditor } from "./components/RichTextEditor";
+import { renameHashtagInPlainText, renameHashtagInRichHtml, richHtmlToPlainText } from "./components/knowledgeMarks";
 import { KnowledgeGraph, type GraphColours } from "./components/KnowledgeGraph";
 import { rasterizePdfForLibrary } from "./utils/pdfRasterizer";
 import { loadLocalPDFs, loadWorkspace, saveLocalPDF } from "./utils/workspaceStorage";
@@ -202,6 +203,7 @@ function App() {
   const [noteDraftContent, setNoteDraftContent] = useState("");
   const [knowledgeQuery, setKnowledgeQuery] = useState("");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [tagRenameDraft, setTagRenameDraft] = useState("");
   const [graphColours, setGraphColours] = useState<GraphColours>(() => {
     try { const saved = localStorage.getItem(GRAPH_COLOUR_KEY); return saved ? { ...DEFAULT_GRAPH_COLOURS, ...JSON.parse(saved) } : DEFAULT_GRAPH_COLOURS; }
     catch { return DEFAULT_GRAPH_COLOURS; }
@@ -326,6 +328,18 @@ function App() {
     });
   };
 
+  const saveDocumentStudy = (fileId: string, nextPins: StudyPin[], nextMarks: PDFMark[]) => {
+    const file = files.find(item => item.id === fileId);
+    if (!file) return;
+    if (!isNativeDesktop()) {
+      localStorage.setItem(pinStorageKey(file.path), JSON.stringify(nextPins));
+      localStorage.setItem(markStorageKey(file.path), JSON.stringify(nextMarks));
+    }
+    setPinsByFile(current => ({ ...current, [fileId]: nextPins }));
+    setMarksByFile(current => ({ ...current, [fileId]: nextMarks }));
+    persistNativeStudy(fileId, nextPins, nextMarks);
+  };
+
   const saveStandaloneNotes = (nextNotes: StudyNote[]) => {
     setNotes(nextNotes);
     if (isNativeDesktop()) {
@@ -383,6 +397,12 @@ function App() {
   const selectedTagOccurrences = useMemo(() => selectedTag
     ? knowledgeIndex.occurrences.filter(item => normalizeTag(item.tag) === selectedTag)
     : [], [knowledgeIndex.occurrences, selectedTag]);
+
+  useEffect(() => {
+    if (!selectedTag) { setTagRenameDraft(""); return; }
+    const label = knowledgeIndex.tags.find(item => item.normalized === selectedTag)?.tag || selectedTag;
+    setTagRenameDraft(label);
+  }, [selectedTag, knowledgeIndex.tags]);
 
   useEffect(() => {
     try { localStorage.setItem(GRAPH_COLOUR_KEY, JSON.stringify(graphColours)); }
@@ -918,6 +938,58 @@ function App() {
     setNoteDraftContent("");
   };
 
+  const renameSelectedTag = () => {
+    if (!selectedTag) return;
+    const nextTag = tagRenameDraft.trim().replace(/^#+/, "");
+    if (!/^[\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}_/-]*$/u.test(nextTag)) {
+      setUploadStatus("Tag names must start with a letter or number and contain no spaces.");
+      return;
+    }
+    const currentLabel = knowledgeIndex.tags.find(item => item.normalized === selectedTag)?.tag || selectedTag;
+    const nextNormalized = normalizeTag(nextTag);
+    let changedSources = 0;
+
+    for (const file of files) {
+      const currentPins = pinsByFile[file.id] ?? [];
+      const nextPins = currentPins.map(pin => {
+        const content = renameHashtagInRichHtml(pin.noteContent || "", currentLabel, nextTag);
+        if (content !== pin.noteContent) { changedSources++; return { ...pin, noteContent: content, updatedAt: Date.now() }; }
+        return pin;
+      });
+
+      const currentMarks = marksByFile[file.id] ?? [];
+      const nextMarks = currentMarks.map(mark => {
+        if (mark.type !== "text") return mark;
+        const nextHtml = typeof mark.textHtml === "string"
+          ? renameHashtagInRichHtml(mark.textHtml, currentLabel, nextTag)
+          : undefined;
+        const nextText = renameHashtagInPlainText(mark.text || "", currentLabel, nextTag);
+        if (nextHtml !== mark.textHtml || nextText !== mark.text) {
+          changedSources++;
+          return { ...mark, ...(nextHtml !== undefined ? { textHtml: nextHtml, text: richHtmlToPlainText(nextHtml) } : { text: nextText }), updatedAt: Date.now() };
+        }
+        return mark;
+      });
+
+      if (nextPins !== currentPins || nextMarks !== currentMarks) saveDocumentStudy(file.id, nextPins, nextMarks);
+    }
+
+    const nextNotes = notes.map(note => {
+      const content = renameHashtagInRichHtml(note.content, currentLabel, nextTag);
+      if (content !== note.content) { changedSources++; return { ...note, content, updatedAt: Date.now() }; }
+      return note;
+    });
+    if (nextNotes.some((note, index) => note !== notes[index])) saveStandaloneNotes(nextNotes);
+
+    setSelectedTag(nextNormalized);
+    setTagRenameDraft(nextTag);
+    setUploadStatus(
+      nextNormalized === selectedTag
+        ? "Updated the display spelling of #" + currentLabel + " to #" + nextTag + " in " + changedSources + " sources."
+        : "Renamed #" + currentLabel + " to #" + nextTag + " across " + changedSources + " sources. Existing uses of #" + nextTag + " were merged."
+    );
+  };
+
   const openKnowledgeTag = (tag: string) => {
     setDialog(null);
     setSelectedTag(normalizeTag(tag));
@@ -1013,7 +1085,11 @@ function App() {
                 <div className="knowledge-tag-detail">
                   <div className="knowledge-detail-heading">
                     <button type="button" className="quiet-button" onClick={() => setSelectedTag(null)}><ArrowLeft size={14}/> All tags</button>
-                    <div><span className="knowledge-eyebrow">TAG · {selectedTagOccurrences.length} MATCHES</span><h2>#{selectedTag}</h2></div>
+                    <div className="knowledge-tag-heading-copy"><span className="knowledge-eyebrow">TAG · {selectedTagOccurrences.length} MATCHES</span><h2>#{knowledgeIndex.tags.find(item => item.normalized === selectedTag)?.tag || selectedTag}</h2></div>
+                    <div className="knowledge-tag-rename">
+                      <input aria-label="Rename tag" value={tagRenameDraft} onChange={event => setTagRenameDraft(event.target.value)} onKeyDown={event => { if (event.key === "Enter") renameSelectedTag(); }} placeholder="New tag name"/>
+                      <button type="button" className="quiet-button" onClick={renameSelectedTag}>Rename / merge</button>
+                    </div>
                   </div>
                   {selectedTagOccurrences.length ? (
                     <div className="knowledge-occurrence-list">
