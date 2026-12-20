@@ -640,6 +640,89 @@ function App() {
 
   return (
     <main className="app-shell">
+      {mode === "knowledge" && (
+        <section className="knowledge-page">
+          <header className="knowledge-header">
+            <button type="button" className="knowledge-back-button" onClick={() => { setMode("library"); setSelectedTag(null); }}>
+              <ArrowLeft size={16}/> Library
+            </button>
+            <div className="knowledge-heading-copy">
+              <span>YOUR LIBRARY · CONNECTED KNOWLEDGE</span>
+              <h1>Knowledge network</h1>
+              <p>Find every mention of an idea and follow links between your notes and books.</p>
+            </div>
+            <div className="knowledge-header-stats">
+              <div><strong>{knowledgeIndex.tags.length}</strong><span>Tags</span></div>
+              <div><strong>{knowledgeIndex.sources.length}</strong><span>Notes &amp; snippets</span></div>
+              <div><strong>{knowledgeGraph.edges.length}</strong><span>Connections</span></div>
+            </div>
+          </header>
+
+          <div className="knowledge-tabs" role="tablist" aria-label="Knowledge views">
+            <button type="button" role="tab" aria-selected={knowledgeTab === "tags"}
+              className={knowledgeTab === "tags" ? "knowledge-tab active" : "knowledge-tab"}
+              onClick={() => setKnowledgeTab("tags")}><Tags size={15}/> Tags &amp; backlinks</button>
+            <button type="button" role="tab" aria-selected={knowledgeTab === "graph"}
+              className={knowledgeTab === "graph" ? "knowledge-tab active" : "knowledge-tab"}
+              onClick={() => setKnowledgeTab("graph")}><Network size={15}/> Graph view</button>
+          </div>
+
+          {knowledgeTab === "tags" ? (
+            <section className="knowledge-browser">
+              <div className="search-field knowledge-search">
+                <Search size={16}/>
+                <input value={knowledgeQuery} onChange={event => setKnowledgeQuery(event.target.value)} placeholder="Search a tag, concept or topic…"/>
+                {knowledgeQuery && <button type="button" onClick={() => setKnowledgeQuery("")} aria-label="Clear search"><X size={14}/></button>}
+              </div>
+              {selectedTag ? (
+                <div className="knowledge-tag-detail">
+                  <div className="knowledge-detail-heading">
+                    <button type="button" className="quiet-button" onClick={() => setSelectedTag(null)}><ArrowLeft size={14}/> All tags</button>
+                    <div><span className="knowledge-eyebrow">TAG · {selectedTagOccurrences.length} MATCHES</span><h2>#{selectedTag}</h2></div>
+                  </div>
+                  {selectedTagOccurrences.length ? (
+                    <div className="knowledge-occurrence-list">
+                      {selectedTagOccurrences.map((occurrence, index) => (
+                        <button type="button" key={occurrence.id + ":" + index} className="knowledge-occurrence-card" onClick={() => openTagOccurrence(occurrence)}>
+                          <span className={occurrence.type === "pin" ? "knowledge-source-icon pin" : "knowledge-source-icon text"}>
+                            {occurrence.type === "pin" ? <MapPin size={16}/> : <Type size={16}/>}
+                          </span>
+                          <span className="knowledge-occurrence-copy">
+                            <strong>{occurrence.title}</strong>
+                            <small>{occurrence.fileName} · page {occurrence.page} · {occurrence.type === "pin" ? "Numbered pin" : "PDF text snippet"}</small>
+                            <span>{occurrence.snippet}</span>
+                          </span>
+                          <ArrowRight size={16}/>
+                        </button>
+                      ))}
+                    </div>
+                  ) : <div className="empty-state">No notes or snippets currently use this tag.</div>}
+                </div>
+              ) : (
+                <>
+                  <div className="knowledge-section-heading">
+                    <div><h2>Tags in your library</h2><p>Every hashtag in a pin note or PDF text snippet is indexed here.</p></div>
+                    <span>{filteredKnowledgeTags.length} shown</span>
+                  </div>
+                  {filteredKnowledgeTags.length ? (
+                    <div className="knowledge-tag-grid">
+                      {filteredKnowledgeTags.map(item => (
+                        <button type="button" key={item.normalized} className="knowledge-tag-card" onClick={() => setSelectedTag(item.normalized)}>
+                          <span className="knowledge-tag-card-name">#{item.tag}</span>
+                          <span>{item.count} mention{item.count === 1 ? "" : "s"}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : <div className="empty-state">{knowledgeIndex.tags.length ? "No tags match your search." : "No hashtags yet. Add #Tawheed to a pin note or PDF text snippet, then press Space."}</div>}
+                </>
+              )}
+            </section>
+          ) : (
+            <KnowledgeGraph data={knowledgeGraph} colours={graphColours} onColoursChange={setGraphColours} onOpenNode={openKnowledgeNode}/>
+          )}
+        </section>
+      )}
+
       {mode === "library" && (
         isNativeDesktop() && !libraryRoot ? (
           <section className="library-page library-setup-page">
@@ -671,6 +754,15 @@ function App() {
             </label>
           </header>
 
+          <nav className="workspace-nav" aria-label="Workspace">
+            <button type="button" className={mode === "library" ? "workspace-nav-item active" : "workspace-nav-item"} onClick={() => setMode("library")}>
+              <BookOpen size={15}/> Library <span>{files.length}</span>
+            </button>
+            <button type="button" className="workspace-nav-item" onClick={() => { setMode("knowledge"); setSelectedTag(null); }}>
+              <Network size={15}/> Knowledge <span>{knowledgeIndex.tags.length} tags</span>
+            </button>
+          </nav>
+
           {uploadStatus && <div className="status-message" role="status">{uploadStatus}</div>}
 
           <section className="library-section">
@@ -699,7 +791,7 @@ function App() {
 
           <section className="library-section pin-search-section">
             <div className="section-heading">
-              <div><h2>Search notes &amp; annotations</h2><p>Searches pin notes and annotation text/labels. Words printed on PDF pages are not indexed.</p></div>
+              <div><h2>Search the library</h2><p>Find pin notes, PDF text snippets and hashtags across every book.</p></div>
             </div>
             <div className="search-field">
               <Search size={17}/>
@@ -727,7 +819,12 @@ function App() {
                     </span>
                   </button>
                 ))}
-                {!pinResults.length && !markResults.length && <div className="empty-state compact">No notes or annotations match this search.</div>}
+                {knowledgeIndex.tags.filter(item => normalizeSearchText(item.tag).includes(normalizeSearchText(noteQuery))).map(item => (
+                  <button key={"tag:" + item.normalized} type="button" className="knowledge-tag-search-result" onClick={() => openKnowledgeTag(item.tag)}>
+                    <span><Hash size={14}/>{item.tag}</span><small>{item.count} occurrence{item.count === 1 ? "" : "s"}</small>
+                  </button>
+                ))}
+                {!pinResults.length && !markResults.length && !knowledgeIndex.tags.some(item => normalizeSearchText(item.tag).includes(normalizeSearchText(noteQuery))) && <div className="empty-state compact">No notes, snippets or tags match this search.</div>}
               </div>
             )}
           </section>
