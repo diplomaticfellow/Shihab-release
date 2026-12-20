@@ -38,6 +38,7 @@ Available page annotations:
 - PDF.js CMaps, standard fonts, WebAssembly image decoders and ICC colour profiles are bundled locally. Import and rasterization do not depend on fetching PDF rendering assets from a public CDN, so the native app can render supported Arabic/encoded PDFs while offline. Previously imported native PDFs can use **Rebuild reading copy** to rasterize again from their preserved originals.
 - Pin-linked notes use rich text with headings, bold, italic, underline, strikethrough, highlight, quote blocks, lists, undo and redo.
 - The collapsible Revision guide groups pages by symbol. Tick pages are the bookmark list (highest-priority must-revise material); memorise, important, passage and optional marks have their own page filters.
+- The Library revision queue schedules tick, memorise, important, passage, optional and star marks. Rate recall as Again, Hard, Good or Easy to move through a transparent Leitner-style sequence of review intervals.
 - **Delete all annotations** removes PDF annotations from the current document after confirmation. It deliberately keeps numbered pin notes, which are a separate feature.
 - Free-text annotations and inserted image annotations.
 - Annotation text, standalone notes and labels are included in search. PDF page words are not.
