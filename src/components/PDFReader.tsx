@@ -1,9 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist/types/src/display/api";
 import {
   ArrowLeft, MapPin, Minus, Plus, MousePointer, Highlighter, Underline, Brackets, Grip,
   Square, Check, ArrowRight, Star, Type, ImagePlus, Crop, Trash2, X, Save,
-  Download, PanelLeft, Lock, Unlock, Bold, Italic, Quote, AlignLeft, AlignCenter, AlignRight, RefreshCw
+  Download, PanelLeft, Lock, Unlock, Bold, Italic, Quote, AlignLeft, AlignCenter, AlignRight, RefreshCw, Keyboard
 } from "lucide-react";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import type { StudyPin } from "../utils/pinNotes";
@@ -23,6 +23,53 @@ type NewPDFMark = Omit<PDFMark, "id" | "createdAt" | "updatedAt">;
 type Handle = "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw";
 type Interaction = { id: string; mode: "move" | "resize"; handle?: Handle; start: { x: number; y: number }; initial: PDFMark };
 type RevisionFilter = "tick" | "memorise" | "square" | "arrow" | "optional-arrow" | "star";
+interface ZoomAnchor {
+  fromZoom: number;
+  scrollLeft: number;
+  scrollTop: number;
+  startX: number;
+  startY: number;
+  currentX: number;
+  currentY: number;
+}
+interface TouchPoint { x: number; y: number; }
+interface PinchGesture {
+  distance: number;
+  zoom: number;
+  scrollLeft: number;
+  scrollTop: number;
+  startX: number;
+  startY: number;
+}
+
+const TOOL_SHORTCUTS: Record<MarkTool, string> = {
+  select: "V", highlight: "H", underline: "U", bracket: "B",
+  tick: "Shift+1", square: "Shift+2", arrow: "Shift+3",
+  "optional-arrow": "Shift+4", star: "Shift+5", memorise: "Shift+6",
+  text: "T", area: "A"
+};
+const TOOL_BY_KEY: Record<string, MarkTool> = {
+  v: "select", h: "highlight", u: "underline", b: "bracket", t: "text", a: "area"
+};
+const TOOL_BY_SHIFTED_DIGIT: Record<string, MarkTool> = {
+  Digit1: "tick", Digit2: "square", Digit3: "arrow",
+  Digit4: "optional-arrow", Digit5: "star", Digit6: "memorise"
+};
+const SHORTCUT_REFERENCE = [
+  ["V", "Select / move annotations"], ["H", "Highlight"], ["U", "Underline"],
+  ["B", "Bracket"], ["T", "Text annotation"], ["A", "Area marker"],
+  ["Shift + 1", "Must revise"], ["Shift + 2", "Important"],
+  ["Shift + 3", "Read passage"], ["Shift + 4", "Optional"],
+  ["Shift + 5", "Stars"], ["Shift + 6", "Memorise"],
+  ["Delete / Backspace", "Delete selected annotation"], ["Esc", "Exit current tool / deselect"]
+] as const;
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || !!target.closest(
+    "input, textarea, select, [contenteditable='true'], [role='textbox']"
+  );
+}
 
 interface Props {
   title: string;
@@ -500,6 +547,10 @@ export function PDFReader({
   marks, onAddMark, onUpdateMark, onDeleteMark, onDeleteAllMarks, onBack, onRebuildReadingCopy, pinOptions = [], noteOptions = [], tagOptions = [], onOpenTag, onNavigatePinReference, onNavigateNote
 }: Props) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const zoomAnchorRef = useRef<ZoomAnchor | null>(null);
+  const zoomRef = useRef(1);
+  const touchPointsRef = useRef<Map<number, TouchPoint>>(new Map());
+  const pinchRef = useRef<PinchGesture | null>(null);
   const pageRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const initialPage = useRef(pageNumber);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -517,6 +568,7 @@ export function PDFReader({
   const [showRevisionGuide, setShowRevisionGuide] = useState(false);
   const [revisionFilter, setRevisionFilter] = useState<RevisionFilter>("tick");
   const [exporting, setExporting] = useState(false);
+  const [showShortcutHelp, setShowShortcutHelp] = useState(false);
 
   useEffect(() => { setSelectedMarkId(initialMarkId); }, [initialMarkId]);
 
@@ -576,15 +628,26 @@ export function PDFReader({
   const fitScale = pageSizes.length ? Math.min(1.35, containerWidth / pageSizes[0]!.width) : 1;
   const renderedPageSizes = pageSizes.map(size => ({ width: size.width * fitScale * zoom, height: size.height * fitScale * zoom }));
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = scrollRef.current;
     const previous = previousZoom.current;
     if (element && previous !== zoom && previous > 0) {
-      const ratio = zoom / previous;
-      element.scrollTop *= ratio;
-      element.scrollLeft *= ratio;
+      const anchor = zoomAnchorRef.current;
+      if (anchor && anchor.fromZoom > 0) {
+        const ratio = zoom / anchor.fromZoom;
+        element.scrollLeft = Math.max(0, (anchor.scrollLeft + anchor.startX) * ratio - anchor.currentX);
+        element.scrollTop = Math.max(0, (anchor.scrollTop + anchor.startY) * ratio - anchor.currentY);
+      } else {
+        const ratio = zoom / previous;
+        const centerX = element.clientWidth / 2;
+        const centerY = element.clientHeight / 2;
+        element.scrollLeft = Math.max(0, (element.scrollLeft + centerX) * ratio - centerX);
+        element.scrollTop = Math.max(0, (element.scrollTop + centerY) * ratio - centerY);
+      }
     }
     previousZoom.current = zoom;
+    zoomRef.current = zoom;
+    zoomAnchorRef.current = null;
   }, [zoom]);
 
   useEffect(() => {
@@ -594,12 +657,107 @@ export function PDFReader({
     if (frame) frame.scrollIntoView({ block: "start" });
   }, [pageSizes.length]);
 
+  const setZoomAt = (nextZoom: number, viewportX: number, viewportY: number) => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const next = Math.max(.5, Math.min(4, nextZoom));
+    if (Math.abs(next - zoomRef.current) < .001) return;
+    zoomAnchorRef.current = {
+      fromZoom: zoomRef.current,
+      scrollLeft: element.scrollLeft,
+      scrollTop: element.scrollTop,
+      startX: viewportX,
+      startY: viewportY,
+      currentX: viewportX,
+      currentY: viewportY
+    };
+    zoomRef.current = next;
+    setZoom(next);
+  };
+
   const handleWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-    // Firefox and Chromium expose desktop trackpad pinch as a Ctrl+wheel event.
-    if (!event.ctrlKey) return;
+    // Precision touchpads expose pinch gestures as Ctrl+wheel in Chromium/WebView2.
+    if (!event.ctrlKey && !event.metaKey) return;
     event.preventDefault();
+    const rect = event.currentTarget.getBoundingClientRect();
     const factor = Math.exp(-event.deltaY * .008);
-    setZoom(current => Math.max(.5, Math.min(4, current * factor)));
+    setZoomAt(zoomRef.current * factor, event.clientX - rect.left, event.clientY - rect.top);
+  };
+
+  const handleTouchPointerDownCapture = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch") return;
+    // Keep touch gestures away from the annotation placement handlers on each page.
+    event.stopPropagation();
+    touchPointsRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (touchPointsRef.current.size < 2) return;
+    event.preventDefault();
+    const points = Array.from(touchPointsRef.current.values()).slice(0, 2);
+    const element = scrollRef.current;
+    if (!element) return;
+    const rect = element.getBoundingClientRect();
+    const dx = points[1]!.x - points[0]!.x;
+    const dy = points[1]!.y - points[0]!.y;
+    pinchRef.current = {
+      distance: Math.max(1, Math.hypot(dx, dy)),
+      zoom: zoomRef.current,
+      scrollLeft: element.scrollLeft,
+      scrollTop: element.scrollTop,
+      startX: (points[0]!.x + points[1]!.x) / 2 - rect.left,
+      startY: (points[0]!.y + points[1]!.y) / 2 - rect.top
+    };
+  };
+
+  const handleTouchPointerMoveCapture = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch" || !touchPointsRef.current.has(event.pointerId)) return;
+    event.stopPropagation();
+    touchPointsRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const pinch = pinchRef.current;
+    if (!pinch || touchPointsRef.current.size < 2) return;
+    event.preventDefault();
+    const points = Array.from(touchPointsRef.current.values()).slice(0, 2);
+    const dx = points[1]!.x - points[0]!.x;
+    const dy = points[1]!.y - points[0]!.y;
+    const distance = Math.max(1, Math.hypot(dx, dy));
+    const midpoint = {
+      x: (points[0]!.x + points[1]!.x) / 2,
+      y: (points[0]!.y + points[1]!.y) / 2
+    };
+    const element = scrollRef.current;
+    if (!element) return;
+    const rect = element.getBoundingClientRect();
+    const next = Math.max(.5, Math.min(4, pinch.zoom * distance / pinch.distance));
+    if (Math.abs(next - zoomRef.current) < .001) return;
+    zoomAnchorRef.current = {
+      fromZoom: pinch.zoom,
+      scrollLeft: pinch.scrollLeft,
+      scrollTop: pinch.scrollTop,
+      startX: pinch.startX,
+      startY: pinch.startY,
+      currentX: midpoint.x - rect.left,
+      currentY: midpoint.y - rect.top
+    };
+    zoomRef.current = next;
+    setZoom(next);
+  };
+
+  const handleTouchPointerEndCapture = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch") return;
+    event.stopPropagation();
+    touchPointsRef.current.delete(event.pointerId);
+    if (touchPointsRef.current.size < 2) pinchRef.current = null;
+  };
+
+  const handleTouchPointerCancelCapture = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch") return;
+    event.stopPropagation();
+    touchPointsRef.current.clear();
+    pinchRef.current = null;
+  };
+
+  const adjustZoom = (amount: number) => {
+    const element = scrollRef.current;
+    if (!element) return;
+    setZoomAt(zoomRef.current + amount, element.clientWidth / 2, element.clientHeight / 2);
   };
 
   const handleScroll = () => {
@@ -622,6 +780,40 @@ export function PDFReader({
     setSelectedMarkId(null);
     if (isAddingPin) onToggleAddPin();
   };
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (isEditableTarget(event.target) || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+
+      if (event.key === "Delete" || event.key === "Backspace") {
+        if (!selectedMarkId || !marks.some(mark => mark.id === selectedMarkId)) return;
+        event.preventDefault();
+        onDeleteMark(selectedMarkId);
+        setSelectedMarkId(null);
+        return;
+      }
+
+      if (event.key === "Escape") {
+        const hasActiveTool = activeTool !== "select" || isAddingPin || selectedMarkId !== null || showShortcutHelp;
+        if (!hasActiveTool) return;
+        event.preventDefault();
+        if (isAddingPin) onToggleAddPin();
+        setActiveTool("select");
+        setSelectedMarkId(null);
+        setShowShortcutHelp(false);
+        return;
+      }
+
+      const tool = event.shiftKey
+        ? TOOL_BY_SHIFTED_DIGIT[event.code]
+        : TOOL_BY_KEY[event.key.toLowerCase()];
+      if (!tool) return;
+      event.preventDefault();
+      chooseTool(tool);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activeTool, isAddingPin, marks, onDeleteMark, onToggleAddPin, selectedMarkId, showShortcutHelp]);
 
   const pageMarks = marks.filter(mark => mark.page === pageNumber);
   const selectedMark = marks.find(mark => mark.id === selectedMarkId) ?? null;
@@ -686,9 +878,9 @@ export function PDFReader({
         <div className="reader-controls">
           <span className="reader-page-count">Page {pageNumber} / {pageSizes.length || "—"}</span>
           <span className="reader-control-divider"/>
-          <button type="button" onClick={() => setZoom(value => Math.max(.5, +(value - .1).toFixed(2)))} disabled={zoom <= .5} title="Zoom out"><Minus size={16}/></button>
+          <button type="button" onClick={() => adjustZoom(-.1)} disabled={zoom <= .5} title="Zoom out"><Minus size={16}/></button>
           <span className="reader-zoom">{Math.round(zoom * 100)}%</span>
-          <button type="button" onClick={() => setZoom(value => Math.min(4, +(value + .1).toFixed(2)))} disabled={zoom >= 4} title="Zoom in"><Plus size={16}/></button>
+          <button type="button" onClick={() => adjustZoom(.1)} disabled={zoom >= 4} title="Zoom in"><Plus size={16}/></button>
           <button type="button" onClick={() => void exportMarks()} disabled={exporting || loading || !marks.length} title="Download PDF with annotations"><Download size={15}/></button>
           {onRebuildReadingCopy && <button type="button" onClick={onRebuildReadingCopy} disabled={loading} title="Rebuild the reading copy from the original PDF (refresh Arabic font and encoding rendering)"><RefreshCw size={15}/></button>}
           <button type="button" className={showRevisionGuide ? "revision-toggle active" : "revision-toggle"} onClick={() => setShowRevisionGuide(value => !value)} title="Show or hide revision guide"><PanelLeft size={15}/><span>Revision guide</span></button>
@@ -699,7 +891,7 @@ export function PDFReader({
       <div className="annotation-toolbar">
         <div className="annotation-tool-buttons">
           {MARK_TOOLS.map(tool => (
-            <button key={tool.id} type="button" title={tool.id === "area" ? "Outline a region for revision; this does not crop the PDF." : tool.label} aria-label={tool.label}
+            <button key={tool.id} type="button" title={(tool.id === "area" ? "Outline a region for revision; this does not crop the PDF." : tool.label) + " · " + TOOL_SHORTCUTS[tool.id]} aria-label={tool.label + " (" + TOOL_SHORTCUTS[tool.id] + ")"}
               className={activeTool === tool.id ? "annotation-tool active" : "annotation-tool"}
               onClick={() => chooseTool(tool.id)}>{tool.icon}<span>{tool.label}</span></button>
           ))}
@@ -707,6 +899,10 @@ export function PDFReader({
             <ImagePlus size={15}/><span>Image</span>
             <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => void addImage(event)}/>
           </label>
+          <button type="button" className={showShortcutHelp ? "reader-shortcuts-toggle active" : "reader-shortcuts-toggle"}
+            onClick={() => setShowShortcutHelp(value => !value)} aria-expanded={showShortcutHelp} title="Show reader keyboard shortcuts">
+            <Keyboard size={15}/><span>Shortcuts</span>
+          </button>
           <button type="button" className="annotation-delete-all" onClick={deleteAll} disabled={!marks.length} title="Delete all PDF annotations in this document (keeps numbered note pins)"><Trash2 size={15}/></button>
           {activeTool === "star" && <select className="annotation-star-select" aria-label="Star priority" value={starCount} onChange={event => setStarCount(Number(event.target.value))}>
             {Array.from({ length: 7 }, (_, index) => index + 1).map(value => <option key={value} value={value}>{"★".repeat(value)}</option>)}
@@ -746,6 +942,14 @@ export function PDFReader({
         </div>
       </div>
 
+      {showShortcutHelp && (
+        <div className="reader-shortcut-panel" role="region" aria-label="Reader keyboard shortcuts">
+          {SHORTCUT_REFERENCE.map(([key, description]) => (
+            <div className="reader-shortcut-item" key={key}><kbd>{key}</kbd><span>{description}</span></div>
+          ))}
+        </div>
+      )}
+
       <div className="reader-content">
         {showRevisionGuide && (
           <aside className="revision-sidebar">
@@ -773,8 +977,13 @@ export function PDFReader({
           </aside>
         )}
 
-        <div ref={scrollRef} className={(isAddingPin || activeTool !== "select") ? "reader-scroll placing-pin" : "reader-scroll"} onScroll={handleScroll} onWheel={handleWheel}>
-          {loading && <div className="reader-state">Opening rasterized PDF…</div>}
+        <div ref={scrollRef} className={(isAddingPin || activeTool !== "select") ? "reader-scroll placing-pin" : "reader-scroll"}
+          onScroll={handleScroll} onWheel={handleWheel}
+          onPointerDownCapture={handleTouchPointerDownCapture}
+          onPointerMoveCapture={handleTouchPointerMoveCapture}
+          onPointerUpCapture={handleTouchPointerEndCapture}
+          onPointerCancelCapture={handleTouchPointerCancelCapture}>
+          {loading && <div className="reader-state">Opening PDF…</div>}
           {error && <div className="reader-state reader-error">{error}</div>}
           {!loading && !error && pdf && pageSizes.map((size, index) => {
             const currentPage = index + 1;
