@@ -100,19 +100,38 @@ export async function readNativeDocumentPdf(
   kind: "original" | "reading" = "reading"
 ): Promise<Blob> {
   const chunks: BlobPart[] = [];
+  const parallelReads = 4;
   let offset = 0;
   while (true) {
-    const bytes = await invoke<number[]>("read_library_pdf_chunk", {
-      id,
-      kind,
-      offset,
-      length: PDF_TRANSFER_CHUNK_SIZE
-    });
-    if (!bytes.length) break;
-    const chunk = new Uint8Array(bytes);
-    chunks.push(chunk.buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength) as ArrayBuffer);
-    offset += bytes.length;
-    if (bytes.length < PDF_TRANSFER_CHUNK_SIZE) break;
+    // Bounded parallel reads cut IPC round trips for large PDFs without
+    // materialising the entire file as one large JS number array.
+    const offsets = Array.from({ length: parallelReads }, (_, index) =>
+      offset + index * PDF_TRANSFER_CHUNK_SIZE
+    );
+    const batch = await Promise.all(offsets.map(chunkOffset =>
+      invoke<number[]>("read_library_pdf_chunk", {
+        id,
+        kind,
+        offset: chunkOffset,
+        length: PDF_TRANSFER_CHUNK_SIZE
+      })
+    ));
+
+    let finished = false;
+    for (const bytes of batch) {
+      if (!bytes.length) {
+        finished = true;
+        break;
+      }
+      const chunk = new Uint8Array(bytes);
+      chunks.push(chunk.buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength) as ArrayBuffer);
+      offset += bytes.length;
+      if (bytes.length < PDF_TRANSFER_CHUNK_SIZE) {
+        finished = true;
+        break;
+      }
+    }
+    if (finished) break;
   }
   return new Blob(chunks, { type: "application/pdf" });
 }
