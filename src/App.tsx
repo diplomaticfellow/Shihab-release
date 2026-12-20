@@ -635,8 +635,8 @@ function App() {
 
 
   const exportLibraryBackup = async () => {
-    if (!files.length) {
-      setUploadStatus("Your library is empty. Import a PDF before creating a backup.");
+    if (!files.length && !notes.length) {
+      setUploadStatus("Your library is empty. Import a PDF or create a standalone note before creating a backup.");
       return;
     }
     setBackupBusy(true);
@@ -692,11 +692,13 @@ function App() {
         setUploadStatus("Adding " + file.name + " to backup · " + (index + 1) + " of " + files.length);
       }
 
+      archive.file("knowledge-notes.json", JSON.stringify(notes, null, 2));
       archive.file("manifest.json", JSON.stringify({
         format: "study-lab-backup",
         version: 1,
         createdAt: new Date().toISOString(),
-        documents: manifestDocuments
+        documents: manifestDocuments,
+        includesStandaloneNotes: true
       }, null, 2));
 
       const backup = await archive.generateAsync({
@@ -752,7 +754,23 @@ function App() {
       if (manifest.format !== "study-lab-backup" || manifest.version !== 1 || !Array.isArray(manifest.documents)) {
         throw new Error("Unsupported or invalid Study Lab backup format.");
       }
-      if (!manifest.documents.length) throw new Error("The backup contains no documents.");
+      const notesFile = archive.file("knowledge-notes.json");
+      const backupNotes = notesFile
+        ? sanitizeStandaloneNotes(JSON.parse(await notesFile.async("string")))
+        : [];
+      if (!manifest.documents.length && !backupNotes.length) throw new Error("The backup contains no documents or standalone notes.");
+      const noteIdMap = new Map(backupNotes.map(note => [note.id, uid()]));
+      const remapNoteReferences = (html: string) => {
+        let next = html || "";
+        for (const [oldId, newId] of noteIdMap) {
+          next = next
+            .split('data-note-ref="' + oldId + '"').join('data-note-ref="' + newId + '"')
+            .split("data-note-ref='" + oldId + "'").join("data-note-ref='" + newId + "'")
+            .split("[[note:" + oldId + "|").join("[[note:" + newId + "|")
+            .split("[[note:" + oldId + "]]").join("[[note:" + newId + "]]");
+        }
+        return next;
+      };
 
       for (let index = 0; index < manifest.documents.length; index++) {
         const item = manifest.documents[index]!;
@@ -781,9 +799,13 @@ function App() {
 
         const study = JSON.parse(studyText) as { pins?: unknown; marks?: unknown; nextPinNumber?: number };
         const pins = Array.isArray(study.pins)
-          ? study.pins.filter((pin): pin is StudyPin => Boolean(pin && typeof pin === "object" && (pin as StudyPin).type === "pin"))
+          ? study.pins
+              .filter((pin): pin is StudyPin => Boolean(pin && typeof pin === "object" && (pin as StudyPin).type === "pin"))
+              .map(pin => ({ ...pin, noteContent: remapNoteReferences(pin.noteContent || "") }))
           : [];
-        const marks = migratePDFMarks(study.marks);
+        const marks = migratePDFMarks(study.marks).map(mark => mark.type === "text" && typeof mark.textHtml === "string"
+          ? { ...mark, textHtml: remapNoteReferences(mark.textHtml) }
+          : mark);
         const nextNumber = Math.max(Math.floor(Number(study.nextPinNumber) || 1), nextPinNumber(pins));
         let entryId: string;
 
@@ -812,7 +834,13 @@ function App() {
         setUploadStatus("Restoring " + item.name + " · " + (index + 1) + " of " + manifest.documents.length);
       }
 
-      setUploadStatus("Restored " + importedFiles.length + " documents, including original PDFs, reading copies, pins and annotations.");
+      const restoredNotes = backupNotes.map(note => ({
+        ...note,
+        id: noteIdMap.get(note.id) || uid(),
+        content: remapNoteReferences(note.content)
+      }));
+      if (restoredNotes.length) saveStandaloneNotes([...notes, ...restoredNotes]);
+      setUploadStatus("Restored " + importedFiles.length + " documents and " + restoredNotes.length + " standalone notes, including PDFs, pins, annotations and note links.");
       setDocumentQuery("");
     } catch (error) {
       setUploadStatus(
