@@ -10,6 +10,7 @@ import {
   extractPinReferenceIds,
   normalizeTag
 } from "../src/utils/knowledge.ts";
+import { createNoteReferenceOptions, searchStandaloneNotes } from "../src/utils/standaloneNotes.ts";
 
 test("hashtags are extracted, case-insensitively normalized and unique per source", () => {
   assert.deepEqual(extractHashtags("<p>Explain #Tawheed and #Aqeedah, then revisit #Tawheed.</p>"), ["Tawheed", "Aqeedah"]);
@@ -88,4 +89,16 @@ test("hashtag rename updates matching tags without touching embedded hashes", ()
     renameHashtagInPlainText("Use #Tawheed and #tawheed again", "Tawheed", "IslamicAqeedah"),
     "Use #IslamicAqeedah and #IslamicAqeedah again"
   );
+});
+
+
+test("standalone notes are searchable and provide wikilink suggestions", () => {
+  const notes = [
+    { id: "n1", title: "Tawheed", content: "<p>One worship.</p>", createdAt: 1, updatedAt: 1 },
+    { id: "n2", title: "Shirk", content: "<p>Opposite of Tawheed.</p>", createdAt: 1, updatedAt: 1 }
+  ];
+  assert.deepEqual(searchStandaloneNotes(notes, "opposite").map(note => note.id), ["n2"]);
+  const options = createNoteReferenceOptions(notes);
+  assert.equal(options.length, 2);
+  assert.equal(options.find(option => option.id === "n1")?.label, "[[Tawheed]]");
 });
