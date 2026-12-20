@@ -81,7 +81,7 @@ export function createPinReferenceOptions(
     return {
       id: pin.id, fileId: file.id, page: pin.page, number: pin.number, title,
       fileName: file.name, label: "@Pin " + pin.number + " · " + file.name,
-      searchText: [pin.number, title, file.name, stripMarkup(pin.noteContent)].join(" ")
+      searchText: ["Pin " + pin.number, pin.number, title, file.name, stripMarkup(pin.noteContent)].join(" ")
     };
   })).sort((a, b) => a.fileName.localeCompare(b.fileName) || a.number - b.number);
 }
