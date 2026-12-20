@@ -10,7 +10,7 @@ A deliberately small PDF study workspace. Read rasterized PDFs, annotate page co
 4. Select the **Text** tool and click the page to place text directly on the PDF. Type in place; double-click an existing text object to edit it. Formatting controls appear only while a text object is selected.
 5. Choose **Add numbered pin** and click a page location to create a numbered study-note pin. Study Lab assigns the next number and opens that pin's note editor.
 6. Format pin notes with headings, bold, italic, underline, strikethrough, highlighting, quotes, lists, undo and redo. Clicking the pin later opens the formatted note in read-only mode; choose **Edit note** to change it.
-7. Search the Library's global search field to find pin-note text, annotation text, annotation labels and hashtags. Use **Knowledge** to browse tag backlinks and the graph. Printed words on PDF pages are not indexed.
+7. Search the Library's global search field to find pin-note text, standalone notes, annotation text, annotation labels and hashtags. Use **Knowledge** to browse standalone notes, tag backlinks and the graph. Printed words on PDF pages are not indexed.
 
 ## PDF rasterization
 
@@ -19,7 +19,7 @@ A deliberately small PDF study workspace. Read rasterized PDFs, annotate page co
 - PDF.js renders each source page to a high-resolution image; PDF-lib rebuilds those images into an image-only PDF.
 - The original uploaded PDF is retained separately in IndexedDB. The normalized copy is the one shown in the reader.
 - Rasterization uses browser CPU/canvas. It does not require a GPU or OCR.
-- The normalized PDF preserves page appearance, not the source's text layer. Text selection, PDF word search, vector objects, hyperlinks, forms and embedded text are not retained. Search is intentionally limited to pin notes and PDF annotations.
+- The normalized PDF preserves page appearance, not the source's text layer. Text selection, PDF word search, vector objects, hyperlinks, forms and embedded text are not retained. Search is intentionally limited to your pin notes, standalone notes and PDF annotations.
 
 Rasterization can fix embedded-font display inconsistencies only when PDF.js itself can render the source correctly. If PDF.js renders the input incorrectly, rasterization cannot recover information that was already rendered incorrectly.
 
@@ -40,7 +40,7 @@ Available page annotations:
 - The collapsible Revision guide groups pages by symbol. Tick pages are the bookmark list (highest-priority must-revise material); memorise, important, passage and optional marks have their own page filters.
 - **Delete all annotations** removes PDF annotations from the current document after confirmation. It deliberately keeps numbered pin notes, which are a separate feature.
 - Free-text annotations and inserted image annotations.
-- Annotation text and labels are included in search. PDF page words are not.
+- Annotation text, standalone notes and labels are included in search. PDF page words are not.
 
 Older annotations saved by the previous Study Lab version are migrated into the annotation layer when the PDF is opened. Legacy pins are migrated separately into the numbered-pin note system. Old browser data is not destructively erased during migration.
 
@@ -56,9 +56,9 @@ Tags and links are library-wide. They work in numbered pin notes and PDF text an
 - Create standalone knowledge notes that do not need to belong to a PDF. Use `[[` to search for and insert a link to another standalone note. Note links work in standalone notes, numbered pin notes and PDF text annotations; clicking one opens the target note.
 - Standalone notes participate in library-wide tag indexing, global search, backlinks and the knowledge graph.
 - Open a tag to rename it across pin notes, PDF text snippets and standalone notes. Renaming to an existing tag merges their occurrences into the same tag.
-- Click a tag to open **Knowledge → Tags & backlinks**. The tag page lists every matching numbered pin and PDF text snippet across all PDFs, including the book name, page, source type and surrounding excerpt. Select a result to open its source; text snippets are selected in the reader and numbered pins open their note.
+- Click a tag to open **Knowledge → Tags & backlinks**. The tag page lists every matching numbered pin, PDF text snippet and standalone note, including the book name and page where applicable, source type and surrounding excerpt. Select a result to open its source; text snippets are selected in the reader and numbered pins open their note.
 - Type `@` in a pin note or PDF text snippet to search numbered pins across the entire library. Select a result to insert a linked reference to the original pin. The reference does not duplicate the note. Click it to navigate to the original book, page and pin.
-- **Knowledge → Graph view** draws PDF, numbered-pin, text-snippet and tag nodes. Edges show which document contains a note, which tags it uses, and which pins it references. Select a node to open its source.
+- **Knowledge → Graph view** draws PDF, numbered-pin, text-snippet, standalone-note and tag nodes. Edges show which document contains a note, which tags it uses, and which pins or notes it references. Select a node to open its source.
 - Filter node types, zoom and pan the graph, set a colour for each node group, and assign individual colours to tags. Colour preferences are stored locally.
 - The Library's global search also returns matching hashtags alongside note and annotation results.
 
