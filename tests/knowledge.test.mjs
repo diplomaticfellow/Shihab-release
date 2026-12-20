@@ -115,7 +115,7 @@ test("editor autocomplete detects the latest @, [[ and # trigger", () => {
   assert.deepEqual(findEditorMention("Review @Pin 2"), { kind: "pin", query: "Pin 2", start: 7 });
   assert.deepEqual(findEditorMention("See [[Conditions of Tawheed"), { kind: "note", query: "Conditions of Tawheed", start: 4 });
   assert.deepEqual(findEditorMention("Use #Tawheed"), { kind: "tag", query: "Tawheed", start: 4 });
-  assert.deepEqual(findEditorMention("See @Pin 2 then #Tawheed"), { kind: "tag", query: "Tawheed", start: 15 });
+  assert.deepEqual(findEditorMention("See @Pin 2 then #Tawheed"), { kind: "tag", query: "Tawheed", start: 16 });
   assert.equal(findEditorMention("C#"), null);
   assert.equal(findEditorMention("contact@example.com"), null);
 });
