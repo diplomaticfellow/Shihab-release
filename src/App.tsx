@@ -164,6 +164,7 @@ function App() {
   const [librarySetupError, setLibrarySetupError] = useState("");
   const [choosingLibrary, setChoosingLibrary] = useState(false);
   const [selectedSource, setSelectedSource] = useState("");
+  const [initialMarkId, setInitialMarkId] = useState<string | null>(null);
   const [mode, setMode] = useState<"library" | "study" | "knowledge">("library");
   const [knowledgeTab, setKnowledgeTab] = useState<"tags" | "graph">("tags");
   const [knowledgeQuery, setKnowledgeQuery] = useState("");
@@ -417,8 +418,9 @@ function App() {
     return () => { cancelled = true; };
   }, [mode, selectedSource, selectedFile?.path, localUrls[selectedSource]]);
 
-  const openDocument = (file: PDFEntry, targetPage = 1) => {
+  const openDocument = (file: PDFEntry, targetPage = 1, targetMarkId: string | null = null) => {
     setSelectedSource(file.id);
+    setInitialMarkId(targetMarkId);
     setPageNumber(targetPage);
     setIsAddingPin(false);
     setDialog(null);
@@ -579,7 +581,7 @@ function App() {
   const openMarkSearchResult = (fileId: string, mark: PDFMark) => {
     const file = files.find(item => item.id === fileId);
     if (!file) return;
-    openDocument(file, mark.page);
+    openDocument(file, mark.page, mark.type === "text" ? mark.id : null);
   };
 
   const openSearchResult = (fileId: string, pin: StudyPin) => {
@@ -634,7 +636,7 @@ function App() {
         return;
       }
     }
-    openDocument(file, node.page || 1);
+    openDocument(file, node.page || 1, node.type === "text" ? node.markId ?? null : null);
   };
 
   const closeDialog = () => setDialog(null);
@@ -847,6 +849,7 @@ function App() {
             title={selectedFile.name}
             pdfUrl={localUrls[selectedFile.id]!}
             pageNumber={pageNumber}
+            initialMarkId={initialMarkId}
             onPageChange={setPageNumber}
             pins={selectedPins}
             isAddingPin={isAddingPin}
