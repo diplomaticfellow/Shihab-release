@@ -124,7 +124,7 @@ export const NoteReferenceMark = Mark.create({
 });
 
 
-const HASHTAG_PATTERN = /(?<![\\p{L}\\p{N}_#])#([\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}_/-]*)/gu;
+const HASHTAG_PATTERN = /(?<![\p{L}\p{N}_#])#([\p{L}\p{N}][\p{L}\p{N}\p{M}_/-]*)/gu;
 
 export function renameHashtagInPlainText(value: string, fromTag: string, toTag: string): string {
   const source = normalizeTag(fromTag);
