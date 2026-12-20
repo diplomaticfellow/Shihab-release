@@ -11,6 +11,7 @@ import {
   normalizeTag
 } from "../src/utils/knowledge.ts";
 import { createNoteReferenceOptions, searchStandaloneNotes } from "../src/utils/standaloneNotes.ts";
+import { getDueRevisionItems, scheduleRevision } from "../src/utils/revisionSchedule.ts";
 
 test("hashtags are extracted, case-insensitively normalized and unique per source", () => {
   assert.deepEqual(extractHashtags("<p>Explain #Tawheed and #Aqeedah, then revisit #Tawheed.</p>"), ["Tawheed", "Aqeedah"]);
@@ -101,4 +102,24 @@ test("standalone notes are searchable and provide wikilink suggestions", () => {
   const options = createNoteReferenceOptions(notes);
   assert.equal(options.length, 2);
   assert.equal(options.find(option => option.id === "n1")?.label, "[[Tawheed]]");
+});
+
+
+test("revision queue schedules marked passages with transparent Leitner intervals", () => {
+  const mark = { id: "tick-1", type: "symbol", symbol: "tick", page: 10, color: "#e0af68", createdAt: 1, updatedAt: 1 };
+  const files = [{ id: "book-a", name: "Usul al-Thalatha.pdf" }];
+  const due = getDueRevisionItems(files, { "book-a": [mark] }, 1_000);
+  assert.equal(due.length, 1);
+  assert.equal(due[0].mark.id, "tick-1");
+
+  const now = 10_000;
+  const good = scheduleRevision(mark, "good", now);
+  assert.equal(good.reviewStep, 1);
+  assert.equal(good.reviewNextAt, now + 3 * 24 * 60 * 60 * 1000);
+  assert.equal(getDueRevisionItems(files, { "book-a": [good] }, now).length, 0);
+
+  const again = scheduleRevision(good, "again", now);
+  assert.equal(again.reviewStep, 0);
+  assert.equal(again.reviewNextAt, now + 10 * 60 * 1000);
+  assert.equal(again.reviewCount, 2);
 });
