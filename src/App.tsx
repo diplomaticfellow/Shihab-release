@@ -308,6 +308,30 @@ function App() {
     () => searchPDFMarks(files, marksByFile, noteQuery),
     [files, marksByFile, noteQuery]
   );
+  const knowledgeIndex = useMemo(
+    () => buildKnowledgeIndex(files, pinsByFile, marksByFile),
+    [files, pinsByFile, marksByFile]
+  );
+  const knowledgeGraph = useMemo(
+    () => buildKnowledgeGraph(files, pinsByFile, marksByFile, knowledgeIndex),
+    [files, pinsByFile, marksByFile, knowledgeIndex]
+  );
+  const pinReferenceOptions = useMemo(
+    () => createPinReferenceOptions(files, pinsByFile),
+    [files, pinsByFile]
+  );
+  const filteredKnowledgeTags = useMemo(() => {
+    const query = normalizeSearchText(knowledgeQuery);
+    return knowledgeIndex.tags.filter(item => !query || normalizeSearchText(item.tag).includes(query));
+  }, [knowledgeIndex.tags, knowledgeQuery]);
+  const selectedTagOccurrences = useMemo(() => selectedTag
+    ? knowledgeIndex.occurrences.filter(item => normalizeTag(item.tag) === selectedTag)
+    : [], [knowledgeIndex.occurrences, selectedTag]);
+
+  useEffect(() => {
+    try { localStorage.setItem(GRAPH_COLOUR_KEY, JSON.stringify(graphColours)); }
+    catch (error) { console.warn("Could not persist graph colour preferences.", error); }
+  }, [graphColours]);
 
   const saveMarks = (fileId: string, nextMarks: PDFMark[]) => {
     const file = files.find(item => item.id === fileId);
