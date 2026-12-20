@@ -15,7 +15,7 @@ import { clampMarkPoint } from "../utils/pdfMarks";
 import { getLocalPDFJSAssetUrls } from "../utils/pdfjsAssets";
 import { RichTextEditor } from "./RichTextEditor";
 import { plainTextToRichHtml, richHtmlToPlainText } from "./knowledgeMarks";
-import type { PinReferenceOption } from "../utils/knowledge";
+import type { NoteReferenceOption, PinReferenceOption } from "../utils/knowledge";
 
 type MarkTool = "select" | "highlight" | "underline" | "bracket" | "area" | PDFMarkSymbol | "text";
 type NewPDFMark = Omit<PDFMark, "id" | "createdAt" | "updatedAt">;
@@ -42,8 +42,10 @@ interface Props {
   onBack: () => void;
   onRebuildReadingCopy?: () => void;
   pinOptions?: readonly PinReferenceOption[];
+  noteOptions?: readonly NoteReferenceOption[];
   onOpenTag?: (tag: string) => void;
   onNavigatePinReference?: (pinId: string) => void;
+  onNavigateNote?: (noteId: string) => void;
 }
 
 const MARK_TOOLS: { id: MarkTool; label: string; icon: React.ReactNode }[] = [
@@ -186,13 +188,15 @@ interface PageSurfaceProps {
   onAddMark: (mark: NewPDFMark) => string;
   onUpdateMark: (id: string, patch: Partial<PDFMark>) => void;
   pinOptions: readonly PinReferenceOption[];
+  noteOptions: readonly NoteReferenceOption[];
   onOpenTag?: (tag: string) => void;
   onNavigatePinReference?: (pinId: string) => void;
+  onNavigateNote?: (noteId: string) => void;
 }
 
 function PageSurface({
   page, pageNumber, width, height, zoom, scrollRoot, pins, marks, activeTool, activeColor,
-  starCount, isAddingPin, selectedMarkId, onSelectMark, onTextMarkPlaced, onPlacePin, onOpenPin, onAddMark, onUpdateMark, pinOptions, onOpenTag, onNavigatePinReference
+  starCount, isAddingPin, selectedMarkId, onSelectMark, onTextMarkPlaced, onPlacePin, onOpenPin, onAddMark, onUpdateMark, pinOptions, noteOptions, onOpenTag, onNavigatePinReference, onNavigateNote
 }: PageSurfaceProps) {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -450,7 +454,7 @@ function PageSurface({
                 value={typeof mark.textHtml === "string" ? mark.textHtml : plainTextToRichHtml(mark.text || "")}
                 editable={selected && editingTextMarkId === mark.id && activeTool === "select" && !mark.locked}
                 compact showToolbar={false} placeholder="Type here…"
-                pinOptions={pinOptions} onOpenTag={onOpenTag} onNavigatePinReference={onNavigatePinReference}
+                pinOptions={pinOptions} noteOptions={noteOptions} onOpenTag={onOpenTag} onNavigatePinReference={onNavigatePinReference} onNavigateNote={onNavigateNote}
                 onChange={html => onUpdateMark(mark.id, { textHtml: html, text: richHtmlToPlainText(html) })}
                 onEditFinished={() => setEditingTextMarkId(null)}
               />
@@ -490,7 +494,7 @@ function PageSurface({
 
 export function PDFReader({
   title, pdfUrl, pageNumber, initialMarkId = null, onPageChange, pins, isAddingPin, onToggleAddPin, onPlacePin, onOpenPin,
-  marks, onAddMark, onUpdateMark, onDeleteMark, onDeleteAllMarks, onBack, onRebuildReadingCopy, pinOptions = [], onOpenTag, onNavigatePinReference
+  marks, onAddMark, onUpdateMark, onDeleteMark, onDeleteAllMarks, onBack, onRebuildReadingCopy, pinOptions = [], noteOptions = [], onOpenTag, onNavigatePinReference, onNavigateNote
 }: Props) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const pageRefs = useRef<Record<number, HTMLDivElement | null>>({});
@@ -779,7 +783,7 @@ export function PDFReader({
                 activeTool={activeTool} activeColor={activeColor} starCount={starCount} isAddingPin={isAddingPin}
                 selectedMarkId={selectedMarkId} onSelectMark={setSelectedMarkId} onTextMarkPlaced={() => setActiveTool("select")} onPlacePin={onPlacePin}
                 onOpenPin={onOpenPin} onAddMark={onAddMark} onUpdateMark={onUpdateMark}
-                pinOptions={pinOptions} onOpenTag={onOpenTag} onNavigatePinReference={onNavigatePinReference}/>
+                pinOptions={pinOptions} noteOptions={noteOptions} onOpenTag={onOpenTag} onNavigatePinReference={onNavigatePinReference} onNavigateNote={onNavigateNote}/>
             </div>;
           })}
         </div>
