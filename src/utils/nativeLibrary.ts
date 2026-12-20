@@ -109,3 +109,12 @@ export async function writeNativeStudyBackup(blob: Blob): Promise<boolean> {
   await invoke<void>("write_study_backup", { path, bytes });
   return true;
 }
+
+
+export function loadNativeNotes(): Promise<unknown[]> {
+  return invoke<unknown[]>("load_library_notes");
+}
+
+export function saveNativeNotes(notes: unknown[]): Promise<void> {
+  return invoke<void>("save_library_notes", { notes });
+}
