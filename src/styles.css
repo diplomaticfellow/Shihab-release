@@ -865,3 +865,40 @@ button:disabled { cursor: not-allowed; opacity: .42; }
   white-space: nowrap;
 }
 
+/* Full-library backup and restore actions. */
+.backup-action-button {
+  display: inline-flex;
+  min-height: 39px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #24283b;
+  color: #c7d0ec;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.backup-action-button:hover:not(:disabled):not([aria-disabled="true"]) {
+  border-color: var(--blue);
+  background: #2b3554;
+  color: var(--bright);
+}
+.backup-action-button:disabled,
+.backup-action-button[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: .42;
+}
+.backup-import-button input { display: none; }
+@media (max-width: 620px) {
+  .library-header { flex-wrap: wrap; gap: 10px; }
+  .library-header .brand-copy { flex: 1 1 calc(100% - 60px); }
+  .library-header > .upload-button,
+  .library-header > .backup-action-button { flex: 1 1 30%; min-width: 0; padding: 0 8px; }
+  .backup-action-button span,
+  .upload-button span { font-size: 10px; }
+}
+
