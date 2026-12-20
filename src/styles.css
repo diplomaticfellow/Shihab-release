@@ -1737,3 +1737,8 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .knowledge-note-empty {
   background: radial-gradient(ellipse at 50% 42%, rgba(216,50,60,.075), transparent 62%);
 }
+
+
+/* Shihab identity: use the supplied mark consistently in the library header. */
+.brand-mark { overflow: hidden; padding: 0; border: 0; background: transparent; }
+.brand-mark img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 10px; }
