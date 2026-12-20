@@ -26,7 +26,8 @@ This file describes work required to turn the current Windows-first local PDF st
 - [ ] Test install, upgrade, uninstall and reinstall on real Windows 10/11 machines.
 - [ ] Test offline startup, WebView2, display scaling, PDF import, local persistence and backup restore on Windows.
 - [ ] Website with product overview, screenshots, requirements, privacy/support details and downloads.
-- [ ] Release notes, licence, security reporting and contribution guidance.
+- [ ] Release notes and final licence decision.
+- [x] Initial security reporting and contribution guidance.
 
 ## First-release scope
 
