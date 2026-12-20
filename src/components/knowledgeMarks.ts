@@ -69,7 +69,7 @@ export function decoratePlainHashtags(value: string): string {
   const nodes: Text[] = [];
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
-    if (node.parentElement?.closest("a,code,pre,span[data-study-tag],span[data-pin-ref]")) continue;
+    if (node.parentElement?.closest("a,code,pre,span[data-study-tag],span[data-pin-ref],span[data-note-ref]")) continue;
     if (/#\p{L}|#\p{N}/u.test(node.data)) nodes.push(node);
   }
   const pattern = /(?<![\p{L}\p{N}_#])#([\p{L}\p{N}][\p{L}\p{N}\p{M}_/-]*)/gu;
