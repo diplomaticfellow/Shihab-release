@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import JSZip from "jszip";
 import { FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Hash, Type } from "lucide-react";
 import pdfManifest from "./pdf-manifest.json";
 import { PDFReader } from "./components/PDFReader";
@@ -9,7 +10,7 @@ import { loadLocalPDFs, loadWorkspace, saveLocalPDF } from "./utils/workspaceSto
 import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } from "./utils/pinNotes";
 import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks";
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
-import { chooseNativeLibraryFolder, getNativeLibraryRoot, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot } from "./utils/nativeLibrary";
+import { chooseNativeLibraryFolder, getNativeLibraryRoot, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup } from "./utils/nativeLibrary";
 
 interface PDFEntry {
   id: string;
@@ -178,6 +179,7 @@ function App() {
   const [noteQuery, setNoteQuery] = useState("");
   const [isAddingPin, setIsAddingPin] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
   const [uploadStatus, setUploadStatus] = useState("");
   const [preparingSource, setPreparingSource] = useState(false);
   const [preparingMessage, setPreparingMessage] = useState("Converting pages into a consistent image-only PDF…");
@@ -578,6 +580,203 @@ function App() {
     }
   };
 
+
+  const exportLibraryBackup = async () => {
+    if (!files.length) {
+      setUploadStatus("Your library is empty. Import a PDF before creating a backup.");
+      return;
+    }
+    setBackupBusy(true);
+    setUploadStatus("Preparing a backup of your complete Study Lab library…");
+    try {
+      const archive = new JSZip();
+      const browserPDFs = isNativeDesktop() ? [] : await loadLocalPDFs();
+      const manifestDocuments: { folder: string; name: string; addedAt: number }[] = [];
+
+      for (let index = 0; index < files.length; index++) {
+        const file = files[index]!;
+        let original: Blob;
+        let reading: Blob;
+
+        if (file.id.startsWith("native:")) {
+          const documentId = file.id.slice("native:".length);
+          [original, reading] = await Promise.all([
+            readNativeDocumentPdf(documentId, "original"),
+            readNativeDocumentPdf(documentId, "reading")
+          ]);
+        } else {
+          const storedId = file.id.startsWith("local:")
+            ? file.id.slice("local:".length)
+            : "bundled:" + file.path;
+          const stored = browserPDFs.find(item => item.id === storedId);
+          if (stored) {
+            reading = stored.blob;
+            original = stored.originalBlob ?? stored.blob;
+          } else {
+            const encodedPath = file.path.split("/").map(encodeURIComponent).join("/");
+            const response = await fetch("/pdfs/" + encodedPath);
+            if (!response.ok) throw new Error("Could not retrieve the original PDF for " + file.name + ".");
+            original = await response.blob();
+            reading = await rasterizePdfForLibrary(new File([original], file.name, { type: "application/pdf" }));
+          }
+        }
+
+        const folder = "documents/" + String(index + 1).padStart(4, "0");
+        const pins = pinsByFile[file.id] ?? [];
+        const marks = marksByFile[file.id] ?? [];
+        const nextNumber = Math.max(
+          Number(localStorage.getItem(pinCounterKey(file.path))) || 1,
+          nextPinNumber(pins)
+        );
+        archive.file(folder + "/original.pdf", original);
+        archive.file(folder + "/reading.pdf", reading);
+        archive.file(folder + "/study.json", JSON.stringify({
+          pins,
+          marks,
+          nextPinNumber: nextNumber
+        }, null, 2));
+        manifestDocuments.push({ folder, name: file.name, addedAt: Date.now() });
+        setUploadStatus("Adding " + file.name + " to backup · " + (index + 1) + " of " + files.length);
+      }
+
+      archive.file("manifest.json", JSON.stringify({
+        format: "study-lab-backup",
+        version: 1,
+        createdAt: new Date().toISOString(),
+        documents: manifestDocuments
+      }, null, 2));
+
+      const backup = await archive.generateAsync({
+        type: "blob",
+        compression: "DEFLATE",
+        compressionOptions: { level: 5 }
+      });
+
+      if (isNativeDesktop()) {
+        const saved = await writeNativeStudyBackup(backup);
+        setUploadStatus(saved
+          ? "Study Lab backup exported successfully. It contains " + manifestDocuments.length + " documents and their study data."
+          : "Backup export cancelled.");
+      } else {
+        const url = URL.createObjectURL(backup);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = "Study-Lab-Backup-" + new Date().toISOString().slice(0, 10) + ".studybackup";
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+        setUploadStatus("Study Lab backup downloaded. It contains " + manifestDocuments.length + " documents and their study data.");
+      }
+    } catch (error) {
+      setUploadStatus(error instanceof Error ? "Backup failed: " + error.message : "Backup failed.");
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const importLibraryBackup = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const backupFile = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!backupFile) return;
+    setBackupBusy(true);
+    setUploadStatus("Reading Study Lab backup…");
+
+    const importedFiles: PDFEntry[] = [];
+    const importedUrls: Record<string, string> = {};
+    const importedPins: Record<string, StudyPin[]> = {};
+    const importedMarks: Record<string, PDFMark[]> = {};
+
+    try {
+      const archive = await JSZip.loadAsync(backupFile);
+      const manifestFile = archive.file("manifest.json");
+      if (!manifestFile) throw new Error("This archive is missing its Study Lab manifest.");
+      const manifest = JSON.parse(await manifestFile.async("string")) as {
+        format?: string;
+        version?: number;
+        documents?: { folder?: string; name?: string; addedAt?: number }[];
+      };
+      if (manifest.format !== "study-lab-backup" || manifest.version !== 1 || !Array.isArray(manifest.documents)) {
+        throw new Error("Unsupported or invalid Study Lab backup format.");
+      }
+      if (!manifest.documents.length) throw new Error("The backup contains no documents.");
+
+      for (let index = 0; index < manifest.documents.length; index++) {
+        const item = manifest.documents[index]!;
+        if (!item.folder || !/^documents\/\d{4}$/.test(item.folder) || !item.name?.trim()) {
+          throw new Error("The backup contains an invalid document entry.");
+        }
+        const originalFile = archive.file(item.folder + "/original.pdf");
+        const readingFile = archive.file(item.folder + "/reading.pdf");
+        const studyFile = archive.file(item.folder + "/study.json");
+        if (!originalFile || !readingFile || !studyFile) {
+          throw new Error("The backup is incomplete for " + item.name + ".");
+        }
+        const [original, reading, studyText] = await Promise.all([
+          originalFile.async("blob"),
+          readingFile.async("blob"),
+          studyFile.async("string")
+        ]);
+        const [originalHeader, readingHeader] = await Promise.all([
+          original.slice(0, 1024).arrayBuffer(),
+          reading.slice(0, 1024).arrayBuffer()
+        ]);
+        const hasPdfHeader = (buffer: ArrayBuffer) => new TextDecoder().decode(new Uint8Array(buffer)).includes("%PDF-");
+        if (!hasPdfHeader(originalHeader) || !hasPdfHeader(readingHeader)) {
+          throw new Error("A PDF in the backup is invalid: " + item.name + ".");
+        }
+
+        const study = JSON.parse(studyText) as { pins?: unknown; marks?: unknown; nextPinNumber?: number };
+        const pins = Array.isArray(study.pins)
+          ? study.pins.filter((pin): pin is StudyPin => Boolean(pin && typeof pin === "object" && (pin as StudyPin).type === "pin"))
+          : [];
+        const marks = migratePDFMarks(study.marks);
+        const nextNumber = Math.max(Math.floor(Number(study.nextPinNumber) || 1), nextPinNumber(pins));
+        let entryId: string;
+
+        if (isNativeDesktop()) {
+          const saved = await saveNativeDocument(item.name, original, reading);
+          entryId = "native:" + saved.id;
+          await saveNativeStudyData(saved.id, pins, marks, nextNumber);
+        } else {
+          const id = uid();
+          entryId = "local:" + id;
+          await saveLocalPDF({
+            id,
+            name: item.name,
+            blob: reading,
+            originalBlob: original,
+            addedAt: Number(item.addedAt) || Date.now()
+          });
+          localStorage.setItem(pinStorageKey(entryId), JSON.stringify(pins));
+          localStorage.setItem(markStorageKey(entryId), JSON.stringify(marks));
+        }
+        localStorage.setItem(pinCounterKey(entryId), String(nextNumber));
+        importedFiles.push({ id: entryId, path: entryId, name: item.name });
+        importedUrls[entryId] = URL.createObjectURL(reading);
+        importedPins[entryId] = pins;
+        importedMarks[entryId] = marks;
+        setUploadStatus("Restoring " + item.name + " · " + (index + 1) + " of " + manifest.documents.length);
+      }
+
+      setUploadStatus("Restored " + importedFiles.length + " documents, including original PDFs, reading copies, pins and annotations.");
+      setDocumentQuery("");
+    } catch (error) {
+      setUploadStatus(
+        (importedFiles.length ? "Partially restored " + importedFiles.length + " documents. " : "") +
+        (error instanceof Error ? "Import failed: " + error.message : "Import failed.")
+      );
+    } finally {
+      if (importedFiles.length) {
+        setFiles(current => [...current, ...importedFiles]);
+        setLocalUrls(current => ({ ...current, ...importedUrls }));
+        setPinsByFile(current => ({ ...current, ...importedPins }));
+        setMarksByFile(current => ({ ...current, ...importedMarks }));
+      }
+      setBackupBusy(false);
+    }
+  };
+
   const openMarkSearchResult = (fileId: string, mark: PDFMark) => {
     const file = files.find(item => item.id === fileId);
     if (!file) return;
@@ -754,6 +953,13 @@ function App() {
             <label className="upload-button">
               <Upload size={16}/><span>{uploading ? "Importing…" : "Upload PDFs"}</span>
               <input type="file" accept="application/pdf,.pdf" multiple hidden disabled={!ready || uploading} onChange={event => void uploadPDFs(event)}/>
+            </label>
+            <button type="button" className="backup-action-button" onClick={() => void exportLibraryBackup()} disabled={!ready || backupBusy || uploading}>
+              <Download size={15}/><span>{backupBusy ? "Working…" : "Export backup"}</span>
+            </button>
+            <label className="backup-action-button backup-import-button" aria-disabled={!ready || backupBusy || uploading}>
+              <FolderOpen size={15}/><span>Import backup</span>
+              <input type="file" accept=".studybackup,.zip,application/zip" hidden disabled={!ready || backupBusy || uploading} onChange={event => void importLibraryBackup(event)}/>
             </label>
           </header>
 
