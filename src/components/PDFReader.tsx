@@ -619,7 +619,7 @@ export function PDFReader({
       }
     };
     if (pdfUrl) void load();
-    else { setLoading(false); setError("The rasterized PDF is not ready yet."); }
+    else { setLoading(false); setError("The PDF source is not ready yet."); }
     return () => { cancelled = true; if (destroy) void destroy(); };
   }, [pdfUrl]);
 
