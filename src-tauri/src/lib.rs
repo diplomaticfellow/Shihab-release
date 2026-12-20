@@ -289,6 +289,22 @@ async fn save_document_study_data(
     .map_err(|error| error.to_string())?
 }
 
+
+#[tauri::command]
+async fn write_study_backup(path: String, bytes: Vec<u8>) -> Result<(), String> {
+    let output = PathBuf::from(path);
+    let extension = output.extension().and_then(|value| value.to_str()).unwrap_or("");
+    if !extension.eq_ignore_ascii_case("studybackup") {
+        return Err("Choose a .studybackup file for the export.".to_string());
+    }
+    if bytes.len() < 4 || &bytes[0..2] != b"PK" {
+        return Err("The backup archive is invalid.".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || write_bytes_safely(&output, &bytes))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -301,7 +317,8 @@ pub fn run() {
             replace_library_reading_copy,
             read_library_pdf,
             load_document_study_data,
-            save_document_study_data
+            save_document_study_data,
+            write_study_backup
         ])
         .run(tauri::generate_context!())
         .expect("error while running Study Lab");
