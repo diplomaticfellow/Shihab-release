@@ -1555,7 +1555,7 @@ function App() {
             pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference} onNavigateNote={openStandaloneNote} tagOptions={knowledgeIndex.tags}
           />
         ) : (
-          <div className="reader-preparing"><div className="spinner"/><strong>Loading document</strong><span>Getting the rasterized reading copy…</span></div>
+          <div className="reader-preparing"><div className="spinner"/><strong>Loading document</strong><span>Preparing the PDF for reading…</span></div>
         )
       )}
 
