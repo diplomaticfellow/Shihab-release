@@ -3,7 +3,7 @@ import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist/types/src/displa
 import {
   ArrowLeft, MapPin, Minus, Plus, MousePointer, Highlighter, Underline, Brackets, Grip,
   Square, Check, ArrowRight, Star, Type, ImagePlus, Crop, Trash2, X, Save,
-  Download, PanelLeft, Lock, Unlock, Bold, Italic, Quote, AlignLeft, AlignCenter, AlignRight, RefreshCw, Keyboard
+  Download, PanelLeft, Lock, Unlock, Bold, Italic, Quote, AlignLeft, AlignCenter, AlignRight, RefreshCw, Keyboard, Palette
 } from "lucide-react";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import type { StudyPin } from "../utils/pinNotes";
@@ -113,6 +113,8 @@ const MARK_TOOLS: { id: MarkTool; label: string; icon: React.ReactNode }[] = [
 ];
 
 const COLORS = ["#7aa2f7", "#bb9af7", "#9ece6a", "#e0af68", "#f7768e"] as const;
+const TEXT_COLORS = ["#171310", "#3b3b3b", "#d8323c", "#9a6712", "#245aa8", "#28734d", "#6740a5", "#ffffff"] as const;
+const DEFAULT_TEXT_COLOR = "#171310";
 const REVISION_FILTERS: { id: RevisionFilter; label: string; description: string; glyph: string }[] = [
   { id: "tick", label: "Bookmarks", description: MARK_MEANINGS.tick.label || "Highest priority; do not skip.", glyph: "✓" },
   { id: "memorise", label: "Memorise", description: MARK_MEANINGS.memorise.label || "Memorise exact wording.", glyph: "M" },
@@ -504,7 +506,7 @@ function PageSurface({
             visual = <div className={"reader-mark-text-visual" + (mark.quote ? " quoted" : "")}
               dir="auto"
               style={{
-                color: "#202335", fontSize: (mark.fontSize ?? 16) + "px",
+                color: mark.textColor || DEFAULT_TEXT_COLOR, background: "transparent", fontSize: (mark.fontSize ?? 16) + "px",
                 fontWeight: mark.bold ? 700 : 400, fontStyle: mark.italic ? "italic" : "normal",
                 textDecoration: mark.underline ? "underline" : "none",
                 textAlign: mark.textAlign || "left"
@@ -852,7 +854,7 @@ export function PDFReader({
   const exportMarks = async () => {
     setExporting(true);
     try {
-      await exportAnnotatedPdf(pdfUrl, title, marks.filter(mark => mark.type !== "text" || !!mark.text?.trim()) as unknown as PDFAnnotation[]);
+      await exportAnnotatedPdf(pdfUrl, title, marks.filter(mark => mark.type !== "text" || !!mark.text?.trim()) as unknown as PDFAnnotation[], pins);
     } catch (cause) {
       window.alert(cause instanceof Error ? cause.message : "Could not export this annotated PDF.");
     } finally { setExporting(false); }
@@ -900,7 +902,7 @@ export function PDFReader({
           <button type="button" onClick={() => adjustZoom(-.1)} disabled={zoom <= .5} title="Zoom out"><Minus size={16}/></button>
           <span className="reader-zoom">{Math.round(zoom * 100)}%</span>
           <button type="button" onClick={() => adjustZoom(.1)} disabled={zoom >= 4} title="Zoom in"><Plus size={16}/></button>
-          <button type="button" onClick={() => void exportMarks()} disabled={exporting || loading || !marks.length} title="Download PDF with annotations"><Download size={15}/></button>
+          <button type="button" onClick={() => void exportMarks()} disabled={exporting || loading || !marks.length} title="Download a flattened PDF with annotations, numbered markers and a pin-notes appendix. These are not clickable; the original notes remain in Study Lab."><Download size={15}/></button>
           {onRebuildReadingCopy && <button type="button" onClick={onRebuildReadingCopy} disabled={loading} title="Rebuild the reading copy from the original PDF (refresh Arabic font and encoding rendering)"><RefreshCw size={15}/></button>}
           <button type="button" className={showRevisionGuide ? "revision-toggle active" : "revision-toggle"} onClick={() => setShowRevisionGuide(value => !value)} title="Show or hide revision guide"><PanelLeft size={15}/><span>Revision guide</span></button>
           <button type="button" className={isAddingPin ? "add-pin-button active" : "add-pin-button"} onClick={onToggleAddPin}><MapPin size={15}/>{isAddingPin ? "Click page to place pin" : "Add numbered pin"}</button>
@@ -947,10 +949,24 @@ export function PDFReader({
                 className={selectedMark.quote ? "active" : ""} onMouseDown={event => event.preventDefault()}
                 onClick={() => onUpdateMark(selectedMark.id, { quote: !selectedMark.quote })}><Quote size={15}/></button>
               <select aria-label="Text alignment" value={selectedMark.textAlign || "left"}
-                onMouseDown={event => event.stopPropagation()}
+                onMouseDown={event => event.preventDefault()}
                 onChange={event => onUpdateMark(selectedMark.id, { textAlign: event.target.value as "left" | "center" | "right" })}>
                 <option value="left">Left</option><option value="center">Center</option><option value="right">Right</option>
               </select>
+              <div className="pdf-text-color-palette" role="group" aria-label="Text colour">
+                <Palette size={14}/>
+                {TEXT_COLORS.map(color => <button key={color} type="button"
+                  className={"pdf-text-color-swatch" + ((selectedMark.textColor || DEFAULT_TEXT_COLOR) === color ? " active" : "")}
+                  style={{ background: color }}
+                  aria-label={"Set text colour to " + color}
+                  aria-pressed={(selectedMark.textColor || DEFAULT_TEXT_COLOR) === color}
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => onUpdateMark(selectedMark.id, { textColor: color })}/>)}
+                <input className="pdf-text-color-custom" type="color" value={selectedMark.textColor || DEFAULT_TEXT_COLOR}
+                  aria-label="Choose custom text colour" title="Custom text colour"
+                  onMouseDown={event => event.preventDefault()}
+                  onChange={event => onUpdateMark(selectedMark.id, { textColor: event.target.value })}/>
+              </div>
             </div>
           )}
         </div>
