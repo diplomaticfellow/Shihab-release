@@ -12,7 +12,7 @@ import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } fro
 import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks";
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
-import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport } from "./utils/nativeLibrary";
+import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, isNativeDesktop, isNativeReadingCopyCurrent, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport } from "./utils/nativeLibrary";
 
 interface PDFEntry {
   id: string;
@@ -159,7 +159,8 @@ async function hydrateNativeLibrary(): Promise<{
     const response = await fetch("/pdfs/" + encodedPath);
     if (!response.ok) throw new Error("Could not load the bundled sample PDF (HTTP " + response.status + ").");
     const original = await response.blob();
-    await saveNativeDocument(sample.name, original);
+    const readingCopy = await rasterizePdfForLibrary(new File([original], sample.name, { type: "application/pdf" }));
+    await saveNativeDocument(sample.name, original, readingCopy);
   }
   documents = await listNativeDocuments();
   const files: PDFEntry[] = [];
@@ -269,14 +270,14 @@ function App() {
       const restoredUrls: Record<string, string> = {};
 
       for (const item of storedPDFs) {
-        const url = URL.createObjectURL(item.originalBlob ?? item.blob);
+        const readyReadingCopy = item.readingCopyVersion === 1 ? item.blob : null;
         if (item.id.startsWith("bundled:")) {
           const bundledId = item.id.slice("bundled:".length);
-          restoredUrls[bundledId] = url;
+          if (readyReadingCopy) restoredUrls[bundledId] = URL.createObjectURL(readyReadingCopy);
         } else {
           const id = "local:" + item.id;
           restoredFiles.push({ id, path: id, name: item.name });
-          restoredUrls[id] = url;
+          if (readyReadingCopy) restoredUrls[id] = URL.createObjectURL(readyReadingCopy);
         }
       }
 
@@ -455,49 +456,80 @@ function App() {
       if (!selectedFile || localUrls[selectedFile.id]) setPreparingSource(false);
       return;
     }
-    if (selectedFile.id.startsWith("local:")) {
-      setSourceError("This locally uploaded PDF is missing from browser storage.");
-      setPreparingSource(false);
-      return;
-    }
-
     let cancelled = false;
+    const reportProgress = (name: string) => (page: number, total: number) => {
+      setPreparingMessage("Preparing " + name + " for reading · page " + page + " of " + total);
+    };
     const loadSelectedPDF = async () => {
       setPreparingSource(true);
       setSourceError("");
       try {
-        let originalBlob: Blob;
+        let readingCopy: Blob;
         if (selectedFile.id.startsWith("native:")) {
-          setPreparingMessage("Loading the original PDF from your library…");
           const documentId = selectedFile.id.slice("native:".length);
-          originalBlob = await readNativeDocumentPdf(documentId, "reading");
+          if (await isNativeReadingCopyCurrent(documentId)) {
+            setPreparingMessage("Opening " + selectedFile.name + "…");
+            readingCopy = await readNativeDocumentPdf(documentId, "reading");
+          } else {
+            setPreparingMessage("Preparing " + selectedFile.name + " for reading…");
+            const original = await readNativeDocumentPdf(documentId, "original");
+            if (cancelled) return;
+            readingCopy = await rasterizePdfForLibrary(
+              new File([original], selectedFile.name, { type: "application/pdf" }),
+              reportProgress(selectedFile.name)
+            );
+            if (cancelled) return;
+            setPreparingMessage("Finishing preparation…");
+            await replaceNativeReadingCopy(documentId, readingCopy);
+          }
+        } else if (selectedFile.id.startsWith("local:")) {
+          const stored = await loadLocalPDFs();
+          const item = stored.find(pdf => "local:" + pdf.id === selectedFile.id);
+          if (!item) throw new Error("This PDF could not be found in the local library.");
+          const original = item.originalBlob ?? item.blob;
+          if (item.readingCopyVersion === 1) {
+            readingCopy = item.blob;
+            setPreparingMessage("Opening " + selectedFile.name + "…");
+          } else {
+            setPreparingMessage("Preparing " + selectedFile.name + " for reading…");
+            readingCopy = await rasterizePdfForLibrary(
+              new File([original], item.name || selectedFile.name, { type: "application/pdf" }),
+              reportProgress(selectedFile.name)
+            );
+            if (cancelled) return;
+            await saveLocalPDF({ ...item, blob: readingCopy, originalBlob: original, readingCopyVersion: 1 });
+          }
         } else {
-          setPreparingMessage("Loading the PDF…");
+          setPreparingMessage("Loading " + selectedFile.name + "…");
           const encodedPath = selectedFile.path.split("/").map(encodeURIComponent).join("/");
           const response = await fetch("/pdfs/" + encodedPath);
           if (!response.ok) throw new Error("Could not load this PDF (HTTP " + response.status + ").");
-          originalBlob = await response.blob();
+          const original = await response.blob();
+          if (cancelled) return;
+          setPreparingMessage("Preparing " + selectedFile.name + " for reading…");
+          readingCopy = await rasterizePdfForLibrary(
+            new File([original], selectedFile.name, { type: "application/pdf" }),
+            reportProgress(selectedFile.name)
+          );
+          if (cancelled) return;
           await saveLocalPDF({
             id: "bundled:" + selectedFile.path,
             name: selectedFile.name,
-            blob: originalBlob,
-            originalBlob,
+            blob: readingCopy,
+            originalBlob: original,
+            readingCopyVersion: 1,
             addedAt: Date.now()
           });
         }
-        const url = URL.createObjectURL(originalBlob);
-        if (cancelled) {
-          URL.revokeObjectURL(url);
-          return;
-        }
+        const url = URL.createObjectURL(readingCopy);
+        if (cancelled) { URL.revokeObjectURL(url); return; }
         setLocalUrls(current => ({ ...current, [selectedFile.id]: url }));
       } catch (error) {
-        if (!cancelled) setSourceError(error instanceof Error ? error.message : "Could not load this PDF.");
+        if (!cancelled) setSourceError(error instanceof Error ? error.message : "Could not prepare this PDF for reading.");
       } finally {
         if (!cancelled) setPreparingSource(false);
       }
     };
-
     void loadSelectedPDF();
     return () => { cancelled = true; };
   }, [mode, selectedSource, selectedFile?.path, localUrls[selectedSource]]);
@@ -657,30 +689,35 @@ function App() {
     try {
       for (let index = 0; index < picked.length; index++) {
         const file = picked[index]!;
-        setUploadStatus("Importing " + file.name + " · document " + (index + 1) + " of " + picked.length);
+        setUploadStatus("Checking " + file.name + " · document " + (index + 1) + " of " + picked.length);
         const header = new TextDecoder().decode(await file.slice(0, 1024).arrayBuffer());
         if (!header.includes("%PDF-")) throw new Error(file.name + " does not appear to be a valid PDF.");
-
+        setUploadStatus("Preparing " + file.name + " for reading…");
+        const readingCopy = await rasterizePdfForLibrary(file, (page, total) => {
+          setUploadStatus("Preparing " + file.name + " · page " + page + " of " + total);
+        });
         let entryId: string;
         if (isNativeDesktop()) {
-          const saved = await saveNativeDocument(file.name, file);
+          const saved = await saveNativeDocument(file.name, file, readingCopy);
           entryId = "native:" + saved.id;
         } else {
           const id = uid();
           entryId = "local:" + id;
-          await saveLocalPDF({ id, name: file.name, blob: file, originalBlob: file, addedAt: Date.now() });
+          await saveLocalPDF({
+            id, name: file.name, blob: readingCopy, originalBlob: file,
+            readingCopyVersion: 1, addedAt: Date.now()
+          });
         }
         additions.push({ id: entryId, path: entryId, name: file.name });
-        urls[entryId] = URL.createObjectURL(file);
+        urls[entryId] = URL.createObjectURL(readingCopy);
         emptyPins[entryId] = [];
         emptyMarks[entryId] = [];
       }
-
       setFiles(current => [...current, ...additions]);
       setLocalUrls(current => ({ ...current, ...urls }));
       setPinsByFile(current => ({ ...current, ...emptyPins }));
       setMarksByFile(current => ({ ...current, ...emptyMarks }));
-      setUploadStatus("Imported " + additions.length + " PDF" + (additions.length === 1 ? "" : "s") + ". Original PDF files were preserved without conversion.");
+      setUploadStatus("Imported " + additions.length + " PDF" + (additions.length === 1 ? "" : "s") + ". Your original files are preserved; Shihab has prepared a compatible reading copy automatically.");
       setDocumentQuery("");
     } catch (error) {
       if (additions.length) {
@@ -691,40 +728,12 @@ function App() {
       }
       const message = error instanceof Error ? error.message : "PDF import failed. Check the file and available storage.";
       setUploadStatus(additions.length
-        ? "Imported " + additions.length + " PDF" + (additions.length === 1 ? "" : "s") + ". Another file could not be imported: " + message
-        : message);
+        ? "Imported " + additions.length + " PDF" + (additions.length === 1 ? "" : "s") + ". The next PDF could not be prepared: " + message
+        : "The PDF was not added because Shihab could not prepare it for reading. " + message);
     } finally {
       setUploading(false);
     }
   };
-
-  const rebuildReadingCopy = async () => {
-    if (!selectedFile?.id.startsWith("native:")) return;
-    const documentId = selectedFile.id.slice("native:".length);
-    setPreparingSource(true);
-    setPreparingMessage("Opening the original PDF…");
-    try {
-      const original = await readNativeDocumentPdf(documentId, "original");
-      const source = new File([original], selectedFile.name, { type: "application/pdf" });
-      const rebuilt = await rasterizePdfForLibrary(source, (page, total) => {
-        setPreparingMessage("Rebuilding reading copy · page " + page + " of " + total);
-      });
-      setPreparingMessage("Saving the rebuilt reading copy…");
-      await replaceNativeReadingCopy(documentId, rebuilt);
-      const refreshed = await readNativeDocumentPdf(documentId, "reading");
-      const nextUrl = URL.createObjectURL(refreshed);
-      const oldUrl = localUrls[selectedFile.id];
-      setLocalUrls(current => ({ ...current, [selectedFile.id]: nextUrl }));
-      if (oldUrl) URL.revokeObjectURL(oldUrl);
-      setUploadStatus("Rebuilt " + selectedFile.name + " from its original PDF. Your pins and annotations were preserved.");
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Could not rebuild this PDF reading copy.";
-      setUploadStatus("Reading copy was not replaced. The original PDF and existing notes remain unchanged. " + message);
-    } finally {
-      setPreparingSource(false);
-    }
-  };
-
 
   const exportLibraryBackup = async () => {
     if (!files.length && !notes.length) {
@@ -886,24 +895,19 @@ function App() {
           throw new Error("The backup contains an invalid document entry.");
         }
         const originalFile = archive.file(item.folder + "/original.pdf");
-        const readingFile = archive.file(item.folder + "/reading.pdf");
         const studyFile = archive.file(item.folder + "/study.json");
-        if (!originalFile || !readingFile || !studyFile) {
-          throw new Error("The backup is incomplete for " + item.name + ".");
-        }
-        const [original, reading, studyText] = await Promise.all([
-          originalFile.async("blob"),
-          readingFile.async("blob"),
-          studyFile.async("string")
+        if (!originalFile || !studyFile) throw new Error("The backup is incomplete for " + item.name + ".");
+        const [original, studyText] = await Promise.all([
+          originalFile.async("blob"), studyFile.async("string")
         ]);
-        const [originalHeader, readingHeader] = await Promise.all([
-          original.slice(0, 1024).arrayBuffer(),
-          reading.slice(0, 1024).arrayBuffer()
-        ]);
+        const originalHeader = await original.slice(0, 1024).arrayBuffer();
         const hasPdfHeader = (buffer: ArrayBuffer) => new TextDecoder().decode(new Uint8Array(buffer)).includes("%PDF-");
-        if (!hasPdfHeader(originalHeader) || !hasPdfHeader(readingHeader)) {
-          throw new Error("A PDF in the backup is invalid: " + item.name + ".");
-        }
+        if (!hasPdfHeader(originalHeader)) throw new Error("A PDF in the backup is invalid: " + item.name + ".");
+        setUploadStatus("Preparing " + item.name + " for reading…");
+        const reading = await rasterizePdfForLibrary(
+          new File([original], item.name, { type: "application/pdf" }),
+          (page, total) => setUploadStatus("Preparing " + item.name + " · page " + page + " of " + total)
+        );
 
         const study = JSON.parse(studyText) as { pins?: unknown; marks?: unknown; nextPinNumber?: number };
         const pins = Array.isArray(study.pins)
@@ -929,6 +933,7 @@ function App() {
             name: item.name,
             blob: reading,
             originalBlob: original,
+            readingCopyVersion: 1,
             addedAt: Number(item.addedAt) || Date.now()
           });
           localStorage.setItem(pinStorageKey(entryId), JSON.stringify(pins));
@@ -1560,7 +1565,6 @@ function App() {
             onDeleteMark={id => deleteMark(selectedFile.id, id)}
             onDeleteAllMarks={() => deleteAllMarks(selectedFile.id)}
             onBack={() => { setIsAddingPin(false); setDialog(null); setMode("library"); }}
-            onRebuildReadingCopy={selectedFile.id.startsWith("native:") ? () => void rebuildReadingCopy() : undefined}
             pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference} onNavigateNote={openStandaloneNote} tagOptions={knowledgeIndex.tags}
           />
         ) : (
