@@ -1048,3 +1048,71 @@ button:disabled { cursor: not-allowed; opacity: .42; }
   .knowledge-tag-rename input { width: auto; min-width: 0; flex: 1; }
 }
 
+/* Library revision queue. */
+.revision-queue-count {
+  color: #e0af68;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.revision-queue-list { display: flex; flex-direction: column; gap: 8px; }
+.revision-queue-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #343d55;
+  border-radius: 9px;
+  background: #1d2333;
+}
+.revision-queue-open {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 11px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.revision-queue-glyph {
+  display: grid;
+  width: 31px;
+  height: 31px;
+  flex: 0 0 31px;
+  place-items: center;
+  border: 1px solid #705d3e;
+  border-radius: 8px;
+  background: #372f25;
+  color: #e0af68;
+  font-size: 15px;
+  font-weight: 750;
+}
+.revision-queue-copy { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.revision-queue-copy strong { overflow: hidden; color: #e1e8ff; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.revision-queue-copy small { overflow: hidden; color: #929fbe; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.revision-queue-open > svg { flex: 0 0 auto; color: #8797bd; }
+.revision-queue-ratings { display: flex; flex: 0 0 auto; gap: 5px; }
+.revision-queue-ratings button {
+  min-width: 42px;
+  min-height: 28px;
+  padding: 0 7px;
+  border: 1px solid #3a4562;
+  border-radius: 6px;
+  background: #252d42;
+  color: #b7c4e4;
+  font-size: 9px;
+  font-weight: 650;
+}
+.revision-queue-ratings button:hover { border-color: #8c9fce; color: #fff; }
+.revision-queue-ratings button:first-child { border-color: #754d56; color: #f39aa8; }
+.revision-queue-more, .revision-queue-footnote { margin: 5px 0 0; color: #8492b4; font-size: 9px; line-height: 1.5; }
+.revision-queue-footnote { margin-top: 9px; }
+@media (max-width: 700px) {
+  .revision-queue-card { align-items: flex-start; flex-direction: column; gap: 9px; }
+  .revision-queue-ratings { width: 100%; }
+  .revision-queue-ratings button { flex: 1; }
+}
+
