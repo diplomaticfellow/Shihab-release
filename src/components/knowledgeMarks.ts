@@ -1,5 +1,4 @@
 import { Mark, mergeAttributes } from "@tiptap/core";
-import { normalizeTag } from "../utils/knowledge";
 
 export const StudyTagMark = Mark.create({
   name: "studyTag",
@@ -124,23 +123,31 @@ export const NoteReferenceMark = Mark.create({
 });
 
 
+function normalizeStudyTag(value: string): string {
+  return (value || "").normalize("NFKC").toLocaleLowerCase()
+    .replace(/[\\u064B-\\u065F\\u0670\\u06D6-\\u06ED]/g, "")
+    .replace(/\\u0640/g, "")
+    .replace(/^#+/, "")
+    .trim();
+}
+
 const HASHTAG_PATTERN = /(?<![\p{L}\p{N}_#])#([\p{L}\p{N}][\p{L}\p{N}\p{M}_/-]*)/gu;
 
 export function renameHashtagInPlainText(value: string, fromTag: string, toTag: string): string {
-  const source = normalizeTag(fromTag);
+  const source = normalizeStudyTag(fromTag);
   return (value || "").replace(HASHTAG_PATTERN, (match, label: string) =>
-    normalizeTag(label) === source ? "#" + toTag : match
+    normalizeStudyTag(label) === source ? "#" + toTag : match
   );
 }
 
 export function renameHashtagInRichHtml(value: string, fromTag: string, toTag: string): string {
   if (!value || typeof DOMParser === "undefined") return renameHashtagInPlainText(value, fromTag, toTag);
   const document = new DOMParser().parseFromString(value, "text/html");
-  const source = normalizeTag(fromTag);
+  const source = normalizeStudyTag(fromTag);
 
   document.body.querySelectorAll<HTMLElement>("span[data-study-tag]").forEach(element => {
     const current = element.dataset.studyTag || "";
-    if (normalizeTag(current) === source) {
+    if (normalizeStudyTag(current) === source) {
       element.dataset.studyTag = toTag;
       element.textContent = "#" + toTag;
     }
