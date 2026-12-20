@@ -13,6 +13,8 @@ export interface NativeStudyData {
   nextPinNumber: number;
 }
 
+const PDF_TRANSFER_CHUNK_SIZE = 512 * 1024;
+
 export function isNativeDesktop(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -38,37 +40,84 @@ export function listNativeDocuments(): Promise<NativeLibraryDocument[]> {
   return invoke<NativeLibraryDocument[]>("list_library_documents");
 }
 
-async function blobBytes(blob: Blob): Promise<number[]> {
-  return Array.from(new Uint8Array(await blob.arrayBuffer()));
+async function sendBlobInChunks(id: string, kind: "original" | "reading", blob: Blob): Promise<void> {
+  for (let offset = 0; offset < blob.size; offset += PDF_TRANSFER_CHUNK_SIZE) {
+    const part = blob.slice(offset, Math.min(blob.size, offset + PDF_TRANSFER_CHUNK_SIZE));
+    const bytes = new Uint8Array(await part.arrayBuffer());
+    await invoke<void>("write_library_pdf_chunk", {
+      id,
+      kind,
+      offset,
+      bytes: Array.from(bytes)
+    });
+  }
 }
 
 export async function saveNativeDocument(
   name: string,
   original: Blob,
-  readingCopy: Blob
+  readingCopy?: Blob
 ): Promise<NativeLibraryDocument> {
-  const [originalBytes, readingBytes] = await Promise.all([
-    blobBytes(original),
-    blobBytes(readingCopy)
-  ]);
-  return invoke<NativeLibraryDocument>("save_library_document", {
-    name,
-    originalBytes,
-    readingBytes
-  });
+  const id = await invoke<string>("begin_library_document_upload", { name });
+  let saved: NativeLibraryDocument;
+  try {
+    await sendBlobInChunks(id, "original", original);
+    saved = await invoke<NativeLibraryDocument>("finish_library_document_upload", {
+      id,
+      name,
+      expectedLength: original.size
+    });
+  } catch (error) {
+    await invoke<void>("cancel_library_pdf_upload", { id, kind: "original" }).catch(() => undefined);
+    throw error;
+  }
+
+  // Backup restores may include a previously rebuilt reading copy. If not,
+  // the native backend makes a byte-for-byte reading copy of the original.
+  if (readingCopy && readingCopy !== original) {
+    try {
+      await replaceNativeReadingCopy(saved.id, readingCopy);
+    } catch (error) {
+      console.warn("The original PDF was imported, but its optional reading copy could not be restored.", error);
+    }
+  }
+  return saved;
 }
 
 export async function readNativeDocumentPdf(
   id: string,
   kind: "original" | "reading" = "reading"
 ): Promise<Blob> {
-  const bytes = await invoke<number[]>("read_library_pdf", { id, kind });
-  return new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
+  const chunks: BlobPart[] = [];
+  let offset = 0;
+  while (true) {
+    const bytes = await invoke<number[]>("read_library_pdf_chunk", {
+      id,
+      kind,
+      offset,
+      length: PDF_TRANSFER_CHUNK_SIZE
+    });
+    if (!bytes.length) break;
+    const chunk = new Uint8Array(bytes);
+    chunks.push(chunk.buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength) as ArrayBuffer);
+    offset += bytes.length;
+    if (bytes.length < PDF_TRANSFER_CHUNK_SIZE) break;
+  }
+  return new Blob(chunks, { type: "application/pdf" });
 }
 
 export async function replaceNativeReadingCopy(id: string, readingCopy: Blob): Promise<void> {
-  const readingBytes = Array.from(new Uint8Array(await readingCopy.arrayBuffer()));
-  await invoke<void>("replace_library_reading_copy", { id, readingBytes });
+  await invoke<void>("begin_library_reading_copy_upload", { id });
+  try {
+    await sendBlobInChunks(id, "reading", readingCopy);
+    await invoke<void>("finish_library_reading_copy_upload", {
+      id,
+      expectedLength: readingCopy.size
+    });
+  } catch (error) {
+    await invoke<void>("cancel_library_pdf_upload", { id, kind: "reading" }).catch(() => undefined);
+    throw error;
+  }
 }
 
 export function loadNativeStudyData(id: string): Promise<NativeStudyData> {
@@ -97,7 +146,6 @@ export function saveNativeStudyData(
   return next;
 }
 
-
 export async function writeNativeStudyBackup(blob: Blob): Promise<boolean> {
   const path = await save({
     title: "Export Study Lab backup",
@@ -109,7 +157,6 @@ export async function writeNativeStudyBackup(blob: Blob): Promise<boolean> {
   await invoke<void>("write_study_backup", { path, bytes });
   return true;
 }
-
 
 export function loadNativeNotes(): Promise<unknown[]> {
   return invoke<unknown[]>("load_library_notes");

@@ -1,10 +1,10 @@
 # Study Lab
 
-A deliberately small PDF study workspace. Read rasterized PDFs, annotate page content, and attach one study note to each numbered pin. General PDF annotations and pin-linked notes are separate systems.
+A deliberately small PDF study workspace. Read original PDFs, annotate page content, and attach one study note to each numbered pin. General PDF annotations and pin-linked notes are separate systems.
 
 ## The workflow
 
-1. Upload a PDF. Each page is rendered by PDF.js and rebuilt into an image-only PDF before it enters the Library.
+1. Upload a PDF. Study Lab preserves the original PDF and displays it directly with PDF.js; the import does not rasterize or rewrite the source file.
 2. Open a PDF in the continuous vertical reader. Scroll through pages naturally, use the zoom controls, or pinch on a supported desktop trackpad to zoom (50%–400%).
 3. Use the annotation toolbar for highlights, underlines, brackets, revision symbols, inline text, images and area markers. Select any annotation to move or resize it. Optional locks are available for text, image, highlight, bracket and area annotations.
 4. Select the **Text** tool and click the page to place text directly on the PDF. Type in place; double-click an existing text object to edit it. Formatting controls appear only while a text object is selected.
@@ -12,18 +12,15 @@ A deliberately small PDF study workspace. Read rasterized PDFs, annotate page co
 6. Format pin notes with headings, bold, italic, underline, strikethrough, highlighting, quotes, lists, undo and redo. Clicking the pin later opens the formatted note in read-only mode; choose **Edit note** to change it.
 7. Search the Library's global search field to find pin-note text, standalone notes, annotation text, annotation labels and hashtags. Use **Knowledge** to browse standalone notes, tag backlinks and the graph. Printed words on PDF pages are not indexed.
 
-## PDF rasterization
+## PDF handling and large documents
 
-- Uploaded PDFs are rasterized in the browser before they are saved to the Library.
-- PDFs already bundled under `public/pdfs` are rasterized the first time they are opened, then the normalized copy is cached locally.
-- PDF.js renders each source page to a high-resolution image; PDF-lib rebuilds those images into an image-only PDF.
-- The original uploaded PDF is retained separately in IndexedDB. The normalized copy is the one shown in the reader.
-- Rasterization uses browser CPU/canvas. It does not require a GPU or OCR.
-- The normalized PDF preserves page appearance, not the source's text layer. Text selection, PDF word search, vector objects, hyperlinks, forms and embedded text are not retained. Search is intentionally limited to your pin notes, standalone notes and PDF annotations.
+- Imported PDFs are preserved byte-for-byte. The normal import path does not rasterize, recompress or rebuild the source file.
+- The reader uses PDF.js to render pages as they are needed while scrolling, rather than converting every page into a second image-only PDF up front.
+- The Windows desktop backend transfers PDF files to and from the library in bounded 512 KiB chunks. Opening the library does not load every document's PDF into memory; the active document is loaded when opened.
+- There is no app-defined document page-count or file-size cap. Real limits are available memory, disk space and (in the browser development build) IndexedDB quota. A document larger than available storage or system resources cannot be guaranteed to open.
+- PDF rendering resources remain bundled locally, so reading does not depend on a public CDN.
 
-Rasterization can fix embedded-font display inconsistencies only when PDF.js itself can render the source correctly. If PDF.js renders the input incorrectly, rasterization cannot recover information that was already rendered incorrectly.
-
-There is no document-wide page-count or file-size cap in the importer. To reduce peak memory use, pages are rasterized in small concurrent batches. Very large documents can still take time or fail when the browser runs out of memory or the browser's local IndexedDB storage quota is exhausted.
+An optional **Rebuild reading copy** action remains available for a document that needs a normalized image-only copy. It is separate from ordinary import and may require substantial memory for very long or unusually complex PDFs. The original source is preserved.
 
 ## PDF annotations
 
@@ -35,7 +32,7 @@ Available page annotations:
 - Continuous page scrolling, zoom controls and desktop trackpad pinch zoom. Every annotation type can be moved and resized. Optional locks are available for highlights, brackets, area markers, text and images.
 - PDF text annotations are clicked to edit, with formatting controls for size, bold, italic, underline, quote styling and alignment. A dedicated grip moves the text box and resize handles change its size. Only numbered pins open the separate note dialog.
 - Underline marks always stay horizontal (0°), including after moving, resizing, migration and PDF export.
-- PDF.js CMaps, standard fonts, WebAssembly image decoders and ICC colour profiles are bundled locally. Import and rasterization do not depend on fetching PDF rendering assets from a public CDN, so the native app can render supported Arabic/encoded PDFs while offline. Previously imported native PDFs can use **Rebuild reading copy** to rasterize again from their preserved originals.
+- PDF.js CMaps, standard fonts, WebAssembly image decoders and ICC colour profiles are bundled locally. Import and normal reading do not depend on fetching PDF rendering assets from a public CDN, so the native app can render supported Arabic/encoded PDFs while offline. **Rebuild reading copy** is an optional normalization step, not part of normal import.
 - Pin-linked notes use rich text with headings, bold, italic, underline, strikethrough, highlight, quote blocks, lists, undo and redo.
 - The collapsible Revision guide groups pages by symbol. Tick pages are the bookmark list (highest-priority must-revise material); memorise, important, passage and optional marks have their own page filters.
 - **Delete all annotations** removes PDF annotations from the current document after confirmation. It deliberately keeps numbered pin notes, which are a separate feature.
@@ -68,15 +65,15 @@ The graph is built from Study Lab notes, text snippets, tags and explicit pin re
 
 The Windows desktop application uses a user-selected library folder. Each document is stored under `documents/<document-id>/`:
 - `original.pdf`: the imported source PDF.
-- `reading.pdf`: the rasterized PDF shown by the reader.
+- `reading.pdf`: the PDF shown by the reader. On ordinary import it is initially a byte-for-byte copy of `original.pdf`; the optional rebuild action can replace it with an image-only normalized copy.
 - `study.json`: numbered pin notes, PDF annotation geometry/content and the next pin number.
 - `library-index.json`: the library's document list.
 
 The selected library folder is remembered in the application's per-user configuration. The library itself consists of ordinary files and can be copied or backed up using File Explorer. Standalone notes are stored in `knowledge-notes.json`. Study Lab does not upload PDFs or study notes to a Study Lab server.
 
-The Library also provides a portable `.studybackup` export and restore workflow. It includes original PDFs, rasterized reading copies, per-document study data and standalone notes. Restore adds the archive's documents and notes to the currently selected library; it does not overwrite existing documents.
+The Library also provides a portable `.studybackup` export and restore workflow. It includes original PDFs, reader copies, per-document study data and standalone notes. Restore adds the archive's documents and notes to the currently selected library; it does not overwrite existing documents.
 
-Metadata and PDF writes use temporary-file replacement. The native PDF rasterizer uses locally bundled PDF.js CMaps, standard fonts and decoder assets. The reader provides a Rebuild reading copy action for existing documents, which preserves the original PDF, numbered pins and annotations. The browser development build retains its IndexedDB/localStorage backend; the Windows desktop build uses the native filesystem library. The first release is local-first and does not require an account. Cloud sync, accounts, usage analytics, OCR and spaced-repetition scheduling are outside the initial release scope.
+Metadata and PDF writes use temporary-file replacement. Native PDF upload and reading transfers are chunked; the application does not assemble a whole PDF into a large JavaScript number array. The optional Rebuild reading copy action preserves the original PDF, numbered pins and annotations. The browser development build retains its IndexedDB/localStorage backend; the Windows desktop build uses the native filesystem library. The first release is local-first and does not require an account. Cloud sync, accounts, usage analytics, OCR and spaced-repetition scheduling are outside the initial release scope.
 
 ## Windows desktop application
 

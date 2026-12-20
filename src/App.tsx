@@ -159,9 +159,7 @@ async function hydrateNativeLibrary(): Promise<{
     const response = await fetch("/pdfs/" + encodedPath);
     if (!response.ok) throw new Error("Could not load the bundled sample PDF (HTTP " + response.status + ").");
     const original = await response.blob();
-    const source = new File([original], sample.name, { type: "application/pdf" });
-    const reading = await rasterizePdfForLibrary(source);
-    await saveNativeDocument(sample.name, original, reading);
+    await saveNativeDocument(sample.name, original);
   }
   documents = await listNativeDocuments();
   const files: PDFEntry[] = [];
@@ -170,9 +168,7 @@ async function hydrateNativeLibrary(): Promise<{
   const marks: Record<string, PDFMark[]> = {};
   for (const document of documents) {
     const id = "native:" + document.id;
-    const reading = await readNativeDocumentPdf(document.id, "reading");
     files.push({ id, path: id, name: document.name });
-    urls[id] = URL.createObjectURL(reading);
     const study = await loadNativeStudyData(document.id);
     const restoredPins = Array.isArray(study.pins) ? study.pins.filter((pin): pin is StudyPin => Boolean(pin && typeof pin === "object" && (pin as StudyPin).type === "pin")) : [];
     const restoredMarks = migratePDFMarks(study.marks);
@@ -216,7 +212,7 @@ function App() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [uploadStatus, setUploadStatus] = useState("");
   const [preparingSource, setPreparingSource] = useState(false);
-  const [preparingMessage, setPreparingMessage] = useState("Converting pages into a consistent image-only PDF…");
+  const [preparingMessage, setPreparingMessage] = useState("Loading the PDF from your library…");
   const [sourceError, setSourceError] = useState("");
   const [dialog, setDialog] = useState<PinDialog | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
@@ -264,7 +260,7 @@ function App() {
       const restoredUrls: Record<string, string> = {};
 
       for (const item of storedPDFs) {
-        const url = URL.createObjectURL(item.blob);
+        const url = URL.createObjectURL(item.originalBlob ?? item.blob);
         if (item.id.startsWith("bundled:")) {
           const bundledId = item.id.slice("bundled:".length);
           restoredUrls[bundledId] = url;
@@ -457,39 +453,43 @@ function App() {
     }
 
     let cancelled = false;
-    const normalizeBundledPDF = async () => {
+    const loadSelectedPDF = async () => {
       setPreparingSource(true);
       setSourceError("");
-      setUploadStatus("Preparing " + selectedFile.name + " for reading…");
       try {
-        const encodedPath = selectedFile.path.split("/").map(encodeURIComponent).join("/");
-        const response = await fetch("/pdfs/" + encodedPath);
-        if (!response.ok) throw new Error("Could not load this PDF (HTTP " + response.status + ").");
-        const originalBlob = await response.blob();
-        const sourceFile = new File([originalBlob], selectedFile.name, { type: "application/pdf" });
-        const rasterized = await rasterizePdfForLibrary(sourceFile);
-        await saveLocalPDF({
-          id: "bundled:" + selectedFile.path,
-          name: selectedFile.name,
-          blob: rasterized,
-          originalBlob,
-          addedAt: Date.now()
-        });
-        const url = URL.createObjectURL(rasterized);
+        let originalBlob: Blob;
+        if (selectedFile.id.startsWith("native:")) {
+          setPreparingMessage("Loading the original PDF from your library…");
+          const documentId = selectedFile.id.slice("native:".length);
+          originalBlob = await readNativeDocumentPdf(documentId, "reading");
+        } else {
+          setPreparingMessage("Loading the PDF…");
+          const encodedPath = selectedFile.path.split("/").map(encodeURIComponent).join("/");
+          const response = await fetch("/pdfs/" + encodedPath);
+          if (!response.ok) throw new Error("Could not load this PDF (HTTP " + response.status + ").");
+          originalBlob = await response.blob();
+          await saveLocalPDF({
+            id: "bundled:" + selectedFile.path,
+            name: selectedFile.name,
+            blob: originalBlob,
+            originalBlob,
+            addedAt: Date.now()
+          });
+        }
+        const url = URL.createObjectURL(originalBlob);
         if (cancelled) {
           URL.revokeObjectURL(url);
           return;
         }
         setLocalUrls(current => ({ ...current, [selectedFile.id]: url }));
-        setUploadStatus(selectedFile.name + " is now using its rasterized reading copy.");
       } catch (error) {
-        if (!cancelled) setSourceError(error instanceof Error ? error.message : "Could not prepare this PDF.");
+        if (!cancelled) setSourceError(error instanceof Error ? error.message : "Could not load this PDF.");
       } finally {
         if (!cancelled) setPreparingSource(false);
       }
     };
 
-    void normalizeBundledPDF();
+    void loadSelectedPDF();
     return () => { cancelled = true; };
   }, [mode, selectedSource, selectedFile?.path, localUrls[selectedSource]]);
 
@@ -585,21 +585,21 @@ function App() {
     try {
       for (let index = 0; index < picked.length; index++) {
         const file = picked[index]!;
-        setUploadStatus("Rasterizing " + file.name + " · document " + (index + 1) + " of " + picked.length);
-        const rasterized = await rasterizePdfForLibrary(file, (page, total) => {
-          setUploadStatus("Rasterizing " + file.name + " · page " + page + " of " + total);
-        });
+        setUploadStatus("Importing " + file.name + " · document " + (index + 1) + " of " + picked.length);
+        const header = new TextDecoder().decode(await file.slice(0, 1024).arrayBuffer());
+        if (!header.includes("%PDF-")) throw new Error(file.name + " does not appear to be a valid PDF.");
+
         let entryId: string;
         if (isNativeDesktop()) {
-          const saved = await saveNativeDocument(file.name, file, rasterized);
+          const saved = await saveNativeDocument(file.name, file);
           entryId = "native:" + saved.id;
         } else {
           const id = uid();
           entryId = "local:" + id;
-          await saveLocalPDF({ id, name: file.name, blob: rasterized, originalBlob: file, addedAt: Date.now() });
+          await saveLocalPDF({ id, name: file.name, blob: file, originalBlob: file, addedAt: Date.now() });
         }
         additions.push({ id: entryId, path: entryId, name: file.name });
-        urls[entryId] = URL.createObjectURL(rasterized);
+        urls[entryId] = URL.createObjectURL(file);
         emptyPins[entryId] = [];
         emptyMarks[entryId] = [];
       }
@@ -608,7 +608,7 @@ function App() {
       setLocalUrls(current => ({ ...current, ...urls }));
       setPinsByFile(current => ({ ...current, ...emptyPins }));
       setMarksByFile(current => ({ ...current, ...emptyMarks }));
-      setUploadStatus("Imported " + additions.length + " PDF" + (additions.length === 1 ? "" : "s") + ". All pages were rasterized.");
+      setUploadStatus("Imported " + additions.length + " PDF" + (additions.length === 1 ? "" : "s") + ". Original PDF files were preserved without conversion.");
       setDocumentQuery("");
     } catch (error) {
       if (additions.length) {
@@ -617,7 +617,7 @@ function App() {
         setPinsByFile(current => ({ ...current, ...emptyPins }));
         setMarksByFile(current => ({ ...current, ...emptyMarks }));
       }
-      const message = error instanceof Error ? error.message : "PDF import failed. Check the file and available browser storage.";
+      const message = error instanceof Error ? error.message : "PDF import failed. Check the file and available storage.";
       setUploadStatus(additions.length
         ? "Imported " + additions.length + " PDF" + (additions.length === 1 ? "" : "s") + ". Another file could not be imported: " + message
         : message);
@@ -1377,7 +1377,7 @@ function App() {
           </section>
 
           <footer className="library-footer">
-            {isNativeDesktop() ? "Library folder: " + (libraryRoot ?? "") + " · PDFs and study data are stored locally." : "PDF pages are stored as rasterized images. Search covers pin notes and annotations, never the words printed on a PDF page."}
+            {isNativeDesktop() ? "Library folder: " + (libraryRoot ?? "") + " · PDFs and study data are stored locally." : "PDF files are kept in their original form. Search covers pin notes and annotations, never the words printed on a PDF page."}
           </footer>
         </section>
         )

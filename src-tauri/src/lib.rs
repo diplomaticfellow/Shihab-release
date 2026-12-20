@@ -1,10 +1,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
-    fs,
+    fs::{self, OpenOptions},
+    io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
-    io::Write,
 };
 use tauri::{AppHandle, Manager};
 
@@ -75,6 +75,72 @@ fn write_json_safely<T: Serialize>(path: &Path, value: &T) -> Result<(), String>
     let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
     serde_json::to_writer_pretty(&mut temp, value).map_err(|e| e.to_string())?;
     temp.persist(path).map_err(|e| e.error.to_string())?;
+    Ok(())
+}
+
+fn upload_path(folder: &Path, kind: &str) -> Result<PathBuf, String> {
+    let filename = match kind {
+        "original" => "original.uploading",
+        "reading" => "reading.uploading",
+        _ => return Err("Invalid PDF upload target.".to_string()),
+    };
+    Ok(folder.join(filename))
+}
+
+fn append_file_chunk(path: &Path, offset: u64, bytes: &[u8]) -> Result<(), String> {
+    const MAX_CHUNK_SIZE: usize = 1024 * 1024;
+    if bytes.is_empty() || bytes.len() > MAX_CHUNK_SIZE {
+        return Err("PDF transfer chunks must contain between 1 byte and 1 MiB.".to_string());
+    }
+    let current_length = fs::metadata(path).map_err(|e| format!("Could not access the PDF upload: {e}"))?.len();
+    if current_length != offset {
+        return Err(format!("PDF upload is out of sequence: expected byte offset {current_length}, received {offset}."));
+    }
+    let mut file = OpenOptions::new().append(true).open(path).map_err(|e| e.to_string())?;
+    file.write_all(bytes).map_err(|e| e.to_string())?;
+    file.flush().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn read_file_chunk(path: &Path, offset: u64, length: usize) -> Result<Vec<u8>, String> {
+    const MAX_CHUNK_SIZE: usize = 1024 * 1024;
+    if length == 0 || length > MAX_CHUNK_SIZE {
+        return Err("PDF read chunks must contain between 1 byte and 1 MiB.".to_string());
+    }
+    let mut file = fs::File::open(path).map_err(|e| format!("Could not read the stored PDF: {e}"))?;
+    let file_length = file.metadata().map_err(|e| e.to_string())?.len();
+    if offset >= file_length {
+        return Ok(Vec::new());
+    }
+    let count = length.min((file_length - offset) as usize);
+    let mut bytes = vec![0; count];
+    file.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+    file.read_exact(&mut bytes).map_err(|e| e.to_string())?;
+    Ok(bytes)
+}
+
+fn validate_uploaded_pdf(path: &Path, expected_length: u64) -> Result<(), String> {
+    let mut file = fs::File::open(path).map_err(|e| e.to_string())?;
+    let actual_length = file.metadata().map_err(|e| e.to_string())?.len();
+    if actual_length == 0 || actual_length != expected_length {
+        return Err(format!("PDF transfer was incomplete: expected {expected_length} bytes but received {actual_length}."));
+    }
+    let mut header = [0u8; 1024];
+    let count = file.read(&mut header).map_err(|e| e.to_string())?;
+    if !has_pdf_header(&header[..count]) {
+        return Err("The selected source file does not appear to be a valid PDF.".to_string());
+    }
+    Ok(())
+}
+
+fn replace_upload_file(upload: &Path, destination: &Path) -> Result<(), String> {
+    let parent = destination.parent().ok_or_else(|| "Invalid storage path.".to_string())?;
+    let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+    let mut source = fs::File::open(upload).map_err(|e| e.to_string())?;
+    io::copy(&mut source, &mut temp).map_err(|e| e.to_string())?;
+    temp.flush().map_err(|e| e.to_string())?;
+    temp.persist(destination).map_err(|e| e.error.to_string())?;
+    fs::remove_file(upload).map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -217,6 +283,134 @@ async fn save_library_document(
 }
 
 #[tauri::command]
+async fn begin_library_document_upload(app: AppHandle, name: String) -> Result<String, String> {
+    if !name.to_lowercase().ends_with(".pdf") {
+        return Err("Only PDF documents can be added to the Study Lab library.".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = library_root(&app)?;
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        let folder = root.join("documents").join(&id);
+        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        fs::File::create(upload_path(&folder, "original")?).map_err(|e| e.to_string())?;
+        Ok(id)
+    }).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn begin_library_reading_copy_upload(app: AppHandle, id: String) -> Result<(), String> {
+    let id = safe_id(&id)?.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = library_root(&app)?.join("documents").join(id);
+        if !folder.join("original.pdf").is_file() {
+            return Err("The original source PDF is missing from this library document.".to_string());
+        }
+        fs::File::create(upload_path(&folder, "reading")?).map_err(|e| e.to_string())?;
+        Ok(())
+    }).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn write_library_pdf_chunk(
+    app: AppHandle,
+    id: String,
+    kind: String,
+    offset: u64,
+    bytes: Vec<u8>,
+) -> Result<(), String> {
+    let id = safe_id(&id)?.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = library_root(&app)?.join("documents").join(id);
+        let path = upload_path(&folder, &kind)?;
+        append_file_chunk(&path, offset, &bytes)
+    }).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn finish_library_document_upload(
+    app: AppHandle,
+    id: String,
+    name: String,
+    expected_length: u64,
+) -> Result<LibraryDocument, String> {
+    let id = safe_id(&id)?.to_string();
+    if !name.to_lowercase().ends_with(".pdf") {
+        return Err("Only PDF documents can be added to the Study Lab library.".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = library_root(&app)?;
+        let folder = root.join("documents").join(&id);
+        let upload = upload_path(&folder, "original")?;
+        validate_uploaded_pdf(&upload, expected_length)?;
+        let original = folder.join("original.pdf");
+        fs::rename(&upload, &original).map_err(|e| e.to_string())?;
+        fs::copy(&original, folder.join("reading.pdf")).map_err(|e| format!("Could not create the reading copy: {e}"))?;
+
+        let added_at = SystemTime::now().duration_since(UNIX_EPOCH)
+            .map_err(|e| e.to_string())?.as_millis() as u64;
+        let document = LibraryDocument { id: id.clone(), name, added_at };
+        write_json_safely(&folder.join("study.json"), &DocumentStudyData::default())?;
+        write_json_safely(&folder.join("document.json"), &document)?;
+        let index = read_index(&root)?;
+        index.into_iter().find(|item| item.id == id)
+            .ok_or_else(|| "The PDF was saved, but the library index could not be refreshed.".to_string())
+    }).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn finish_library_reading_copy_upload(
+    app: AppHandle,
+    id: String,
+    expected_length: u64,
+) -> Result<(), String> {
+    let id = safe_id(&id)?.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = library_root(&app)?.join("documents").join(id);
+        let upload = upload_path(&folder, "reading")?;
+        validate_uploaded_pdf(&upload, expected_length)?;
+        replace_upload_file(&upload, &folder.join("reading.pdf"))
+    }).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn read_library_pdf_chunk(
+    app: AppHandle,
+    id: String,
+    kind: String,
+    offset: u64,
+    length: usize,
+) -> Result<Vec<u8>, String> {
+    let id = safe_id(&id)?.to_string();
+    let filename = match kind.as_str() {
+        "original" => "original.pdf",
+        "reading" => "reading.pdf",
+        _ => return Err("Invalid PDF version requested.".to_string()),
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = library_root(&app)?.join("documents").join(id).join(filename);
+        read_file_chunk(&path, offset, length)
+    }).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn cancel_library_pdf_upload(app: AppHandle, id: String, kind: String) -> Result<(), String> {
+    let id = safe_id(&id)?.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = library_root(&app)?.join("documents").join(id);
+        if kind == "original" {
+            if folder.exists() { fs::remove_dir_all(folder).map_err(|e| e.to_string())?; }
+            return Ok(());
+        }
+        if kind == "reading" {
+            let upload = upload_path(&folder, "reading")?;
+            if upload.exists() { fs::remove_file(upload).map_err(|e| e.to_string())?; }
+            return Ok(());
+        }
+        Err("Invalid PDF upload target.".to_string())
+    }).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn replace_library_reading_copy(
     app: AppHandle,
     id: String,
@@ -353,6 +547,13 @@ pub fn run() {
             set_library_root,
             list_library_documents,
             save_library_document,
+            begin_library_document_upload,
+            begin_library_reading_copy_upload,
+            write_library_pdf_chunk,
+            finish_library_document_upload,
+            finish_library_reading_copy_upload,
+            read_library_pdf_chunk,
+            cancel_library_pdf_upload,
             replace_library_reading_copy,
             read_library_pdf,
             load_document_study_data,
@@ -400,6 +601,22 @@ mod tests {
         write_bytes_safely(&path, b"%PDF-1.7 test").expect("write PDF");
         assert_eq!(fs::read(path).expect("read PDF"), b"%PDF-1.7 test");
     }
+    #[test]
+    fn pdf_upload_chunks_append_in_order_and_support_bounded_reads() {
+        let directory = tempdir().expect("temporary directory");
+        let path = directory.path().join("upload.part");
+        fs::write(&path, b"").expect("create upload");
+
+        append_file_chunk(&path, 0, b"%PDF-1.7").expect("append first chunk");
+        assert!(append_file_chunk(&path, 0, b"wrong offset").is_err());
+        append_file_chunk(&path, 8, b" document").expect("append second chunk");
+
+        assert_eq!(read_file_chunk(&path, 0, 5).expect("read header"), b"%PDF-");
+        assert_eq!(read_file_chunk(&path, 8, 8).expect("read body"), b" documen");
+        assert!(read_file_chunk(&path, 0, 1024 * 1024 + 1).is_err());
+        assert_eq!(fs::read(path).expect("read complete upload"), b"%PDF-1.7 document");
+    }
+
     #[test]
     fn library_metadata_can_be_written_and_read() {
         let directory = tempdir().expect("temporary directory");
