@@ -24,6 +24,7 @@ export interface PDFMark {
   textAlign?: "left" | "center" | "right";
   locked?: boolean;
   text?: string;
+  textHtml?: string;
   src?: string;
   alt?: string;
   createdAt: number;
