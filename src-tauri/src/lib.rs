@@ -382,6 +382,26 @@ async fn finish_library_document_upload(
     }).await.map_err(|error| error.to_string())?
 }
 
+fn reading_copy_marker_path(folder: &Path) -> PathBuf {
+    folder.join("reading-copy.version")
+}
+
+fn has_current_reading_copy(folder: &Path) -> bool {
+    folder.join("reading.pdf").is_file()
+        && fs::read_to_string(reading_copy_marker_path(folder))
+            .map(|version| version.trim() == "1")
+            .unwrap_or(false)
+}
+
+#[tauri::command]
+async fn is_library_reading_copy_current(app: AppHandle, id: String) -> Result<bool, String> {
+    let id = safe_id(&id)?.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = library_root(&app)?.join("documents").join(id);
+        Ok(has_current_reading_copy(&folder))
+    }).await.map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 async fn finish_library_reading_copy_upload(
     app: AppHandle,
@@ -393,7 +413,8 @@ async fn finish_library_reading_copy_upload(
         let folder = library_root(&app)?.join("documents").join(id);
         let upload = upload_path(&folder, "reading")?;
         validate_uploaded_pdf(&upload, expected_length)?;
-        replace_upload_file(&upload, &folder.join("reading.pdf"))
+        replace_upload_file(&upload, &folder.join("reading.pdf"))?;
+        write_bytes_safely(&reading_copy_marker_path(&folder), b"1\\n")
     }).await.map_err(|error| error.to_string())?
 }
 
@@ -591,6 +612,7 @@ pub fn run() {
             begin_library_reading_copy_upload,
             write_library_pdf_chunk,
             finish_library_document_upload,
+            is_library_reading_copy_current,
             finish_library_reading_copy_upload,
             read_library_pdf_chunk,
             cancel_library_pdf_upload,
@@ -651,6 +673,19 @@ mod tests {
         assert_eq!(remaining.len(), 1);
         assert_eq!(remaining[0].id, "doc-456");
         assert!(remove_library_document(root, "../outside").is_err());
+    }
+
+    #[test]
+    fn reading_copy_is_current_only_after_version_marker_is_written() {
+        let directory = tempdir().expect("temporary directory");
+        let folder = directory.path();
+        fs::create_dir_all(folder).expect("create document folder");
+        fs::write(folder.join("reading.pdf"), b"%PDF-1.7 reading").expect("write reading copy");
+        assert!(!has_current_reading_copy(folder));
+        write_bytes_safely(&reading_copy_marker_path(folder), b"1\\n").expect("write marker");
+        assert!(has_current_reading_copy(folder));
+        write_bytes_safely(&reading_copy_marker_path(folder), b"0\\n").expect("write old marker");
+        assert!(!has_current_reading_copy(folder));
     }
 
     #[test]
