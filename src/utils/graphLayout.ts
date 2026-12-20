@@ -1,0 +1,190 @@
+import type { KnowledgeEdge, KnowledgeGraphData, KnowledgeNode } from "./knowledge";
+
+export interface GraphPoint { x: number; y: number; }
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+
+function hashUnit(value: string): number {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index++) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0) / 0xffffffff;
+}
+function validPoint(value: GraphPoint | undefined): value is GraphPoint {
+  return Boolean(value && Number.isFinite(value.x) && Number.isFinite(value.y));
+}
+function preferredLength(edge: KnowledgeEdge): number {
+  if (edge.type === "tag") return 118;
+  if (edge.type === "reference") return 154;
+  return 132;
+}
+
+function forceSettle(
+  nodes: readonly KnowledgeNode[],
+  edges: readonly KnowledgeEdge[],
+  positions: Map<string, GraphPoint>,
+  fixed: ReadonlySet<string>,
+  iterations: number
+): Map<string, GraphPoint> {
+  const active = nodes.map(node => node.id);
+  if (active.length < 2 || iterations <= 0) return positions;
+  const velocities = new Map(active.map(id => [id, { x: 0, y: 0 }]));
+  const nodeIds = new Set(active);
+  const relevantEdges = edges.filter(edge => nodeIds.has(edge.source) && nodeIds.has(edge.target));
+  const cellSize = 190;
+
+  for (let step = 0; step < iterations; step++) {
+    const buckets = new Map<string, string[]>();
+    for (const id of active) {
+      const point = positions.get(id)!;
+      const key = Math.floor(point.x / cellSize) + ":" + Math.floor(point.y / cellSize);
+      const bucket = buckets.get(key);
+      if (bucket) bucket.push(id);
+      else buckets.set(key, [id]);
+    }
+    const forces = new Map(active.map(id => [id, { x: 0, y: 0 }]));
+    for (const id of active) {
+      const point = positions.get(id)!;
+      const cellX = Math.floor(point.x / cellSize);
+      const cellY = Math.floor(point.y / cellSize);
+      const force = forces.get(id)!;
+      force.x -= point.x * .00055;
+      force.y -= point.y * .00055;
+      for (let dxCell = -1; dxCell <= 1; dxCell++) {
+        for (let dyCell = -1; dyCell <= 1; dyCell++) {
+          const others = buckets.get((cellX + dxCell) + ":" + (cellY + dyCell));
+          if (!others) continue;
+          for (const otherId of others) {
+            if (otherId <= id) continue;
+            const other = positions.get(otherId)!;
+            let dx = point.x - other.x;
+            let dy = point.y - other.y;
+            let distanceSquared = dx * dx + dy * dy;
+            if (distanceSquared < 1) {
+              const angle = hashUnit(id + "|" + otherId) * Math.PI * 2;
+              dx = Math.cos(angle);
+              dy = Math.sin(angle);
+              distanceSquared = 1;
+            }
+            const magnitude = 2100 / (distanceSquared + 80);
+            const fx = dx * magnitude;
+            const fy = dy * magnitude;
+            force.x += fx;
+            force.y += fy;
+            forces.get(otherId)!.x -= fx;
+            forces.get(otherId)!.y -= fy;
+          }
+        }
+      }
+    }
+
+    for (const edge of relevantEdges) {
+      const source = positions.get(edge.source), target = positions.get(edge.target);
+      if (!source || !target) continue;
+      const dx = target.x - source.x, dy = target.y - source.y;
+      const distance = Math.hypot(dx, dy) || 1;
+      const pull = (distance - preferredLength(edge)) * .0038;
+      const fx = dx / distance * pull, fy = dy / distance * pull;
+      forces.get(edge.source)!.x += fx;
+      forces.get(edge.source)!.y += fy;
+      forces.get(edge.target)!.x -= fx;
+      forces.get(edge.target)!.y -= fy;
+    }
+
+    const cooling = 1 - step / iterations;
+    const maxStep = 5.8 * cooling + .55;
+    for (const id of active) {
+      if (fixed.has(id)) continue;
+      const force = forces.get(id)!;
+      const velocity = velocities.get(id)!;
+      velocity.x = (velocity.x + force.x) * .64;
+      velocity.y = (velocity.y + force.y) * .64;
+      const speed = Math.hypot(velocity.x, velocity.y) || 1;
+      const scale = Math.min(1, maxStep / speed);
+      const point = positions.get(id)!;
+      positions.set(id, { x: point.x + velocity.x * scale, y: point.y + velocity.y * scale });
+    }
+  }
+  return positions;
+}
+
+/** Deterministic force-directed layout. Saved positions remain anchored as new
+ * nodes are seeded beside their connected neighbours and relaxed into place. */
+export function layoutKnowledgeGraph(
+  data: Pick<KnowledgeGraphData, "nodes" | "edges">,
+  savedPositions: ReadonlyMap<string, GraphPoint> = new Map()
+): Map<string, GraphPoint> {
+  const positions = new Map<string, GraphPoint>();
+  const nodeIds = new Set(data.nodes.map(node => node.id));
+  const fixed = new Set<string>();
+  for (const [id, point] of savedPositions) {
+    if (nodeIds.has(id) && validPoint(point)) {
+      positions.set(id, { x: point.x, y: point.y });
+      fixed.add(id);
+    }
+  }
+
+  const linked = new Map<string, string[]>();
+  for (const edge of data.edges) {
+    if (!nodeIds.has(edge.source) || !nodeIds.has(edge.target)) continue;
+    if (!linked.has(edge.source)) linked.set(edge.source, []);
+    if (!linked.has(edge.target)) linked.set(edge.target, []);
+    linked.get(edge.source)!.push(edge.target);
+    linked.get(edge.target)!.push(edge.source);
+  }
+
+  let unseededIndex = 0;
+  for (const node of data.nodes) {
+    if (positions.has(node.id)) continue;
+    const knownNeighbours = (linked.get(node.id) || [])
+      .map(id => positions.get(id))
+      .filter((point): point is GraphPoint => Boolean(point));
+    if (knownNeighbours.length) {
+      const anchor = knownNeighbours.reduce((sum, point) => ({
+        x: sum.x + point.x / knownNeighbours.length,
+        y: sum.y + point.y / knownNeighbours.length
+      }), { x: 0, y: 0 });
+      const angle = hashUnit(node.id) * Math.PI * 2 + unseededIndex * GOLDEN_ANGLE;
+      const radius = 52 + Math.sqrt(unseededIndex + 1) * 28;
+      positions.set(node.id, { x: anchor.x + Math.cos(angle) * radius, y: anchor.y + Math.sin(angle) * radius });
+    } else {
+      const angle = unseededIndex * GOLDEN_ANGLE + hashUnit(node.id) * .2;
+      const radius = 56 + Math.sqrt(unseededIndex + 1) * 64;
+      positions.set(node.id, { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius });
+    }
+    unseededIndex++;
+  }
+
+  const iterations = data.nodes.length > 700 ? 26 : data.nodes.length > 300 ? 42 : 68;
+  forceSettle(data.nodes, data.edges, positions, fixed, iterations);
+
+  if (fixed.size === 0 && positions.size) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const point of positions.values()) {
+      minX = Math.min(minX, point.x); minY = Math.min(minY, point.y);
+      maxX = Math.max(maxX, point.x); maxY = Math.max(maxY, point.y);
+    }
+    const centerX = (minX + maxX) / 2, centerY = (minY + maxY) / 2;
+    for (const [id, point] of positions) positions.set(id, { x: point.x - centerX, y: point.y - centerY });
+  }
+  return positions;
+}
+
+/** Small local settle after the user releases a dragged node. */
+export function relaxKnowledgeGraph(
+  data: Pick<KnowledgeGraphData, "nodes" | "edges">,
+  currentPositions: ReadonlyMap<string, GraphPoint>,
+  pinnedIds: ReadonlySet<string>,
+  iterations = 22
+): Map<string, GraphPoint> {
+  const positions = new Map<string, GraphPoint>();
+  for (const node of data.nodes) {
+    const point = currentPositions.get(node.id);
+    if (validPoint(point)) positions.set(node.id, { x: point.x, y: point.y });
+  }
+  for (const node of data.nodes) {
+    if (!positions.has(node.id)) positions.set(node.id, { x: 0, y: 0 });
+  }
+  return forceSettle(data.nodes, data.edges, positions, pinnedIds, iterations);
+}
