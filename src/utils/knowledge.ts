@@ -40,7 +40,7 @@ export function normalizeTag(tag: string): string {
 export function extractHashtags(value: string): string[] {
   const text = stripMarkup(value);
   const found = new Map<string, string>();
-  const pattern = /(?:^|[\s([{“"'])#([\p{L}\p{N}][\p{L}\p{N}_/-]*)/gu;
+  const pattern = /(?<![\p{L}\p{N}_#])#([\p{L}\p{N}][\p{L}\p{N}_/-]*)/gu;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(text))) {
     const display = match[1]!;
