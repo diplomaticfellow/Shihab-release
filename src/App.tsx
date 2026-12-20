@@ -941,7 +941,7 @@ function App() {
   const renameSelectedTag = () => {
     if (!selectedTag) return;
     const nextTag = tagRenameDraft.trim().replace(/^#+/, "");
-    if (!/^[\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}_/-]*$/u.test(nextTag)) {
+    if (!/^[\p{L}\p{N}][\p{L}\p{N}\p{M}_/-]*$/u.test(nextTag)) {
       setUploadStatus("Tag names must start with a letter or number and contain no spaces.");
       return;
     }
