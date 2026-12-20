@@ -1,18 +1,18 @@
 import React, { useEffect, useMemo, useState } from "react";
 import JSZip from "jszip";
-import { FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, Download, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Hash, Type } from "lucide-react";
+import { FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, Download, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Hash, Type, MoreVertical } from "lucide-react";
 import pdfManifest from "./pdf-manifest.json";
 import { PDFReader } from "./components/PDFReader";
 import { RichTextEditor } from "./components/RichTextEditor";
 import { renameHashtagInPlainText, renameHashtagInRichHtml, richHtmlToPlainText, updateNoteReferenceLabelInRichHtml } from "./components/knowledgeMarks";
 import { KnowledgeGraph, type GraphColours } from "./components/KnowledgeGraph";
 import { rasterizePdfForLibrary } from "./utils/pdfRasterizer";
-import { loadLocalPDFs, loadWorkspace, saveLocalPDF } from "./utils/workspaceStorage";
+import { deleteLocalPDF, loadLocalPDFs, loadWorkspace, saveLocalPDF } from "./utils/workspaceStorage";
 import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } from "./utils/pinNotes";
 import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks";
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
-import { chooseNativeLibraryFolder, getNativeLibraryRoot, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport } from "./utils/nativeLibrary";
+import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport } from "./utils/nativeLibrary";
 
 interface PDFEntry {
   id: string;
@@ -502,6 +502,69 @@ function App() {
     setSourceError("");
     setUploadStatus("");
     setMode("study");
+  };
+
+  const exportOriginalPDF = async (file: PDFEntry) => {
+    try {
+      let blob: Blob;
+      if (file.id.startsWith("native:")) {
+        blob = await readNativeDocumentPdf(file.id.slice("native:".length), "original");
+      } else if (file.id.startsWith("local:")) {
+        const stored = await loadLocalPDFs();
+        const item = stored.find(pdf => "local:" + pdf.id === file.id);
+        if (!item) throw new Error("The original PDF could not be found in browser storage.");
+        blob = item.originalBlob ?? item.blob;
+      } else {
+        const response = await fetch("/pdfs/" + file.path.split("/").map(encodeURIComponent).join("/"));
+        if (!response.ok) throw new Error("Could not retrieve this bundled PDF.");
+        blob = await response.blob();
+      }
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = file.name;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setUploadStatus("Exported the original PDF: " + file.name);
+    } catch (error) {
+      setUploadStatus(error instanceof Error ? error.message : "Could not export the original PDF.");
+    }
+  };
+
+  const removePDF = async (file: PDFEntry) => {
+    const canDelete = file.id.startsWith("native:") || file.id.startsWith("local:");
+    if (!canDelete) {
+      setUploadStatus("Bundled sample PDFs cannot be deleted from the application files.");
+      return;
+    }
+    const confirmed = window.confirm(
+      "Remove “" + file.name + "” from this Shihab library? Its PDF, pins, annotations and document-linked notes will be deleted. This cannot be undone. Export a backup first if you may need it later."
+    );
+    if (!confirmed) return;
+    try {
+      if (file.id.startsWith("native:")) {
+        await deleteNativeDocument(file.id.slice("native:".length));
+      } else {
+        await deleteLocalPDF(file.id.slice("local:".length));
+        localStorage.removeItem(pinStorageKey(file.path));
+        localStorage.removeItem(pinCounterKey(file.path));
+        localStorage.removeItem(markStorageKey(file.path));
+        localStorage.removeItem(legacyAnnotationKey(file.path));
+      }
+      const oldUrl = localUrls[file.id];
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      setLocalUrls(current => { const next = { ...current }; delete next[file.id]; return next; });
+      setPinsByFile(current => { const next = { ...current }; delete next[file.id]; return next; });
+      setMarksByFile(current => { const next = { ...current }; delete next[file.id]; return next; });
+      setFiles(current => current.filter(item => item.id !== file.id));
+      if (selectedSource === file.id) {
+        setSelectedSource("");
+        setMode("library");
+      }
+      setUploadStatus("Removed " + file.name + " and its document-linked study data from this library.");
+    } catch (error) {
+      setUploadStatus(error instanceof Error ? error.message : "Could not remove this PDF from the library.");
+    }
   };
 
   const openPinView = (fileId: string, pin: StudyPin) => {
@@ -1372,11 +1435,22 @@ function App() {
               filteredFiles.length ? (
                 <div className="document-grid">
                   {filteredFiles.map(file => (
-                    <button key={file.id} type="button" className="document-card" onClick={() => openDocument(file)}>
-                      <span className="document-icon"><FileText size={20}/></span>
-                      <strong>{file.name}</strong>
-                      <span>{(pinsByFile[file.id] ?? []).length} pins · {(marksByFile[file.id] ?? []).length} annotations</span>
-                    </button>
+                    <article key={file.id} className="document-card">
+                      <button type="button" className="document-card-open" onClick={() => openDocument(file)} aria-label={"Open " + file.name}>
+                        <span className="document-icon"><FileText size={20}/></span>
+                        <strong>{file.name}</strong>
+                        <span>{(pinsByFile[file.id] ?? []).length} pins · {(marksByFile[file.id] ?? []).length} annotations</span>
+                      </button>
+                      <details className="document-card-menu">
+                        <summary aria-label={"More actions for " + file.name} title="More actions"><MoreVertical size={17}/></summary>
+                        <div className="document-card-menu-panel">
+                          <button type="button" onClick={() => openDocument(file)}><BookOpen size={14}/> Open</button>
+                          <button type="button" onClick={() => void exportOriginalPDF(file)}><Download size={14}/> Export original PDF</button>
+                          {(file.id.startsWith("native:") || file.id.startsWith("local:")) &&
+                            <button type="button" className="document-card-menu-danger" onClick={() => void removePDF(file)}><Trash2 size={14}/> Remove from library</button>}
+                        </div>
+                      </details>
+                    </article>
                   ))}
                 </div>
               ) : (
