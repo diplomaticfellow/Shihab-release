@@ -5,6 +5,7 @@ import {
   buildKnowledgeIndex,
   createPinReferenceOptions,
   extractHashtags,
+  extractNoteReferenceIds,
   extractPinReferenceIds,
   normalizeTag
 } from "../src/utils/knowledge.ts";
@@ -60,4 +61,18 @@ test("pin reference suggestions include notes from the entire library", () => {
   assert.match(options[0].label, /Pin 3/);
   assert.match(options[0].searchText, /Tawheed/);
   assert.match(options[0].searchText, /Pin 3/);
+});
+
+
+test("standalone notes contribute tags and cross-note references to the knowledge graph", () => {
+  const notes = [
+    { id: "note-a", title: "The meaning of Tawheed", content: '<p>#Tawheed connects to <span data-note-ref="note-b" data-note-label="Conditions of Tawheed">[[Conditions of Tawheed]]</span></p>', createdAt: 1, updatedAt: 1 },
+    { id: "note-b", title: "Conditions of Tawheed", content: "<p>Seven conditions.</p>", createdAt: 1, updatedAt: 1 }
+  ];
+  assert.deepEqual(extractNoteReferenceIds(notes[0].content), ["note-b"]);
+  const index = buildKnowledgeIndex([], {}, {}, notes);
+  assert.ok(index.tags.some(tag => tag.normalized === "tawheed"));
+  const graph = buildKnowledgeGraph([], {}, {}, index);
+  assert.ok(graph.nodes.some(node => node.type === "note" && node.noteId === "note-a"));
+  assert.ok(graph.edges.some(edge => edge.type === "reference" && edge.source === "note:note-a" && edge.target === "note:note-b"));
 });
