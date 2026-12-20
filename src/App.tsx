@@ -616,7 +616,7 @@ function App() {
     if (occurrence.type === "pin" && occurrence.pinId) {
       const pin = (pinsByFile[file.id] ?? []).find(item => item.id === occurrence.pinId);
       if (pin) {
-        openDocument(file, occurrence.page);
+        openDocument(file, occurrence.page, occurrence.type === "text" ? occurrence.markId ?? null : null);
         openPinView(file.id, pin);
         return;
       }
