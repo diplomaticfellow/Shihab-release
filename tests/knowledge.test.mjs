@@ -14,6 +14,12 @@ test("hashtags are extracted, case-insensitively normalized and unique per sourc
   assert.equal(normalizeTag("Tawheed"), "tawheed");
 });
 
+test("hashtags work after punctuation and Arabic diacritics normalize to the same tag", () => {
+  const tags = extractHashtags("Principle:#Tawheed, #العَقِيدَة and ##not-a-tag; C# is not a tag.");
+  assert.deepEqual(tags, ["Tawheed", "العَقِيدَة"]);
+  assert.equal(normalizeTag("العَقِيدَة"), normalizeTag("العقيدة"));
+});
+
 test("the knowledge index finds tags in numbered pin notes and PDF text annotations across PDFs", () => {
   const files = [{ id: "a", name: "Usul al-Thalatha.pdf" }, { id: "b", name: "Another book.pdf" }];
   const pins = {
