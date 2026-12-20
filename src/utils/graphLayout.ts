@@ -49,8 +49,8 @@ function forceSettle(
       const cellX = Math.floor(point.x / cellSize);
       const cellY = Math.floor(point.y / cellSize);
       const force = forces.get(id)!;
-      force.x -= point.x * .00055;
-      force.y -= point.y * .00055;
+      force.x -= point.x * .00025;
+      force.y -= point.y * .00025;
       for (let dxCell = -1; dxCell <= 1; dxCell++) {
         for (let dyCell = -1; dyCell <= 1; dyCell++) {
           const others = buckets.get((cellX + dxCell) + ":" + (cellY + dyCell));
@@ -67,7 +67,7 @@ function forceSettle(
               dy = Math.sin(angle);
               distanceSquared = 1;
             }
-            const magnitude = 2100 / (distanceSquared + 80);
+            const magnitude = 180 / (distanceSquared + 60);
             const fx = dx * magnitude;
             const fy = dy * magnitude;
             force.x += fx;
@@ -84,7 +84,7 @@ function forceSettle(
       if (!source || !target) continue;
       const dx = target.x - source.x, dy = target.y - source.y;
       const distance = Math.hypot(dx, dy) || 1;
-      const pull = (distance - preferredLength(edge)) * .0038;
+      const pull = (distance - preferredLength(edge)) * .13;
       const fx = dx / distance * pull, fy = dy / distance * pull;
       forces.get(edge.source)!.x += fx;
       forces.get(edge.source)!.y += fy;
@@ -93,13 +93,13 @@ function forceSettle(
     }
 
     const cooling = 1 - step / iterations;
-    const maxStep = 5.8 * cooling + .55;
+    const maxStep = 5.8 * cooling + .4;
     for (const id of active) {
       if (fixed.has(id)) continue;
       const force = forces.get(id)!;
       const velocity = velocities.get(id)!;
-      velocity.x = (velocity.x + force.x) * .64;
-      velocity.y = (velocity.y + force.y) * .64;
+      velocity.x = (velocity.x + force.x) * .58;
+      velocity.y = (velocity.y + force.y) * .58;
       const speed = Math.hypot(velocity.x, velocity.y) || 1;
       const scale = Math.min(1, maxStep / speed);
       const point = positions.get(id)!;

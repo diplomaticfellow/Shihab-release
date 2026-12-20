@@ -168,6 +168,9 @@ export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: P
     });
   }, [data.nodes, visible, query]);
   const visibleIds = useMemo(() => new Set(visibleNodes.map(node => node.id)), [visibleNodes]);
+  useEffect(() => {
+    if (hovered && !visibleIds.has(hovered.node.id)) setHovered(null);
+  }, [hovered, visibleIds]);
   const visibleEdges = useMemo(
     () => data.edges.filter(edge => visibleIds.has(edge.source) && visibleIds.has(edge.target)),
     [data.edges, visibleIds]
@@ -235,7 +238,8 @@ export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: P
     context.translate(camera.x, camera.y);
     context.scale(camera.k, camera.k);
 
-    const pdfNodes = data.nodes.filter(node => node.type === "pdf");
+    const visibleNodeIds = new Set(visibleNodes.map(node => node.id));
+    const pdfNodes = data.nodes.filter(node => node.type === "pdf" && visibleNodeIds.has(node.id));
     const contained = new Map<string, GraphPoint[]>();
     for (const pdf of pdfNodes) {
       const point = positions.get(pdf.id);
