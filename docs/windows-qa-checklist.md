@@ -1,0 +1,50 @@
+# Windows installer acceptance checklist
+
+Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI artifacts produced by the same GitHub Actions run. Record the Windows version, display scaling, installer format and application version. Do not use a development server for the release acceptance test.
+
+## Installation and first launch
+
+- [ ] Install the NSIS package and confirm the publisher/name/version shown by Windows are correct.
+- [ ] Launch from the Start menu and confirm the application opens without a terminal or browser window.
+- [ ] Confirm the first-launch library-folder screen appears.
+- [ ] Choose a new empty folder under the user's documents directory; confirm setup succeeds.
+- [ ] Close and reopen the app; confirm it remembers that library folder.
+- [ ] Repeat install/uninstall with MSI after NSIS testing.
+
+## PDF reading and data persistence
+
+- [ ] Import a short PDF with English text and one with Arabic text.
+- [ ] Import a larger PDF; watch memory use and confirm the UI remains responsive.
+- [ ] Confirm page layout, zoom, continuous scrolling and page navigation.
+- [ ] Add a highlight, underline, bracket, text annotation and at least two numbered pins.
+- [ ] Save a formatted pin note; close the reader, reopen it and confirm the note persists.
+- [ ] Add a linked pin reference by typing `@` in a numbered pin note. Search, select with keyboard and click the link.
+- [ ] Add a standalone note, then type `@` and select the same pin from the library-wide suggestions.
+- [ ] Add a PDF text annotation, type `@` and confirm the same picker works there.
+- [ ] Type `#` in all three editors: numbered pin, standalone note and PDF text annotation. Confirm matching existing tags appear.
+- [ ] Select an existing tag with the mouse and with arrow keys + Enter.
+- [ ] Type a new tag not yet present and press Space; confirm the new tag is created.
+- [ ] Click a saved tag and confirm Knowledge opens with correct backlinks.
+- [ ] Close and reopen the application; confirm all notes, tags and PDF annotations persist.
+
+## Backup, restore and offline use
+
+- [ ] Export a full `.studybackup` archive.
+- [ ] Import the backup into a new test library folder.
+- [ ] Confirm original PDFs, reading copies, pins, annotations, standalone notes and wikilinks restore correctly.
+- [ ] Export one standalone note as Markdown and inspect it in a text editor.
+- [ ] Disconnect from the internet and relaunch. Confirm the app, PDF reader and imported local documents still work.
+- [ ] Confirm PDF.js does not request CMaps, standard fonts, decoders or ICC profiles from a public CDN.
+
+## Window and installer behaviour
+
+- [ ] Test the default window size, minimum supported size, maximize/restore and resizing.
+- [ ] Test Windows display scaling at 100%, 125% and 150% where available.
+- [ ] Verify no controls overlap or disappear; specifically inspect Revision Guide, Add numbered pin, reader toolbar, pin editor and both autocomplete popups.
+- [ ] Confirm NSIS upgrade over the previous version preserves the library folder.
+- [ ] Confirm uninstall does not delete the user-selected library folder.
+- [ ] Reinstall and confirm the app can reopen the existing library without data migration or loss.
+
+## Results
+
+Record pass/fail, reproduction steps, screenshots and relevant application logs for every failure. Do not mark this release ready until all critical data-persistence, install/uninstall and autocomplete checks pass.
