@@ -45,7 +45,7 @@ function ToolbarButton({ title, active, onClick, children }: {
 
 export function RichTextEditor({
   value, editable, onChange, placeholder, className = "", compact = false,
-  showToolbar = true, pinOptions = [], noteOptions = [], onOpenTag, onNavigatePinReference, onNavigateNote, onEditFinished
+  showToolbar = true, pinOptions = [], noteOptions = [], tagOptions = [], onOpenTag, onNavigatePinReference, onNavigateNote, onEditFinished
 }: Props) {
   type MentionKind = "pin" | "note" | "tag";
   type MentionState = { kind: MentionKind; query: string; from: number; to: number };
@@ -271,7 +271,7 @@ export function RichTextEditor({
           {mention.kind === "pin" ? "Link to a numbered pin" : mention.kind === "note" ? "Link to a standalone note" : "Choose an existing tag"}
         </div>
         {suggestions.map((option, index) => <button type="button" role="option" aria-selected={index === mentionIndex}
-          key={mention.kind === "tag" ? (option as TagOption).normalized : option.id}
+          key={mention.kind === "tag" ? (option as TagOption).normalized : (option as PinReferenceOption | NoteReferenceOption).id}
           className={index === mentionIndex ? "pin-reference-option active" : "pin-reference-option"}
           onMouseDown={event => event.preventDefault()}
           onClick={() => chooseReference(option, mention.kind)}>
