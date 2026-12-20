@@ -1056,3 +1056,15 @@ button:disabled { cursor: not-allowed; opacity: .42; }
   .knowledge-note-header-actions > button { flex: 1; justify-content: center; }
 }
 
+/* Tag picker uses the same keyboard and pointer interaction as pin/note links. */
+.tag-reference-suggestions { border-color: #68558f; }
+.tag-reference-suggestions .pin-reference-suggestions-heading { color: #cdb7f6; }
+.pin-reference-empty {
+  padding: 10px 9px;
+  color: #8f9cbd;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.tag-reference-suggestions .pin-reference-option strong { color: #e2d5ff; }
+.tag-reference-suggestions .pin-reference-option small { color: #a79bc9; }
+
