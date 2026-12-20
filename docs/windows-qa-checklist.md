@@ -13,8 +13,10 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 
 ## PDF reading and data persistence
 
-- [ ] Import a short PDF with English text and one with Arabic text.
-- [ ] Import a larger PDF; watch memory use and confirm the UI remains responsive.
+- [ ] Import a short PDF with English text and one with Arabic text; confirm Shihab prepares the reading copy automatically and shows page progress without asking the user to choose a conversion.
+- [ ] Export each original PDF and verify that the original file remains unchanged and readable outside Shihab.
+- [ ] Open a document from a pre-preparation library; confirm it is upgraded automatically on first open and keeps its pins and annotations.
+- [ ] Import a larger PDF; watch memory use and confirm the UI remains responsive while preparation progress advances.
 - [ ] Confirm page layout, zoom, continuous scrolling and page navigation.
 - [ ] Add a highlight, underline, bracket, text annotation and at least two numbered pins.
 - [ ] Save a formatted pin note; close the reader, reopen it and confirm the note persists.
