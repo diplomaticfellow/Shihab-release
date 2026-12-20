@@ -35,13 +35,31 @@ Metadata and PDF files are written through temporary-file replacement. Per-docum
 
 The browser development build continues to use its existing IndexedDB/localStorage adapter. Native production builds use Tauri filesystem commands.
 
-## Remaining release work
+## Release readiness
 
-1. Run the Windows installer and exercise the library picker, import, PDF reader, pins, note editing, annotations and close/reopen persistence on a real Windows machine.
-2. Test a large PDF on a typical Windows machine and watch memory usage during import and reopening.
-3. Add an explicit export/backup command and a safe migration path for any earlier browser-local Study Lab data.
-4. Add optional Google Drive import/synchronisation only after local library reliability is established.
-5. Add account sign-in and privacy-preserving usage analytics as a separate, optional product service.
+### Already implemented
+
+- Native user-selected library folder and local filesystem persistence.
+- Original PDF preservation and rasterized reading copies.
+- Numbered pins, rich notes, annotations, library-wide tags, pin references and the knowledge graph.
+- Portable `.studybackup` export/restore for PDFs, annotations, pins and standalone notes.
+- Both NSIS (`.exe`) and MSI installer targets are configured in Tauri.
+- CI builds the Windows executable and both installer formats and retains the artifacts.
+
+### Still required before public release
+
+1. Choose the final product name, identity, app icon and licensing model.
+2. Finalize the first-launch onboarding and the default Library/dashboard experience.
+3. Test NSIS and MSI installation, upgrade, uninstall and clean reinstall on Windows 10 and 11.
+4. Exercise first-run library selection, import, large PDFs, annotations, pin references, standalone notes, backup/restore and close/reopen persistence on a physical Windows machine.
+5. Test display scaling, minimum window size, WebView2 availability and offline rendering on Windows.
+6. Publish a dedicated download website and link it to versioned GitHub Releases.
+7. Add release notes, support/privacy information, repository contribution guidance and a final licence decision.
+8. Decide whether the first public installers will be unsigned or use a Windows code-signing certificate.
+
+### Explicitly outside the first release
+
+Cloud synchronisation, account sign-in, usage analytics, OCR, scheduled spaced repetition and extended book/EPUB import workflows are deferred. The first release is a local-first PDF study application.
 
 ## Portability rules
 
