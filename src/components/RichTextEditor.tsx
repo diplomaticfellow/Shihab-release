@@ -10,6 +10,7 @@ import {
 import { NoteReferenceMark, PinReferenceMark, StudyTagMark, decoratePlainHashtags, plainTextToRichHtml } from "./knowledgeMarks";
 import { normalizeTag, type PinReferenceOption, type TagSummary } from "../utils/knowledge";
 import type { NoteReferenceOption } from "../utils/standaloneNotes";
+import { findEditorMention } from "../utils/editorMentions";
 
 interface Props {
   value: string;
@@ -93,23 +94,12 @@ export function RichTextEditor({
     const $from = current.state.selection.$from;
     if (!$from.parent.isTextblock) { setActiveMention(null); return; }
     const before = $from.parent.textBetween(0, $from.parentOffset, "\n", "\ufffc");
-    const candidates: { kind: MentionKind; match: RegExpMatchArray; trigger: string }[] = [];
-    const noteMatch = before.match(/\[\[([^\]\n]*)$/u);
-    const pinMatch = before.match(/(?<![\p{L}\p{N}_])@([^@\n#]*)$/u);
-    const tagMatch = before.match(/(?<![\p{L}\p{N}_#])#([\p{L}\p{N}\p{M}_/-]*)$/u);
-    if (noteMatch) candidates.push({ kind: "note", match: noteMatch, trigger: "[[" });
-    if (pinMatch) candidates.push({ kind: "pin", match: pinMatch, trigger: "@" });
-    if (tagMatch) candidates.push({ kind: "tag", match: tagMatch, trigger: "#" });
-    if (!candidates.length) { setActiveMention(null); return; }
-    candidates.sort((left, right) =>
-      (before.length - right.match[0].length) - (before.length - left.match[0].length)
-    );
-    const candidate = candidates[candidates.length - 1]!;
-    const start = before.length - candidate.match[0].length;
+    const match = findEditorMention(before);
+    if (!match) { setActiveMention(null); return; }
     const next = {
-      kind: candidate.kind,
-      query: candidate.match[1] || "",
-      from: $from.start() + start,
+      kind: match.kind,
+      query: match.query,
+      from: $from.start() + match.start,
       to: $from.pos
     };
     const previous = mentionRef.current;
