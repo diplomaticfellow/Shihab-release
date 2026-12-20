@@ -859,6 +859,7 @@ function App() {
             onDeleteAllMarks={() => deleteAllMarks(selectedFile.id)}
             onBack={() => { setIsAddingPin(false); setDialog(null); setMode("library"); }}
             onRebuildReadingCopy={selectedFile.id.startsWith("native:") ? () => void rebuildReadingCopy() : undefined}
+            pinOptions={pinReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference}
           />
         ) : (
           <div className="reader-preparing"><div className="spinner"/><strong>Loading document</strong><span>Getting the rasterized reading copy…</span></div>
@@ -884,7 +885,7 @@ function App() {
             {dialog.mode === "view" ? (
               <>
                 {activePin.noteContent.trim()
-                  ? <RichTextEditor value={activePin.noteContent} editable={false} className="pin-rich-note"/>
+                  ? <RichTextEditor value={activePin.noteContent} editable={false} className="pin-rich-note" pinOptions={pinReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference}/>
                   : <div className="pin-note-readonly note-empty">This pin has no note yet.</div>}
                 <footer className="pin-note-actions">
                   <span/>
@@ -897,7 +898,8 @@ function App() {
                 <input className="pin-title-input" value={draftTitle} onChange={event => setDraftTitle(event.target.value)} placeholder={"Pin " + activePin.number}/>
                 <label className="note-field-label">NOTE</label>
                 <RichTextEditor value={draftContent} editable={true} onChange={setDraftContent}
-                  placeholder="Write the explanation or reminder for this page…" className="pin-rich-note pin-rich-note-edit"/>
+                  placeholder="Write the explanation or reminder for this page…" className="pin-rich-note pin-rich-note-edit"
+                  pinOptions={pinReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference}/>
                 <footer className="pin-note-actions">
                   <button type="button" className="danger-text-button" onClick={dialog.isNew ? cancelPinEditor : deletePin}><Trash2 size={14}/> {dialog.isNew ? "Discard pin" : "Delete pin"}</button>
                   <span/>
