@@ -951,13 +951,15 @@ function App() {
 
     for (const file of files) {
       const currentPins = pinsByFile[file.id] ?? [];
+      let pinsChanged = false;
       const nextPins = currentPins.map(pin => {
         const content = renameHashtagInRichHtml(pin.noteContent || "", currentLabel, nextTag);
-        if (content !== pin.noteContent) { changedSources++; return { ...pin, noteContent: content, updatedAt: Date.now() }; }
+        if (content !== pin.noteContent) { pinsChanged = true; changedSources++; return { ...pin, noteContent: content, updatedAt: Date.now() }; }
         return pin;
       });
 
       const currentMarks = marksByFile[file.id] ?? [];
+      let marksChanged = false;
       const nextMarks = currentMarks.map(mark => {
         if (mark.type !== "text") return mark;
         const nextHtml = typeof mark.textHtml === "string"
@@ -965,13 +967,14 @@ function App() {
           : undefined;
         const nextText = renameHashtagInPlainText(mark.text || "", currentLabel, nextTag);
         if (nextHtml !== mark.textHtml || nextText !== mark.text) {
+          marksChanged = true;
           changedSources++;
           return { ...mark, ...(nextHtml !== undefined ? { textHtml: nextHtml, text: richHtmlToPlainText(nextHtml) } : { text: nextText }), updatedAt: Date.now() };
         }
         return mark;
       });
 
-      if (nextPins !== currentPins || nextMarks !== currentMarks) saveDocumentStudy(file.id, nextPins, nextMarks);
+      if (pinsChanged || marksChanged) saveDocumentStudy(file.id, nextPins, nextMarks);
     }
 
     const nextNotes = notes.map(note => {
