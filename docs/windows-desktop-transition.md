@@ -2,9 +2,9 @@
 
 ## Implemented
 
-- Tauri 2 wraps the existing React + TypeScript Study Lab interface.
+- Tauri 2 wraps the existing React + TypeScript Shihab interface.
 - PDF.js CMaps, standard-font data, decoder WASM and ICC colour profiles are copied from the installed package into `public/pdfjs` before dev/build; the desktop app does not rely on a public CDN for PDF rendering resources.
-- Previously imported PDFs can optionally rebuild an image-only `reading.pdf` from the preserved `original.pdf` without deleting their pins or annotations.
+- Every imported PDF now receives an image-based `reading.pdf` automatically. The source `original.pdf` remains unchanged; older library entries are upgraded the first time they are opened.
 - The Windows window is resizable, starts at 1440 × 920, and has a 720 × 520 minimum size.
 - Existing responsive CSS breakpoints remain in place.
 - The bundled PDF test library contains only the Arabic Kashf al-Shubuhat sample.
@@ -14,20 +14,21 @@
 The Windows desktop application asks the user to choose a library folder on first launch. The selected path is saved in the app's per-user configuration; the library files themselves remain in the user-selected folder.
 
 ```text
-Study Lab library/
+Shihab library/
   library-index.json
   documents/
     <document-id>/
       document.json
       original.pdf
-      [optional] reading.pdf
+      reading.pdf
+      reading-copy.version
       study.json
 ```
 
 - `original.pdf` is the imported source.
-- `reading.pdf` is an optional normalized reader copy. Ordinary imports do not duplicate the source file; the reader uses `original.pdf` unless a separate reading copy exists.
+- `reading.pdf` is the required normalized reader copy. The application renders this copy, while the original remains available for export and backup.
 - `study.json` stores numbered pin notes, PDF annotations, and the next pin number.
-- The `Rebuild reading copy` reader action regenerates only `reading.pdf`; original source data and study metadata stay untouched.
+- `reading-copy.version` marks the prepared reading-copy format. Older libraries without the current marker are upgraded automatically on first open. There is no user-facing conversion control.
 - `document.json` is per-document index metadata used to recover a missing or damaged library index.
 - `library-index.json` lists documents for the library dashboard.
 
