@@ -4,7 +4,7 @@ import { FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, 
 import pdfManifest from "./pdf-manifest.json";
 import { PDFReader } from "./components/PDFReader";
 import { RichTextEditor } from "./components/RichTextEditor";
-import { renameHashtagInPlainText, renameHashtagInRichHtml, richHtmlToPlainText } from "./components/knowledgeMarks";
+import { renameHashtagInPlainText, renameHashtagInRichHtml, richHtmlToPlainText, updateNoteReferenceLabelInRichHtml } from "./components/knowledgeMarks";
 import { KnowledgeGraph, type GraphColours } from "./components/KnowledgeGraph";
 import { rasterizePdfForLibrary } from "./utils/pdfRasterizer";
 import { loadLocalPDFs, loadWorkspace, saveLocalPDF } from "./utils/workspaceStorage";
@@ -12,8 +12,8 @@ import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } fro
 import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks";
 import { formatReviewDue, getDueRevisionItems, revisionMarkTitle, scheduleRevision, type ReviewRating } from "./utils/revisionSchedule";
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
-import { createNoteReferenceOptions, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
-import { chooseNativeLibraryFolder, getNativeLibraryRoot, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes } from "./utils/nativeLibrary";
+import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
+import { chooseNativeLibraryFolder, getNativeLibraryRoot, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport } from "./utils/nativeLibrary";
 
 interface PDFEntry {
   id: string;
@@ -932,13 +932,70 @@ function App() {
     setMode("knowledge");
   };
 
+  const exportStandaloneNote = async (noteId: string) => {
+    const note = notes.find(item => item.id === noteId);
+    if (!note) return;
+    const markdown = richHtmlToMarkdown(note.content);
+    const fileName = markdownFilename(note.title);
+    try {
+      if (isNativeDesktop()) {
+        const saved = await writeNativeMarkdownExport(fileName, markdown);
+        setUploadStatus(saved ? "Exported " + fileName + "." : "Markdown export cancelled.");
+      } else {
+        const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = fileName;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+        setUploadStatus("Exported " + fileName + ".");
+      }
+    } catch (error) {
+      setUploadStatus(error instanceof Error ? "Markdown export failed: " + error.message : "Markdown export failed.");
+    }
+  };
+
   const saveStandaloneNote = () => {
     if (!selectedNoteId) return;
     const now = Date.now();
-    const next = notes.map(note => note.id === selectedNoteId
-      ? { ...note, title: noteDraftTitle.trim() || "Untitled note", content: noteDraftContent, updatedAt: now }
+    const previousTitle = notes.find(note => note.id === selectedNoteId)?.title || "Untitled note";
+    const nextTitle = noteDraftTitle.trim() || "Untitled note";
+    let next = notes.map(note => note.id === selectedNoteId
+      ? { ...note, title: nextTitle, content: noteDraftContent, updatedAt: now }
       : note);
+
+    if (previousTitle !== nextTitle) {
+      next = next.map(note => {
+        const content = updateNoteReferenceLabelInRichHtml(note.content, selectedNoteId, nextTitle);
+        return content === note.content ? note : { ...note, content, updatedAt: now };
+      });
+      for (const file of files) {
+        const currentPins = pinsByFile[file.id] ?? [];
+        let pinsChanged = false;
+        const nextPins = currentPins.map(pin => {
+          const content = updateNoteReferenceLabelInRichHtml(pin.noteContent || "", selectedNoteId, nextTitle);
+          if (content !== pin.noteContent) { pinsChanged = true; return { ...pin, noteContent: content, updatedAt: now }; }
+          return pin;
+        });
+        const currentMarks = marksByFile[file.id] ?? [];
+        let marksChanged = false;
+        const nextMarks = currentMarks.map(mark => {
+          if (mark.type !== "text" || typeof mark.textHtml !== "string") return mark;
+          const textHtml = updateNoteReferenceLabelInRichHtml(mark.textHtml, selectedNoteId, nextTitle);
+          if (textHtml !== mark.textHtml) { marksChanged = true; return { ...mark, textHtml, text: richHtmlToPlainText(textHtml), updatedAt: now }; }
+          return mark;
+        });
+        if (pinsChanged || marksChanged) saveDocumentStudy(file.id, nextPins, nextMarks);
+      }
+    }
+
     saveStandaloneNotes(next);
+    setNoteDraftTitle(nextTitle);
+    const savedSelected = next.find(note => note.id === selectedNoteId);
+    if (savedSelected) setNoteDraftContent(savedSelected.content);
   };
 
   const deleteStandaloneNote = () => {
@@ -1178,7 +1235,10 @@ function App() {
                   <>
                     <div className="knowledge-note-editor-heading">
                       <div><span className="knowledge-eyebrow">STANDALONE KNOWLEDGE NOTE</span><p>Use #hashtags for topics and [[ to link another note.</p></div>
-                      <button type="button" className="danger-text-button" onClick={deleteStandaloneNote}><Trash2 size={14}/> Delete</button>
+                      <div className="knowledge-note-header-actions">
+                        <button type="button" className="quiet-button" onClick={() => void exportStandaloneNote(selectedNoteId)}><Download size={13}/> Export .md</button>
+                        <button type="button" className="danger-text-button" onClick={deleteStandaloneNote}><Trash2 size={14}/> Delete</button>
+                      </div>
                     </div>
                     <input className="knowledge-note-title-input" value={noteDraftTitle} onChange={event => setNoteDraftTitle(event.target.value)} placeholder="Note title"/>
                     <RichTextEditor value={noteDraftContent} editable={true} onChange={setNoteDraftContent}
