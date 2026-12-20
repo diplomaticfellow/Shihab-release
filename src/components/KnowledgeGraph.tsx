@@ -11,9 +11,9 @@ interface Props {
 }
 
 interface Point { x: number; y: number; }
-const NODE_ORDER: KnowledgeNodeType[] = ["pdf", "pin", "text", "tag"];
+const NODE_ORDER: KnowledgeNodeType[] = ["pdf", "pin", "text", "note", "tag"];
 const NODE_LABELS: Record<KnowledgeNodeType, string> = {
-  pdf: "PDFs", pin: "Numbered pins", text: "Text snippets", tag: "Tags"
+  pdf: "PDFs", pin: "Numbered pins", text: "Text snippets", note: "Standalone notes", tag: "Tags"
 };
 const DEFAULT_COLOURS: GraphColours = {
   pdf: "#7294e8", pin: "#e0af68", text: "#9ece6a", tag: "#bb9af7"
@@ -32,7 +32,7 @@ function layoutGraph(data: KnowledgeGraphData): Map<string, Point> {
   const positions = new Map<string, Point>();
   const tags = data.nodes.filter(node => node.type === "tag");
   const pdfs = data.nodes.filter(node => node.type === "pdf");
-  const notes = data.nodes.filter(node => node.type === "pin" || node.type === "text");
+  const notes = data.nodes.filter(node => node.type === "pin" || node.type === "text" || node.type === "note");
   const center = { x: 500, y: 340 };
 
   tags.forEach((node, index) => {
@@ -75,7 +75,7 @@ function layoutGraph(data: KnowledgeGraphData): Map<string, Point> {
 export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: Props) {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [visible, setVisible] = useState<Record<KnowledgeNodeType, boolean>>({ pdf: true, pin: true, text: true, tag: true });
+  const [visible, setVisible] = useState<Record<KnowledgeNodeType, boolean>>({ pdf: true, pin: true, text: true, note: true, tag: true });
   const [query, setQuery] = useState("");
   const panStart = useRef<{ x: number; y: number; originX: number; originY: number } | null>(null);
 
@@ -129,7 +129,7 @@ export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: P
       </div>
       <div className="knowledge-graph-layout">
         <div className="knowledge-graph-canvas">
-          <svg viewBox="0 0 1000 700" role="img" aria-label="Interactive graph of PDFs, numbered pins, text snippets and tags"
+          <svg viewBox="0 0 1000 700" role="img" aria-label="Interactive graph of PDFs, numbered pins, text snippets, standalone notes and tags"
             onWheel={handleWheel} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={stopPan} onPointerCancel={stopPan}>
             <g transform={"translate(" + (pan.x + 500 * (1 - zoom)) + " " + (pan.y + 350 * (1 - zoom)) + ") scale(" + zoom + ")"}>
               {edges.map(edge => {
@@ -143,7 +143,7 @@ export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: P
                 if (!point) return null;
                 const selectedColour = (node.type === "tag" && node.tag ? colours.tagOverrides?.[node.tag] : undefined) || colours[node.type] || DEFAULT_COLOURS[node.type];
                 const radius = node.type === "tag" ? 11 + Math.min(8, (degree.get(node.id) || 0) * 1.2)
-                  : node.type === "pdf" ? 10 : 7.5;
+                  : node.type === "pdf" ? 10 : node.type === "note" ? 9 : 7.5;
                 const highlighted = query && (node.label + " " + (node.subtitle || "")).toLocaleLowerCase().includes(query.toLocaleLowerCase());
                 return <g key={node.id} data-graph-node role="button" tabIndex={0}
                   className="knowledge-graph-node" transform={"translate(" + point.x + " " + point.y + ")"}
