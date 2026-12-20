@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { Minus, Plus, RotateCcw, ZoomIn } from "lucide-react";
 import type { KnowledgeEdge, KnowledgeGraphData, KnowledgeNode, KnowledgeNodeType } from "../utils/knowledge";
 
-export type GraphColours = Record<KnowledgeNodeType, string>;
+export type GraphColours = Record<KnowledgeNodeType, string> & { tagOverrides?: Record<string, string> };
 interface Props {
   data: KnowledgeGraphData;
   colours: GraphColours;
@@ -141,7 +141,7 @@ export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: P
               {visibleNodes.map(node => {
                 const point = positions.get(node.id);
                 if (!point) return null;
-                const selectedColour = colours[node.type] || DEFAULT_COLOURS[node.type];
+                const selectedColour = (node.type === "tag" && node.tag ? colours.tagOverrides?.[node.tag] : undefined) || colours[node.type] || DEFAULT_COLOURS[node.type];
                 const radius = node.type === "tag" ? 11 + Math.min(8, (degree.get(node.id) || 0) * 1.2)
                   : node.type === "pdf" ? 10 : 7.5;
                 const highlighted = query && (node.label + " " + (node.subtitle || "")).toLocaleLowerCase().includes(query.toLocaleLowerCase());
@@ -172,6 +172,16 @@ export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: P
             <input type="color" value={colours[type] || DEFAULT_COLOURS[type]}
               onChange={event => onColoursChange({ ...colours, [type]: event.target.value })}/>
           </label>)}
+          <details className="graph-tag-colour-settings">
+            <summary>Individual tag colours</summary>
+            {data.nodes.filter(node => node.type === "tag" && node.tag).map(node => (
+              <label key={node.id} className="graph-colour-row">
+                <span>{node.label}</span>
+                <input type="color" value={colours.tagOverrides?.[node.tag!] || colours.tag}
+                  onChange={event => onColoursChange({ ...colours, tagOverrides: { ...colours.tagOverrides, [node.tag!]: event.target.value } })}/>
+              </label>
+            ))}
+          </details>
           <button type="button" className="graph-reset-colours" onClick={() => onColoursChange(DEFAULT_COLOURS)}>Reset colours</button>
         </aside>
       </div>
