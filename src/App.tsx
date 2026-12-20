@@ -166,17 +166,26 @@ async function hydrateNativeLibrary(): Promise<{
   const urls: Record<string, string> = {};
   const pins: Record<string, StudyPin[]> = {};
   const marks: Record<string, PDFMark[]> = {};
-  for (const document of documents) {
-    const id = "native:" + document.id;
-    files.push({ id, path: id, name: document.name });
-    const study = await loadNativeStudyData(document.id);
-    const restoredPins = Array.isArray(study.pins) ? study.pins.filter((pin): pin is StudyPin => Boolean(pin && typeof pin === "object" && (pin as StudyPin).type === "pin")) : [];
-    const restoredMarks = migratePDFMarks(study.marks);
-    pins[id] = restoredPins;
-    marks[id] = restoredMarks;
-    const next = Math.max(Number(study.nextPinNumber) || 1, nextPinNumber(restoredPins));
-    localStorage.setItem(pinCounterKey(id), String(next));
-  }
+  // Read small per-document study metadata concurrently, but cap parallel IO so
+  // large libraries do not flood the native bridge or the filesystem.
+  let nextDocumentIndex = 0;
+  const workerCount = Math.min(8, documents.length);
+  await Promise.all(Array.from({ length: workerCount }, async () => {
+    while (true) {
+      const index = nextDocumentIndex++;
+      if (index >= documents.length) return;
+      const document = documents[index]!;
+      const id = "native:" + document.id;
+      const study = await loadNativeStudyData(document.id);
+      const restoredPins = Array.isArray(study.pins) ? study.pins.filter((pin): pin is StudyPin => Boolean(pin && typeof pin === "object" && (pin as StudyPin).type === "pin")) : [];
+      const restoredMarks = migratePDFMarks(study.marks);
+      files[index] = { id, path: id, name: document.name };
+      pins[id] = restoredPins;
+      marks[id] = restoredMarks;
+      const next = Math.max(Number(study.nextPinNumber) || 1, nextPinNumber(restoredPins));
+      localStorage.setItem(pinCounterKey(id), String(next));
+    }
+  }));
   return { files, urls, pins, marks };
 }
 
