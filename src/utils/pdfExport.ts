@@ -1,5 +1,6 @@
 import { PDFDocument, rgb, StandardFonts, type PDFPage, type RGB } from "pdf-lib";
 import type { PDFAnnotation, PDFSymbolAnnotation } from "../components/pdfTypes";
+import type { StudyPin } from "./pinNotes";
 
 function parseHexToRgb(hex:string):RGB{
  const clean=hex.replace("#","").trim();
@@ -65,8 +66,6 @@ async function textBoxPngBytes(annotation:Extract<PDFAnnotation,{type:"text"}>,w
   const renderHeight=Math.min(availableHeight,Math.max(boxHeight,layout.requiredHeight));
   const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.ceil(width*scale));canvas.height=Math.max(1,Math.ceil(renderHeight*scale));
   const context=canvas.getContext("2d");if(!context)return null;context.scale(scale,scale);
-  const backgroundOpacity=Math.max(0,Math.min(1,annotation.backgroundOpacity??0));
-  if(backgroundOpacity>0){context.fillStyle=annotation.backgroundColor||"#fff0c8";context.globalAlpha=backgroundOpacity;context.fillRect(0,0,width,renderHeight);context.globalAlpha=1}
   if(annotation.quote){context.fillStyle=annotation.color;context.globalAlpha=.9;context.fillRect(hasArabic?width-3:0,0,3,renderHeight);context.globalAlpha=1}
   context.font=fontSpec(fontSize);context.fillStyle=annotation.textColor||"#171310";context.direction=hasArabic?"rtl":"ltr";
   const align=annotation.textAlign||(hasArabic?"right":"left");context.textAlign=align;
@@ -84,9 +83,120 @@ async function textBoxPngBytes(annotation:Extract<PDFAnnotation,{type:"text"}>,w
  }catch(error){if(error instanceof Error&&error.message.includes("extends beyond"))throw error;return null}
 }
 
-export async function buildAnnotatedPdfBytes(originalPdfBytes:ArrayBuffer|Uint8Array,annotations:PDFAnnotation[]):Promise<Uint8Array>{
+function pinNoteHtmlToLines(html:string):string[]{
+ if(typeof DOMParser==="undefined")return html.replace(/<br\s*\/?>/gi,"\n").replace(/<\/(p|div|li|h[1-6]|blockquote)>/gi,"\n").replace(/<[^>]*>/g," ").replace(/&nbsp;/gi," ").split(/\r?\n/).map(line=>line.replace(/\s+/g," ").trim()).filter(Boolean);
+ const parsed=new DOMParser().parseFromString(html,"text/html"),lines:string[]=[];
+ let current="";
+ const flush=()=>{const value=current.replace(/\s+/g," ").trim();if(value)lines.push(value);current=""};
+ const blockTags=new Set(["P","DIV","LI","H1","H2","H3","H4","H5","H6","BLOCKQUOTE","PRE"]);
+ const walk=(node:Node)=>{
+  if(node.nodeType===Node.TEXT_NODE){current+=node.textContent??"";return}
+  if(node.nodeType!==Node.ELEMENT_NODE)return;
+  const element=node as HTMLElement,tag=element.tagName;
+  if(tag==="BR"){flush();return}
+  const block=blockTags.has(tag);
+  if(block)flush();
+  if(tag==="LI")current+="• ";
+  for(const child of Array.from(node.childNodes))walk(child);
+  if(block)flush();
+ };
+ for(const child of Array.from(parsed.body.childNodes))walk(child);
+ flush();
+ return lines;
+}
+
+function wrapCanvasText(context:CanvasRenderingContext2D,text:string,maxWidth:number):string[]{
+ const words=text.split(/\s+/).filter(Boolean),lines:string[]=[];
+ let line="";
+ for(const word of words){
+  const candidate=line?line+" "+word:word;
+  if(context.measureText(candidate).width<=maxWidth){line=candidate;continue}
+  if(line){lines.push(line);line=""}
+  if(context.measureText(word).width<=maxWidth){line=word;continue}
+  let fragment="";
+  for(const character of Array.from(word)){
+   const next=fragment+character;
+   if(fragment&&context.measureText(next).width>maxWidth){lines.push(fragment);fragment=character}else fragment=next;
+  }
+  line=fragment;
+ }
+ if(line)lines.push(line);
+ return lines.length?lines:[""];
+}
+
+async function appendPinNotesAppendix(pdfDoc:PDFDocument,pins:StudyPin[],documentTitle:string):Promise<void>{
+ const records=[...pins].filter(pin=>!!(pin.noteTitle?.trim()||pin.noteContent?.trim())).sort((a,b)=>a.page-b.page||a.number-b.number);
+ if(!records.length||typeof document==="undefined")return;
+ const pageWidth=595.28,pageHeight=841.89,scale=2,margin=42,lineGap=15;
+ let canvas:HTMLCanvasElement,context:CanvasRenderingContext2D,cursorY=0;
+ const startPage=()=>{
+  canvas=document.createElement("canvas");
+  canvas.width=Math.ceil(pageWidth*scale);canvas.height=Math.ceil(pageHeight*scale);
+  const ctx=canvas.getContext("2d");
+  if(!ctx)throw new Error("Could not prepare the pin-notes appendix.");
+  context=ctx;context.scale(scale,scale);
+  context.fillStyle="#ffffff";context.fillRect(0,0,pageWidth,pageHeight);
+  context.fillStyle="#d8323c";context.fillRect(margin,38,26,3);
+  context.fillStyle="#171310";context.font='700 18px "Manrope Variable", Manrope, Arial, sans-serif';
+  context.textAlign="left";context.direction="ltr";
+  context.fillText("NUMBERED PIN NOTES",margin,67);
+  context.fillStyle="#656565";context.font='9px "Manrope Variable", Manrope, Arial, sans-serif';
+  context.fillText(documentTitle.slice(0,88),margin,85);
+  context.fillText("These notes correspond to the numbered markers in the PDF.",margin,100);
+  context.strokeStyle="#dddddd";context.lineWidth=.7;context.beginPath();context.moveTo(margin,112);context.lineTo(pageWidth-margin,112);context.stroke();
+  cursorY=139;
+ };
+ const finishPage=async()=>{
+  const base64=canvas.toDataURL("image/png").split(",")[1];
+  if(!base64)throw new Error("Could not encode the pin-notes appendix.");
+  const binary=atob(base64),bytes=new Uint8Array(binary.length);
+  for(let index=0;index<binary.length;index++)bytes[index]=binary.charCodeAt(index);
+  const image=await pdfDoc.embedPng(bytes),page=pdfDoc.addPage([pageWidth,pageHeight]);
+  page.drawImage(image,{x:0,y:0,width:pageWidth,height:pageHeight});
+ };
+ const ensureSpace=async(height:number)=>{
+  if(cursorY+height<=pageHeight-margin)return;
+  await finishPage();startPage();
+ };
+ startPage();
+ for(const pin of records){
+  await ensureSpace(54);
+  context.fillStyle=pin.color||"#d8323c";
+  context.beginPath();context.arc(margin+7,cursorY-3,7,0,Math.PI*2);context.fill();
+  context.fillStyle="#ffffff";context.font="bold 7px Arial";context.textAlign="center";context.direction="ltr";
+  context.fillText(String(pin.number),margin+7,cursorY-.5);
+  context.fillStyle="#777777";context.font='700 8px "Manrope Variable", Manrope, Arial, sans-serif';context.textAlign="left";
+  context.fillText("PAGE "+pin.page+"  ·  PIN #"+pin.number,margin+22,cursorY);
+  cursorY+=17;
+  const title=pin.noteTitle?.trim()||"Untitled pin note";
+  context.fillStyle="#171310";context.font='700 12px "Manrope Variable", Manrope, Arial, sans-serif';
+  for(const line of wrapCanvasText(context,title,pageWidth-margin*2-22)){
+   await ensureSpace(16);context.textAlign="left";context.direction="ltr";context.fillText(line,margin+22,cursorY);cursorY+=16;
+  }
+  const paragraphs=pin.noteContent?.trim()?pinNoteHtmlToLines(pin.noteContent):[];
+  context.font='10.5px "Manrope Variable", Manrope, Arial, sans-serif';
+  for(const paragraph of paragraphs){
+   for(const line of wrapCanvasText(context,paragraph,pageWidth-margin*2)){
+    await ensureSpace(lineGap);
+    const arabic=/[\u0600-\u06FF]/.test(line);
+    context.direction=arabic?"rtl":"ltr";context.textAlign=arabic?"right":"left";
+    context.fillStyle="#292929";
+    context.fillText(line,arabic?pageWidth-margin:margin,cursorY,pageWidth-margin*2);
+    cursorY+=lineGap;
+   }
+   cursorY+=3;
+  }
+  cursorY+=12;
+  await ensureSpace(1);
+  context.strokeStyle="#e5e5e5";context.lineWidth=.55;context.beginPath();context.moveTo(margin,cursorY-6);context.lineTo(pageWidth-margin,cursorY-6);context.stroke();
+ }
+ await finishPage();
+}
+
+export async function buildAnnotatedPdfBytes(originalPdfBytes:ArrayBuffer|Uint8Array,annotations:PDFAnnotation[],pins:StudyPin[]=[],documentTitle="Study document"):Promise<Uint8Array>{
  const pdfDoc=await PDFDocument.load(originalPdfBytes),pages=pdfDoc.getPages(),font=await pdfDoc.embedFont(StandardFonts.Helvetica);
- for(const annotation of annotations){
+ const pinAnnotations:PDFAnnotation[]=pins.map(pin=>({...pin,type:"pin" as const}));
+ for(const annotation of [...annotations,...pinAnnotations]){
   const page=pages[annotation.page-1];if(!page)continue;
   const {width:pageWidth,height:pageHeight}=page.getSize(),color=parseHexToRgb(annotation.color);
   if(annotation.type==="highlight"){
@@ -119,20 +229,19 @@ export async function buildAnnotatedPdfBytes(originalPdfBytes:ArrayBuffer|Uint8A
    const rendered=await textBoxPngBytes(annotation,boxWidth,boxHeight,pageHeight-annotation.y*pageHeight);
    if(rendered){const image=await pdfDoc.embedPng(rendered.bytes);page.drawImage(image,{x:boxX,y:pageHeight-annotation.y*pageHeight-rendered.height,width:boxWidth,height:rendered.height})}
    else{
-    const opacity=Math.max(0,Math.min(1,annotation.backgroundOpacity??0));
-    if(opacity>0)page.drawRectangle({x:boxX,y:boxY,width:boxWidth,height:boxHeight,color:parseHexToRgb(annotation.backgroundColor||"#fff0c8"),opacity});
     const safe=toWinAnsiSafe(annotation.text),lines=wrapText(safe,Math.max(8,Math.floor(boxWidth/5)));
     const size=Math.max(5,Math.min(48,annotation.fontSize??14)),lineHeight=size*1.25;
     lines.forEach((line,index)=>page.drawText(line,{x:boxX+(annotation.padding??0),y:boxY+boxHeight-lineHeight*(index+1),size,font,color:parseHexToRgb(annotation.textColor||"#171310")}));
    }
   }
  }
+ await appendPinNotesAppendix(pdfDoc,pins,documentTitle);
  return pdfDoc.save();
 }
 
-export async function exportAnnotatedPdf(pdfUrl:string,filename:string,annotations:PDFAnnotation[]):Promise<void>{
+export async function exportAnnotatedPdf(pdfUrl:string,filename:string,annotations:PDFAnnotation[],pins:StudyPin[]=[]):Promise<void>{
  const response=await fetch(pdfUrl);if(!response.ok)throw new Error("Failed to fetch PDF ("+response.status+"): "+pdfUrl);
- const original=await response.arrayBuffer(),bytes=await buildAnnotatedPdfBytes(original,annotations);
+ const original=await response.arrayBuffer(),bytes=await buildAnnotatedPdfBytes(original,annotations,pins,filename);
  const blob=new Blob([new Uint8Array(bytes)],{type:"application/pdf"}),url=URL.createObjectURL(blob),anchor=document.createElement("a");
  anchor.href=url;anchor.download=filename.startsWith("annotated-")?filename:"annotated-"+filename;anchor.rel="noopener";anchor.style.display="none";document.body.appendChild(anchor);anchor.click();document.body.removeChild(anchor);
  window.setTimeout(()=>URL.revokeObjectURL(url),15000);
