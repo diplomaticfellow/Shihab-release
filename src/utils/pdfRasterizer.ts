@@ -91,7 +91,7 @@ export async function rasterizePdfForLibrary(
   source=await loadingTask.promise;
   const output=await PDFDocument.create();
   output.setTitle(file.name.replace(/\.pdf$/i,""));
-  output.setProducer("Study Lab document rasterizer");
+  output.setProducer("Shihab PDF preparation");
 
   for(let firstPage=1;firstPage<=source.numPages;firstPage+=RENDER_BATCH_SIZE){
    const lastPage=Math.min(source.numPages,firstPage+RENDER_BATCH_SIZE-1);
