@@ -13,6 +13,9 @@ import { MARK_MEANINGS } from "./pdfTypes";
 import { exportAnnotatedPdf } from "../utils/pdfExport";
 import { clampMarkPoint } from "../utils/pdfMarks";
 import { getLocalPDFJSAssetUrls } from "../utils/pdfjsAssets";
+import { RichTextEditor } from "./RichTextEditor";
+import { plainTextToRichHtml, richHtmlToPlainText } from "./knowledgeMarks";
+import type { PinReferenceOption } from "../utils/knowledge";
 
 type MarkTool = "select" | "highlight" | "underline" | "bracket" | "area" | PDFMarkSymbol | "text";
 type NewPDFMark = Omit<PDFMark, "id" | "createdAt" | "updatedAt">;
@@ -37,6 +40,9 @@ interface Props {
   onDeleteAllMarks: () => void;
   onBack: () => void;
   onRebuildReadingCopy?: () => void;
+  pinOptions?: readonly PinReferenceOption[];
+  onOpenTag?: (tag: string) => void;
+  onNavigatePinReference?: (pinId: string) => void;
 }
 
 const MARK_TOOLS: { id: MarkTool; label: string; icon: React.ReactNode }[] = [
@@ -178,11 +184,14 @@ interface PageSurfaceProps {
   onOpenPin: (pin: StudyPin) => void;
   onAddMark: (mark: NewPDFMark) => string;
   onUpdateMark: (id: string, patch: Partial<PDFMark>) => void;
+  pinOptions: readonly PinReferenceOption[];
+  onOpenTag?: (tag: string) => void;
+  onNavigatePinReference?: (pinId: string) => void;
 }
 
 function PageSurface({
   page, pageNumber, width, height, zoom, scrollRoot, pins, marks, activeTool, activeColor,
-  starCount, isAddingPin, selectedMarkId, onSelectMark, onTextMarkPlaced, onPlacePin, onOpenPin, onAddMark, onUpdateMark
+  starCount, isAddingPin, selectedMarkId, onSelectMark, onTextMarkPlaced, onPlacePin, onOpenPin, onAddMark, onUpdateMark, pinOptions, onOpenTag, onNavigatePinReference
 }: PageSurfaceProps) {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -427,17 +436,22 @@ function PageSurface({
             visual = <div className="reader-mark-symbol-visual" style={{ color: mark.color, fontSize: Math.max(14, (Number(mark.size) || .026) * height * 1.1) + "px" }}>{symbolGlyph(mark)}</div>;
           } else if (mark.type === "text") {
             visual = <div className={"reader-mark-text-visual" + (mark.quote ? " quoted" : "")}
-              dir="auto" contentEditable={selected && editingTextMarkId === mark.id && activeTool === "select" && !mark.locked}
-              suppressContentEditableWarning
-              data-placeholder="Type here…"
+              dir="auto"
               style={{
                 color: "#202335", fontSize: (mark.fontSize ?? 16) + "px",
                 fontWeight: mark.bold ? 700 : 400, fontStyle: mark.italic ? "italic" : "normal",
                 textDecoration: mark.underline ? "underline" : "none",
                 textAlign: mark.textAlign || "left"
-              }}
-              onBlur={event => { onUpdateMark(mark.id, { text: event.currentTarget.innerText }); setEditingTextMarkId(null); }}
-            >{mark.text}</div>;
+              }}>
+              <RichTextEditor
+                value={typeof mark.textHtml === "string" ? mark.textHtml : plainTextToRichHtml(mark.text || "")}
+                editable={selected && editingTextMarkId === mark.id && activeTool === "select" && !mark.locked}
+                compact showToolbar={false} placeholder="Type here…"
+                pinOptions={pinOptions} onOpenTag={onOpenTag} onNavigatePinReference={onNavigatePinReference}
+                onChange={html => onUpdateMark(mark.id, { textHtml: html, text: richHtmlToPlainText(html) })}
+                onEditFinished={() => setEditingTextMarkId(null)}
+              />
+            </div>;
           } else if (mark.type === "image" && mark.src) {
             visual = <img className="reader-mark-image-visual" src={mark.src} alt={mark.alt || "PDF annotation image"}/>;
           }
@@ -473,7 +487,7 @@ function PageSurface({
 
 export function PDFReader({
   title, pdfUrl, pageNumber, onPageChange, pins, isAddingPin, onToggleAddPin, onPlacePin, onOpenPin,
-  marks, onAddMark, onUpdateMark, onDeleteMark, onDeleteAllMarks, onBack, onRebuildReadingCopy
+  marks, onAddMark, onUpdateMark, onDeleteMark, onDeleteAllMarks, onBack, onRebuildReadingCopy, pinOptions = [], onOpenTag, onNavigatePinReference
 }: Props) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const pageRefs = useRef<Record<number, HTMLDivElement | null>>({});
@@ -759,7 +773,8 @@ export function PDFReader({
                 pins={pins.filter(pin => pin.page === currentPage)} marks={marks.filter(mark => mark.page === currentPage)}
                 activeTool={activeTool} activeColor={activeColor} starCount={starCount} isAddingPin={isAddingPin}
                 selectedMarkId={selectedMarkId} onSelectMark={setSelectedMarkId} onTextMarkPlaced={() => setActiveTool("select")} onPlacePin={onPlacePin}
-                onOpenPin={onOpenPin} onAddMark={onAddMark} onUpdateMark={onUpdateMark}/>
+                onOpenPin={onOpenPin} onAddMark={onAddMark} onUpdateMark={onUpdateMark}
+                pinOptions={pinOptions} onOpenTag={onOpenTag} onNavigatePinReference={onNavigatePinReference}/>
             </div>;
           })}
         </div>
