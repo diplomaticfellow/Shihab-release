@@ -10,7 +10,7 @@ import {
   extractPinReferenceIds,
   normalizeTag
 } from "../src/utils/knowledge.ts";
-import { createNoteReferenceOptions, searchStandaloneNotes } from "../src/utils/standaloneNotes.ts";
+import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes } from "../src/utils/standaloneNotes.ts";
 import { getDueRevisionItems, scheduleRevision } from "../src/utils/revisionSchedule.ts";
 
 test("hashtags are extracted, case-insensitively normalized and unique per source", () => {
@@ -122,4 +122,10 @@ test("revision queue schedules marked passages with transparent Leitner interval
   assert.equal(again.reviewStep, 0);
   assert.equal(again.reviewNextAt, now + 10 * 60 * 1000);
   assert.equal(again.reviewCount, 2);
+});
+
+
+test("Markdown export sanitizes filenames and preserves readable plain-text content", () => {
+  assert.equal(markdownFilename('Tawheed: "Principles"/Notes'), "Tawheed- - Principles--Notes.md");
+  assert.equal(richHtmlToMarkdown("<p>#Tawheed &amp; Shirk</p>"), "#Tawheed & Shirk");
 });
