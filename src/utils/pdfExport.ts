@@ -128,7 +128,7 @@ async function appendPinNotesAppendix(pdfDoc:PDFDocument,pins:StudyPin[],documen
  const records=[...pins].filter(pin=>!!(pin.noteTitle?.trim()||pin.noteContent?.trim())).sort((a,b)=>a.page-b.page||a.number-b.number);
  if(!records.length||typeof document==="undefined")return;
  const pageWidth=595.28,pageHeight=841.89,scale=2,margin=42,lineGap=15;
- let canvas:HTMLCanvasElement,context:CanvasRenderingContext2D,cursorY=0;
+ let canvas:HTMLCanvasElement,context=null as unknown as CanvasRenderingContext2D,cursorY=0;
  const startPage=()=>{
   canvas=document.createElement("canvas");
   canvas.width=Math.ceil(pageWidth*scale);canvas.height=Math.ceil(pageHeight*scale);
