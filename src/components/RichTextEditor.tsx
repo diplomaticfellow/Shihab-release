@@ -127,9 +127,9 @@ export function RichTextEditor({
       handleClick: (_view, _position, event) => {
         const target = event.target as HTMLElement;
         const tag = target.closest<HTMLElement>("[data-study-tag]")?.dataset.studyTag;
-        if (tag && onOpenTag) { event.preventDefault(); onOpenTag(tag); return true; }
+        if (tag && onOpenTag && (!editable || event.ctrlKey || event.metaKey)) { event.preventDefault(); onOpenTag(tag); return true; }
         const pinId = target.closest<HTMLElement>("[data-pin-ref]")?.dataset.pinRef;
-        if (pinId && onNavigatePinReference) { event.preventDefault(); onNavigatePinReference(pinId); return true; }
+        if (pinId && onNavigatePinReference && (!editable || event.ctrlKey || event.metaKey)) { event.preventDefault(); onNavigatePinReference(pinId); return true; }
         return false;
       }
     },
