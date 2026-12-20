@@ -9,8 +9,8 @@ import { rasterizePdfForLibrary } from "./utils/pdfRasterizer";
 import { loadLocalPDFs, loadWorkspace, saveLocalPDF } from "./utils/workspaceStorage";
 import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } from "./utils/pinNotes";
 import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks";
-import { buildKnowledgeGraph, buildKnowledgeIndex, createNoteReferenceOptions, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
-import { searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
+import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
+import { createNoteReferenceOptions, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
 import { chooseNativeLibraryFolder, getNativeLibraryRoot, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes } from "./utils/nativeLibrary";
 
 interface PDFEntry {
@@ -60,12 +60,38 @@ const markStorageKey = (path: string) => "study-lab:pdf-marks:v1:" + path;
 const uid = () => crypto.randomUUID();
 const GRAPH_COLOUR_KEY = "study-lab:knowledge-graph-colours:v1";
 const STANDALONE_NOTES_KEY = "study-lab:standalone-notes:v1";
-const DEFAULT_GRAPH_COLOURS: GraphColours = { pdf: "#7294e8", pin: "#e0af68", text: "#9ece6a", tag: "#bb9af7" };
+const DEFAULT_GRAPH_COLOURS: GraphColours = { pdf: "#7294e8", pin: "#e0af68", text: "#9ece6a", note: "#f7768e", tag: "#bb9af7" };
 
 function legacyHtmlToText(value: string): string {
   if (!value || typeof DOMParser === "undefined") return value.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
   const document = new DOMParser().parseFromString(value, "text/html");
   return (document.body.innerText || document.body.textContent || "").replace(/\\u00a0/g, " ").replace(/\\n{3,}/g, "\\n\\n").trim();
+}
+
+function sanitizeStandaloneNotes(value: unknown): StudyNote[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item): StudyNote[] => {
+    if (!item || typeof item !== "object") return [];
+    const note = item as Record<string, unknown>;
+    if (typeof note.id !== "string" || !note.id.trim()) return [];
+    const now = Date.now();
+    return [{
+      id: note.id,
+      title: typeof note.title === "string" ? note.title : "Untitled note",
+      content: typeof note.content === "string" ? note.content : "<p></p>",
+      createdAt: Number(note.createdAt) || now,
+      updatedAt: Number(note.updatedAt) || now
+    }];
+  });
+}
+
+function readStandaloneNotes(): StudyNote[] {
+  try {
+    return sanitizeStandaloneNotes(JSON.parse(localStorage.getItem(STANDALONE_NOTES_KEY) || "[]"));
+  } catch (error) {
+    console.warn("Could not restore standalone notes.", error);
+    return [];
+  }
 }
 
 function readPDFMarks(path: string): PDFMark[] {
