@@ -76,7 +76,7 @@ The selected library folder is remembered in the application's per-user configur
 
 The Library also provides a portable `.studybackup` export and restore workflow. It includes original PDFs, rasterized reading copies, per-document study data and standalone notes. Restore adds the archive's documents and notes to the currently selected library; it does not overwrite existing documents.
 
-Metadata and PDF writes use temporary-file replacement. The native PDF rasterizer uses locally bundled PDF.js CMaps, standard fonts and decoder assets. The reader provides a Rebuild reading copy action for existing documents, which preserves the original PDF, numbered pins and annotations. The browser development build retains its IndexedDB/localStorage backend; the Windows desktop build uses the native filesystem library. Google Drive import/synchronisation and accounts/usage analytics are not included yet.
+Metadata and PDF writes use temporary-file replacement. The native PDF rasterizer uses locally bundled PDF.js CMaps, standard fonts and decoder assets. The reader provides a Rebuild reading copy action for existing documents, which preserves the original PDF, numbered pins and annotations. The browser development build retains its IndexedDB/localStorage backend; the Windows desktop build uses the native filesystem library. The first release is local-first and does not require an account. Cloud sync, accounts, usage analytics, OCR and spaced-repetition scheduling are outside the initial release scope.
 
 ## Windows desktop application
 
