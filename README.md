@@ -4,7 +4,7 @@ A deliberately small PDF study workspace. Read original PDFs, annotate page cont
 
 ## The workflow
 
-1. Upload a PDF. Shihab preserves the original PDF and displays it directly with PDF.js; the import does not rasterize or rewrite the source file.
+1. Upload a PDF. Shihab preserves the original file unchanged and automatically prepares a separate, image-based reading copy so documents with different fonts and encodings display consistently. This happens during import; users do not need to choose a conversion option.
 2. Open a PDF in the continuous vertical reader. Scroll through pages naturally, use the zoom controls, or pinch on a supported desktop trackpad to zoom (50%–400%).
 3. Use the annotation toolbar for highlights, underlines, brackets, revision symbols, inline text, images and area markers. Select any annotation to move or resize it. Optional locks are available for text, image, highlight, bracket and area annotations.
 4. Select the **Text** tool and click the page to place text directly on the PDF. Type in place; double-click an existing text object to edit it. Formatting controls appear only while a text object is selected.
@@ -14,13 +14,14 @@ A deliberately small PDF study workspace. Read original PDFs, annotate page cont
 
 ## PDF handling and large documents
 
-- Imported PDFs are preserved byte-for-byte. The normal import path does not rasterize, recompress or rebuild the source file.
-- The reader uses PDF.js to render pages as they are needed while scrolling, rather than converting every page into a second image-only PDF up front.
+- Every imported PDF keeps an untouched original plus a separate, image-based reading copy prepared automatically by Shihab.
+- The original remains available for export and backups. The prepared reading copy is used for viewing and annotations; it does not overwrite or replace the source file.
+- Preparation progress is shown during import. Existing libraries are upgraded automatically the first time an older document is opened.
 - The Windows desktop backend transfers PDF files to and from the library in bounded 512 KiB chunks. Opening the library does not load every document's PDF into memory; the active document is loaded when opened.
 - There is no app-defined document page-count or file-size cap. Real limits are available memory, disk space and (in the browser development build) IndexedDB quota. A document larger than available storage or system resources cannot be guaranteed to open.
 - PDF rendering resources remain bundled locally, so reading does not depend on a public CDN.
 
-An optional **Rebuild reading copy** action remains available for a document that needs a normalized image-only copy. It is separate from ordinary import and may require substantial memory for very long or unusually complex PDFs. The original source is preserved.
+Shihab performs this preparation automatically. There is no manual conversion setting or rasterization control in the reader. Very large or unusually complex documents can take longer to prepare; the original remains untouched if preparation fails.
 
 ## PDF annotations
 
