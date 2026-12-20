@@ -713,6 +713,22 @@ function App() {
       }
 
       archive.file("knowledge-notes.json", JSON.stringify(notes, null, 2));
+      archive.file("README.txt", [
+        "STUDY LAB BACKUP",
+        "",
+        "This file is a ZIP archive with a .studybackup extension.",
+        "To inspect it outside Study Lab, open it with 7-Zip or rename a copy to .zip and open it with your archive utility.",
+        "To restore it, choose Import backup in Study Lab and select this .studybackup or .zip file.",
+        "",
+        "CONTENTS",
+        "- manifest.json: backup format version and document index.",
+        "- documents/0001/original.pdf: the original PDF as imported.",
+        "- documents/0001/reading.pdf: the PDF copy used by the reader.",
+        "- documents/0001/study.json: numbered pins, pin notes, PDF annotations and next pin number.",
+        "- knowledge-notes.json: standalone knowledge notes.",
+        "",
+        "The documents folder repeats this structure for each PDF. Keep the complete archive together when restoring."
+      ].join("\\n"));
       archive.file("manifest.json", JSON.stringify({
         format: "study-lab-backup",
         version: 1,
