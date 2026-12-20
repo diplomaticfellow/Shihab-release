@@ -5,7 +5,7 @@ import { getLocalPDFJSAssetUrls } from "./pdfjsAssets";
 
 export type RasterizeProgress = (page:number,total:number)=>void;
 
-const TARGET_SCALE=2.8; // roughly 200 DPI for a 72-point PDF page
+const TARGET_SCALE=2.4; // roughly 173 DPI; crisp on-screen while reducing render work and storage size
 const MAX_PAGE_PIXELS=18_000_000;
 const MAX_PAGE_SIDE=3600;
 const RENDER_BATCH_SIZE=2;
@@ -43,7 +43,7 @@ async function renderPageToJpeg(
  context.fillRect(0,0,canvas.width,canvas.height);
  try{
   await page.render({canvas,canvasContext:context,viewport,background:"#ffffff"}).promise;
-  const jpeg=await canvasToJpeg(canvas,.92);
+  const jpeg=await canvasToJpeg(canvas,.88);
   const imageBytes=new Uint8Array(await jpeg.arrayBuffer());
   return {pageWidth:originalViewport.width,pageHeight:originalViewport.height,imageBytes};
  }catch(cause){
