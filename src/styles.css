@@ -822,3 +822,46 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .reader-mark-text-visual .rich-editor { min-height: 100%; }
 .reader-mark-text-visual .rich-editor-content[contenteditable="true"] { min-height: 100%; cursor: text; }
 .reader-mark-text-visual[contenteditable="true"] { pointer-events: auto; user-select: text; }
+
+/* The Revision Guide is a labelled action, not an icon-only control.
+   Override the generic fixed-size toolbar button rule so its icon and label
+   remain one inline unit at every window width. */
+.reader-toolbar .reader-controls > .revision-toggle {
+  display: inline-flex;
+  width: auto;
+  min-width: max-content;
+  height: 32px;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #24283b;
+  color: #b7c1e7;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.reader-toolbar .reader-controls > .revision-toggle:hover {
+  border-color: var(--blue);
+  color: var(--bright);
+}
+.reader-toolbar .reader-controls > .revision-toggle.active {
+  border-color: var(--blue);
+  background: #2b3554;
+  color: #fff;
+}
+.reader-toolbar .reader-controls > .revision-toggle svg {
+  display: block;
+  flex: 0 0 15px;
+}
+.reader-toolbar .reader-controls > .revision-toggle span {
+  display: inline-block;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
