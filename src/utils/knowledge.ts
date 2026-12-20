@@ -34,13 +34,17 @@ export function stripMarkup(value: string): string {
 }
 
 export function normalizeTag(tag: string): string {
-  return tag.normalize("NFKC").toLocaleLowerCase().replace(/^#+/, "").trim();
+  return tag.normalize("NFKC").toLocaleLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "")
+    .replace(/\u0640/g, "")
+    .replace(/^#+/, "")
+    .trim();
 }
 
 export function extractHashtags(value: string): string[] {
   const text = stripMarkup(value);
   const found = new Map<string, string>();
-  const pattern = /(?<![\p{L}\p{N}_#])#([\p{L}\p{N}][\p{L}\p{N}_/-]*)/gu;
+  const pattern = /(?<![\p{L}\p{N}_#])#([\p{L}\p{N}][\p{L}\p{N}\p{M}_/-]*)/gu;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(text))) {
     const display = match[1]!;
