@@ -53,6 +53,8 @@ A pin stores its own identifier, page, normalized position, number, note title a
 Tags and links are library-wide. They work in numbered pin notes and PDF text annotations, not just within one document.
 
 - Type a hashtag such as `#Tawheed` and press Space. Study Lab marks it as a clickable tag. Tags are case-insensitive; Arabic diacritics are ignored when matching, so vocalized and unvocalized spellings resolve to the same tag.
+- Create standalone knowledge notes that do not need to belong to a PDF. Use `[[` to search for and insert a link to another standalone note. Note links work in standalone notes, numbered pin notes and PDF text annotations; clicking one opens the target note.
+- Standalone notes participate in library-wide tag indexing, global search, backlinks and the knowledge graph.
 - Click a tag to open **Knowledge → Tags & backlinks**. The tag page lists every matching numbered pin and PDF text snippet across all PDFs, including the book name, page, source type and surrounding excerpt. Select a result to open its source; text snippets are selected in the reader and numbered pins open their note.
 - Type `@` in a pin note or PDF text snippet to search numbered pins across the entire library. Select a result to insert a linked reference to the original pin. The reference does not duplicate the note. Click it to navigate to the original book, page and pin.
 - **Knowledge → Graph view** draws PDF, numbered-pin, text-snippet and tag nodes. Edges show which document contains a note, which tags it uses, and which pins it references. Select a node to open its source.
@@ -69,7 +71,9 @@ The Windows desktop application uses a user-selected library folder. Each docume
 - `study.json`: numbered pin notes, PDF annotation geometry/content and the next pin number.
 - `library-index.json`: the library's document list.
 
-The selected library folder is remembered in the application's per-user configuration. The library itself consists of ordinary files and can be copied or backed up using File Explorer. Study Lab does not upload PDFs or study notes to a Study Lab server.
+The selected library folder is remembered in the application's per-user configuration. The library itself consists of ordinary files and can be copied or backed up using File Explorer. Standalone notes are stored in `knowledge-notes.json`. Study Lab does not upload PDFs or study notes to a Study Lab server.
+
+The Library also provides a portable `.studybackup` export and restore workflow. It includes original PDFs, rasterized reading copies, per-document study data and standalone notes. Restore adds the archive's documents and notes to the currently selected library; it does not overwrite existing documents.
 
 Metadata and PDF writes use temporary-file replacement. The native PDF rasterizer uses locally bundled PDF.js CMaps, standard fonts and decoder assets. The reader provides a Rebuild reading copy action for existing documents, which preserves the original PDF, numbered pins and annotations. The browser development build retains its IndexedDB/localStorage backend; the Windows desktop build uses the native filesystem library. Google Drive import/synchronisation and accounts/usage analytics are not included yet.
 
