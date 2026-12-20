@@ -1276,20 +1276,61 @@ function App() {
             <div className="brand-mark"><FileText size={19}/></div>
             <div className="brand-copy">
               <h1>Study Lab</h1>
-              <p>Read PDFs. Place numbered pins. Keep the note with its source.</p>
+              <p>Your personal workspace for reading, annotation and connected knowledge.</p>
             </div>
-            <label className="upload-button">
-              <Upload size={16}/><span>{uploading ? "Importing…" : "Upload PDFs"}</span>
-              <input type="file" accept="application/pdf,.pdf" multiple hidden disabled={!ready || uploading} onChange={event => void uploadPDFs(event)}/>
-            </label>
-            <button type="button" className="backup-action-button" onClick={() => void exportLibraryBackup()} disabled={!ready || backupBusy || uploading}>
-              <Download size={15}/><span>{backupBusy ? "Working…" : "Export backup"}</span>
-            </button>
-            <label className="backup-action-button backup-import-button" aria-disabled={!ready || backupBusy || uploading}>
-              <FolderOpen size={15}/><span>Import backup</span>
-              <input type="file" accept=".studybackup,.zip,application/zip" hidden disabled={!ready || backupBusy || uploading} onChange={event => void importLibraryBackup(event)}/>
-            </label>
+            <div className="library-header-actions">
+              <label className="upload-button">
+                <Upload size={16}/><span>{uploading ? "Importing…" : "Upload PDFs"}</span>
+                <input type="file" accept="application/pdf,.pdf" multiple hidden disabled={!ready || uploading} onChange={event => void uploadPDFs(event)}/>
+              </label>
+              <button type="button" className="backup-action-button" onClick={() => void exportLibraryBackup()} disabled={!ready || backupBusy || uploading}>
+                <Download size={15}/><span>{backupBusy ? "Working…" : "Export backup"}</span>
+              </button>
+              <label className="backup-action-button backup-import-button" aria-disabled={!ready || backupBusy || uploading}>
+                <FolderOpen size={15}/><span>Import backup</span>
+                <input type="file" accept=".studybackup,.zip,application/zip" hidden disabled={!ready || backupBusy || uploading} onChange={event => void importLibraryBackup(event)}/>
+              </label>
+            </div>
           </header>
+          <section className="dashboard-hero" aria-label="Study Lab overview">
+            <div className="dashboard-hero-copy">
+              <span className="dashboard-eyebrow">YOUR PERSONAL STUDY WORKSPACE</span>
+              <h2>Read with focus.<br/><span>Connect what you learn.</span></h2>
+              <p>Keep your source PDFs, annotations and connected notes together in one calm, local-first workspace.</p>
+              <div className="dashboard-hero-foot">
+                <span className="dashboard-local-indicator"><i/> PRIVATE BY DESIGN</span>
+                <span>Stored in your own library</span>
+              </div>
+            </div>
+            <div className="dashboard-hero-visual" aria-hidden="true">
+              <div className="dashboard-visual-orbit orbit-one"/>
+              <div className="dashboard-visual-orbit orbit-two"/>
+              <div className="dashboard-visual-line line-one"/>
+              <div className="dashboard-visual-line line-two"/>
+              <div className="dashboard-flow-card source-card">
+                <span className="dashboard-flow-icon"><FileText size={17}/></span>
+                <span><strong>Source material</strong><small>Original PDF</small></span>
+                <b>01</b>
+              </div>
+              <div className="dashboard-flow-card annotation-card">
+                <span className="dashboard-flow-icon"><MapPin size={17}/></span>
+                <span><strong>Annotations</strong><small>Marks &amp; notes</small></span>
+                <b>02</b>
+              </div>
+              <div className="dashboard-flow-card knowledge-card">
+                <span className="dashboard-flow-icon"><Network size={17}/></span>
+                <span><strong>Connected knowledge</strong><small>Tags &amp; backlinks</small></span>
+                <b>03</b>
+              </div>
+              <span className="dashboard-visual-caption">READ <i/> ANNOTATE <i/> CONNECT</span>
+            </div>
+          </section>
+          <section className="dashboard-metrics" aria-label="Library overview">
+            <div><strong>{files.length}</strong><span>Sources</span></div>
+            <div><strong>{Object.values(pinsByFile).reduce((total, items) => total + items.length, 0)}</strong><span>Numbered pins</span></div>
+            <div><strong>{Object.values(marksByFile).reduce((total, items) => total + items.length, 0)}</strong><span>Annotations</span></div>
+            <div><strong>{knowledgeIndex.tags.length}</strong><span>Topics</span></div>
+          </section>
 
           <nav className="workspace-nav" aria-label="Workspace">
             <button type="button" className={mode === "library" ? "workspace-nav-item active" : "workspace-nav-item"} onClick={() => setMode("library")}>
@@ -1322,13 +1363,27 @@ function App() {
                     </button>
                   ))}
                 </div>
-              ) : <div className="empty-state">{files.length ? "No PDFs match that filename." : "Your library is empty. Upload a PDF to begin."}</div>
+              ) : (
+                <div className="library-empty-state">
+                  <div className="library-empty-icon"><FileText size={23}/></div>
+                  <div className="library-empty-copy">
+                    <strong>{files.length ? "No PDFs match this search." : "Start with a source PDF."}</strong>
+                    <span>{files.length ? "Try another filename or clear the search." : "Add a book or paper to begin annotating pages, creating notes and connecting ideas."}</span>
+                  </div>
+                  {!files.length && (
+                    <label className="empty-upload-button">
+                      <Upload size={15}/> Upload your first PDF
+                      <input type="file" accept="application/pdf,.pdf" multiple hidden disabled={!ready || uploading} onChange={event => void uploadPDFs(event)}/>
+                    </label>
+                  )}
+                </div>
+              )
             }
           </section>
 
           <section className="library-section pin-search-section">
             <div className="section-heading">
-              <div><h2>Search the library</h2><p>Find pin notes, standalone notes, PDF text snippets and hashtags across your library.</p></div>
+              <div><h2>Search your knowledge</h2><p>Find numbered pins, standalone notes, PDF text snippets and hashtags across every source.</p></div>
             </div>
             <div className="search-field">
               <Search size={17}/>
