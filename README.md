@@ -65,7 +65,7 @@ The graph is built from Study Lab notes, text snippets, tags and explicit pin re
 
 The Windows desktop application uses a user-selected library folder. Each document is stored under `documents/<document-id>/`:
 - `original.pdf`: the imported source PDF.
-- `reading.pdf`: the PDF shown by the reader. On ordinary import it is initially a byte-for-byte copy of `original.pdf`; the optional rebuild action can replace it with an image-only normalized copy.
+- `reading.pdf`: an optional normalized reader copy. On ordinary import it is not duplicated; the reader uses `original.pdf` directly. The optional rebuild action or a backup restore can create `reading.pdf` as an image-only copy.
 - `study.json`: numbered pin notes, PDF annotation geometry/content and the next pin number.
 - `library-index.json`: the library's document list.
 

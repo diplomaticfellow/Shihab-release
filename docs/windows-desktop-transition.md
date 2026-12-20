@@ -20,12 +20,12 @@ Study Lab library/
     <document-id>/
       document.json
       original.pdf
-      reading.pdf
+      [optional] reading.pdf
       study.json
 ```
 
 - `original.pdf` is the imported source.
-- `reading.pdf` is the continuous-reader copy. On ordinary import it starts as a byte-for-byte copy of the original; optional rebuild can normalize it to image-only pages.
+- `reading.pdf` is an optional normalized reader copy. Ordinary imports do not duplicate the source file; the reader uses `original.pdf` unless a separate reading copy exists.
 - `study.json` stores numbered pin notes, PDF annotations, and the next pin number.
 - The `Rebuild reading copy` reader action regenerates only `reading.pdf`; original source data and study metadata stay untouched.
 - `document.json` is per-document index metadata used to recover a missing or damaged library index.

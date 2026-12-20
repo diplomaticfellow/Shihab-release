@@ -144,6 +144,10 @@ fn replace_upload_file(upload: &Path, destination: &Path) -> Result<(), String> 
     Ok(())
 }
 
+fn has_document_pdf(folder: &Path) -> bool {
+    folder.join("original.pdf").is_file() || folder.join("reading.pdf").is_file()
+}
+
 fn index_path(root: &Path) -> PathBuf {
     root.join("library-index.json")
 }
@@ -161,7 +165,7 @@ fn scan_document_metadata(root: &Path) -> Result<Vec<LibraryDocument>, String> {
         if !metadata.is_file() { continue; }
         let raw = fs::read_to_string(metadata).map_err(|e| e.to_string())?;
         let document: LibraryDocument = match serde_json::from_str(&raw) { Ok(document) => document, Err(_) => continue };
-        if document.id == id && entry.path().join("reading.pdf").is_file() { documents.push(document); }
+        if document.id == id && has_document_pdf(&entry.path()) { documents.push(document); }
     }
     documents.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.id.cmp(&b.id)));
     Ok(documents)
@@ -181,7 +185,7 @@ fn read_index(root: &Path) -> Result<Vec<LibraryDocument>, String> {
     for document in indexed.into_iter().chain(discovered.into_iter()) {
         if safe_id(&document.id).is_err() { continue; }
         let folder = root.join("documents").join(&document.id);
-        if !folder.join("reading.pdf").is_file() { continue; }
+        if !has_document_pdf(&folder) { continue; }
         if !merged.iter().any(|existing: &LibraryDocument| existing.id == document.id) {
             merged.push(document);
         }
@@ -344,7 +348,6 @@ async fn finish_library_document_upload(
         validate_uploaded_pdf(&upload, expected_length)?;
         let original = folder.join("original.pdf");
         fs::rename(&upload, &original).map_err(|e| e.to_string())?;
-        fs::copy(&original, folder.join("reading.pdf")).map_err(|e| format!("Could not create the reading copy: {e}"))?;
 
         let added_at = SystemTime::now().duration_since(UNIX_EPOCH)
             .map_err(|e| e.to_string())?.as_millis() as u64;
@@ -386,8 +389,15 @@ async fn read_library_pdf_chunk(
         "reading" => "reading.pdf",
         _ => return Err("Invalid PDF version requested.".to_string()),
     };
+    let reading_may_use_original = kind == "reading";
     tauri::async_runtime::spawn_blocking(move || {
-        let path = library_root(&app)?.join("documents").join(id).join(filename);
+        let folder = library_root(&app)?.join("documents").join(id);
+        let requested = folder.join(filename);
+        let path = if reading_may_use_original && !requested.is_file() {
+            folder.join("original.pdf")
+        } else {
+            requested
+        };
         read_file_chunk(&path, offset, length)
     }).await.map_err(|error| error.to_string())?
 }
@@ -439,9 +449,16 @@ async fn read_library_pdf(app: AppHandle, id: String, kind: String) -> Result<Ve
         "reading" => "reading.pdf",
         _ => return Err("Invalid PDF version requested.".to_string()),
     };
+    let reading_may_use_original = kind == "reading";
     tauri::async_runtime::spawn_blocking(move || {
-        fs::read(library_root(&app)?.join("documents").join(id).join(filename))
-            .map_err(|e| format!("Could not read the stored PDF: {e}"))
+        let folder = library_root(&app)?.join("documents").join(id);
+        let requested = folder.join(filename);
+        let path = if reading_may_use_original && !requested.is_file() {
+            folder.join("original.pdf")
+        } else {
+            requested
+        };
+        fs::read(path).map_err(|e| format!("Could not read the stored PDF: {e}"))
     })
     .await
     .map_err(|error| error.to_string())?
