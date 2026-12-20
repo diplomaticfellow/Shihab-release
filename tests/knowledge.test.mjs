@@ -106,7 +106,7 @@ test("standalone notes are searchable and provide wikilink suggestions", () => {
 
 
 test("Markdown export sanitizes filenames and preserves readable plain-text content", () => {
-  assert.equal(markdownFilename('Tawheed: "Principles"/Notes'), "Tawheed- - Principles--Notes.md");
+  assert.equal(markdownFilename('Tawheed: "Principles"/Notes'), "Tawheed- -Principles--Notes.md");
   assert.equal(richHtmlToMarkdown("<p>#Tawheed &amp; Shirk</p>"), "#Tawheed & Shirk");
 });
 
