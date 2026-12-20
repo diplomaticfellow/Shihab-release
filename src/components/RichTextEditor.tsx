@@ -7,8 +7,8 @@ import {
   Bold, Italic, Underline as UnderlineIcon, Strikethrough, Heading1, Heading2, Heading3, Pilcrow,
   Quote, List, ListOrdered, Highlighter, Undo2, Redo2, Link2
 } from "lucide-react";
-import { PinReferenceMark, StudyTagMark, decoratePlainHashtags, plainTextToRichHtml } from "./knowledgeMarks";
-import type { PinReferenceOption } from "../utils/knowledge";
+import { NoteReferenceMark, PinReferenceMark, StudyTagMark, decoratePlainHashtags, plainTextToRichHtml } from "./knowledgeMarks";
+import type { NoteReferenceOption, PinReferenceOption } from "../utils/knowledge";
 
 interface Props {
   value: string;
@@ -19,8 +19,10 @@ interface Props {
   compact?: boolean;
   showToolbar?: boolean;
   pinOptions?: readonly PinReferenceOption[];
+  noteOptions?: readonly NoteReferenceOption[];
   onOpenTag?: (tag: string) => void;
   onNavigatePinReference?: (pinId: string) => void;
+  onNavigateNote?: (noteId: string) => void;
   onEditFinished?: () => void;
 }
 
@@ -40,18 +42,19 @@ function ToolbarButton({ title, active, onClick, children }: {
 
 export function RichTextEditor({
   value, editable, onChange, placeholder, className = "", compact = false,
-  showToolbar = true, pinOptions = [], onOpenTag, onNavigatePinReference, onEditFinished
+  showToolbar = true, pinOptions = [], noteOptions = [], onOpenTag, onNavigatePinReference, onNavigateNote, onEditFinished
 }: Props) {
   const editorRef = useRef<Editor | null>(null);
-  const [mention, setMention] = useState<{ query: string; from: number; to: number } | null>(null);
+  const [mention, setMention] = useState<{ kind: "pin" | "note"; query: string; from: number; to: number } | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
 
   const suggestions = useMemo(() => {
     if (!mention) return [];
     const query = mention.query.normalize("NFKC").toLocaleLowerCase();
-    return pinOptions.filter(option => !query || option.searchText.normalize("NFKC").toLocaleLowerCase().includes(query))
+    const options = mention.kind === "pin" ? pinOptions : noteOptions;
+    return options.filter(option => !query || option.searchText.normalize("NFKC").toLocaleLowerCase().includes(query))
       .slice(0, 8);
-  }, [mention, pinOptions]);
+  }, [mention, pinOptions, noteOptions]);
 
   const refreshMention = useCallback((current: Editor) => {
     if (!current.isEditable || !current.state.selection.empty) {
@@ -61,21 +64,30 @@ export function RichTextEditor({
     const $from = current.state.selection.$from;
     if (!$from.parent.isTextblock) { setMention(null); return; }
     const before = $from.parent.textBetween(0, $from.parentOffset, "\n", "\ufffc");
-    const match = before.match(/(?:^|\s)@([^\s@]*)$/u);
+    const noteMatch = before.match(/\[\[([^\]\n]*)$/u);
+    const pinMatch = before.match(/(?<![\p{L}\p{N}_])@([^@\n]*)$/u);
+    const match = noteMatch || pinMatch;
     if (!match) { setMention(null); return; }
-    const triggerOffset = before.length - match[0].length + match[0].lastIndexOf("@");
-    const next = { query: match[1] || "", from: $from.start() + triggerOffset, to: $from.pos };
-    setMention(previous => previous && previous.from === next.from && previous.to === next.to && previous.query === next.query ? previous : next);
+    const kind = noteMatch ? "note" : "pin";
+    const trigger = noteMatch ? "[[" : "@";
+    const triggerOffset = before.length - match[0].length + match[0].lastIndexOf(trigger);
+    const next = { kind, query: match[1] || "", from: $from.start() + triggerOffset, to: $from.pos } as const;
+    setMention(previous => previous && previous.kind === next.kind && previous.from === next.from && previous.to === next.to && previous.query === next.query ? previous : next);
     setMentionIndex(0);
   }, []);
 
-  const choosePin = useCallback((option: PinReferenceOption) => {
+  const chooseReference = useCallback((option: PinReferenceOption | NoteReferenceOption) => {
     const current = editorRef.current;
     if (!current || !mention) return;
+    const isPin = mention.kind === "pin";
+    const label = isPin ? (option as PinReferenceOption).label : (option as NoteReferenceOption).label;
+    const mark = isPin
+      ? { type: "pinReference", attrs: { pinId: option.id, fileId: (option as PinReferenceOption).fileId, label } }
+      : { type: "noteReference", attrs: { noteId: option.id, label } };
     current.chain().focus().insertContentAt({ from: mention.from, to: mention.to }, {
       type: "text",
-      text: option.label,
-      marks: [{ type: "pinReference", attrs: { pinId: option.id, fileId: option.fileId, label: option.label } }]
+      text: label,
+      marks: [mark]
     }).run();
     setMention(null);
     setMentionIndex(0);
@@ -87,7 +99,8 @@ export function RichTextEditor({
       Highlight.configure({ multicolor: false }),
       Underline,
       StudyTagMark,
-      PinReferenceMark
+      PinReferenceMark,
+      NoteReferenceMark
     ],
     content: normalizeRichText(value),
     editable,
@@ -105,7 +118,7 @@ export function RichTextEditor({
           if (event.key === "Enter" || event.key === "Tab") {
             event.preventDefault();
             const option = suggestions[Math.max(0, Math.min(mentionIndex, suggestions.length - 1))];
-            if (option) choosePin(option);
+            if (option) chooseReference(option);
             return true;
           }
           if (event.key === "Escape") { setMention(null); return true; }
@@ -130,6 +143,8 @@ export function RichTextEditor({
         if (tag && onOpenTag) { event.preventDefault(); onOpenTag(tag); return true; }
         const pinId = target.closest<HTMLElement>("[data-pin-ref]")?.dataset.pinRef;
         if (pinId && onNavigatePinReference) { event.preventDefault(); onNavigatePinReference(pinId); return true; }
+        const noteId = target.closest<HTMLElement>("[data-note-ref]")?.dataset.noteRef;
+        if (noteId && onNavigateNote) { event.preventDefault(); onNavigateNote(noteId); return true; }
         return false;
       }
     },
@@ -184,12 +199,12 @@ export function RichTextEditor({
         <ToolbarButton title="Redo" onClick={() => editor.chain().focus().redo().run()}><Redo2 size={15}/></ToolbarButton>
       </div>}
       <EditorContent editor={editor}/>
-      {editable && mention && suggestions.length > 0 && <div className="pin-reference-suggestions" role="listbox" aria-label="Link to a numbered pin">
-        <div className="pin-reference-suggestions-heading"><Link2 size={13}/> Link to an existing numbered pin</div>
+      {editable && mention && suggestions.length > 0 && <div className="pin-reference-suggestions" role="listbox" aria-label={mention.kind === "pin" ? "Link to a numbered pin" : "Link to a standalone note"}>
+        <div className="pin-reference-suggestions-heading"><Link2 size={13}/> {mention.kind === "pin" ? "Link to a numbered pin" : "Link to a standalone note"}</div>
         {suggestions.map((option, index) => <button type="button" role="option" aria-selected={index === mentionIndex}
-          key={option.fileId + ":" + option.id} className={index === mentionIndex ? "pin-reference-option active" : "pin-reference-option"}
-          onMouseDown={event => event.preventDefault()} onClick={() => choosePin(option)}>
-          <strong>#{option.number} · {option.title}</strong><small>{option.fileName} · page {option.page}</small>
+          key={option.id} className={index === mentionIndex ? "pin-reference-option active" : "pin-reference-option"}
+          onMouseDown={event => event.preventDefault()} onClick={() => chooseReference(option)}>
+          <strong>{option.title}</strong><small>{mention.kind === "pin" ? (option as PinReferenceOption).fileName + " · page " + (option as PinReferenceOption).page : (option as NoteReferenceOption).preview}</small>
         </button>)}
       </div>}
     </div>
