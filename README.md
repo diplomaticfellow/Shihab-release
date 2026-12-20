@@ -50,7 +50,7 @@ A pin stores its own identifier, page, normalized position, number, note title a
 
 ## Tags, linked pins and the Knowledge workspace
 
-Tags and links are library-wide. They work in numbered pin notes and PDF text annotations, not just within one document.
+Tags and links are library-wide. Existing-tag search and linked references work in numbered pin notes, standalone notes and PDF text annotations.
 
 - Type `#` in a pin note, standalone note or PDF text annotation to search existing library tags. Choose a suggestion with the mouse or arrow keys and Enter; typing a new hashtag and pressing Space still creates a new tag. Tags are case-insensitive; Arabic diacritics are ignored when matching, so vocalized and unvocalized spellings resolve to the same tag.
 - Create standalone knowledge notes that do not need to belong to a PDF. Use `[[` to search for and insert a link to another standalone note. Note links work in standalone notes, numbered pin notes and PDF text annotations; clicking one opens the target note.
