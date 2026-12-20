@@ -10,6 +10,7 @@ import { rasterizePdfForLibrary } from "./utils/pdfRasterizer";
 import { loadLocalPDFs, loadWorkspace, saveLocalPDF } from "./utils/workspaceStorage";
 import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } from "./utils/pinNotes";
 import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks";
+import { formatReviewDue, getDueRevisionItems, revisionMarkTitle, scheduleRevision, type ReviewRating } from "./utils/revisionSchedule";
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
 import { chooseNativeLibraryFolder, getNativeLibraryRoot, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes } from "./utils/nativeLibrary";
@@ -397,6 +398,11 @@ function App() {
   const selectedTagOccurrences = useMemo(() => selectedTag
     ? knowledgeIndex.occurrences.filter(item => normalizeTag(item.tag) === selectedTag)
     : [], [knowledgeIndex.occurrences, selectedTag]);
+  const dueRevisionItems = useMemo(() => getDueRevisionItems(files, marksByFile), [files, marksByFile]);
+  const revisionMarkCount = useMemo(
+    () => files.reduce((sum, file) => sum + (marksByFile[file.id] ?? []).filter(mark => mark.type === "symbol" && ["tick", "memorise", "square", "arrow", "optional-arrow", "star"].includes(mark.symbol || "")).length, 0),
+    [files, marksByFile]
+  );
 
   useEffect(() => {
     if (!selectedTag) { setTagRenameDraft(""); return; }
@@ -878,10 +884,16 @@ function App() {
     }
   };
 
+  const rateRevisionItem = (fileId: string, markId: string, rating: ReviewRating) => {
+    const current = marksByFile[fileId] ?? [];
+    const next = current.map(mark => mark.id === markId ? scheduleRevision(mark, rating) : mark);
+    saveMarks(fileId, next);
+  };
+
   const openMarkSearchResult = (fileId: string, mark: PDFMark) => {
     const file = files.find(item => item.id === fileId);
     if (!file) return;
-    openDocument(file, mark.page, mark.type === "text" ? mark.id : null);
+    openDocument(file, mark.page, mark.id);
   };
 
   const openSearchResult = (fileId: string, pin: StudyPin) => {
@@ -1264,6 +1276,41 @@ function App() {
                 </div>
               ) : <div className="empty-state">{files.length ? "No PDFs match that filename." : "Your library is empty. Upload a PDF to begin."}</div>
             }
+          </section>
+
+          <section className="library-section revision-queue-section">
+            <div className="section-heading">
+              <div><h2>Revision queue</h2><p>{dueRevisionItems.length} due · {revisionMarkCount} marked passages tracked</p></div>
+              <span className="revision-queue-count">{dueRevisionItems.length} due</span>
+            </div>
+            {dueRevisionItems.length ? (
+              <div className="revision-queue-list">
+                {dueRevisionItems.slice(0, 12).map(item => (
+                  <article key={item.fileId + ":" + item.mark.id} className="revision-queue-card">
+                    <button type="button" className="revision-queue-open" onClick={() => openMarkSearchResult(item.fileId, item.mark)}>
+                      <span className="revision-queue-glyph">{item.mark.symbol === "tick" ? "✓" : item.mark.symbol === "memorise" ? "M" : item.mark.symbol === "square" ? "□" : item.mark.symbol === "star" ? "★".repeat(Math.max(1, item.mark.stars || 1)) : "➜"}</span>
+                      <span className="revision-queue-copy">
+                        <strong>{revisionMarkTitle(item.mark)}</strong>
+                        <small>{item.fileName} · page {item.mark.page} · {formatReviewDue(item.mark.reviewNextAt)}</small>
+                      </span>
+                      <ArrowRight size={15}/>
+                    </button>
+                    <div className="revision-queue-ratings" aria-label="Rate your recall">
+                      <button type="button" onClick={() => rateRevisionItem(item.fileId, item.mark.id, "again")} title="Repeat in ten minutes">Again</button>
+                      <button type="button" onClick={() => rateRevisionItem(item.fileId, item.mark.id, "hard")} title="Schedule a shorter interval">Hard</button>
+                      <button type="button" onClick={() => rateRevisionItem(item.fileId, item.mark.id, "good")} title="Schedule the next interval">Good</button>
+                      <button type="button" onClick={() => rateRevisionItem(item.fileId, item.mark.id, "easy")} title="Skip ahead by two intervals">Easy</button>
+                    </div>
+                  </article>
+                ))}
+                {dueRevisionItems.length > 12 && <p className="revision-queue-more">Showing 12 of {dueRevisionItems.length} due items. Rate these to reveal the next set.</p>}
+              </div>
+            ) : (
+              <div className="empty-state compact">
+                {revisionMarkCount ? "You are up to date. Marked passages will appear here when their next review is due." : "Mark a passage with Tick, Memorise, Important, Arrow or Stars to add it to your revision queue."}
+              </div>
+            )}
+            <p className="revision-queue-footnote">Intervals use a simple Leitner-style schedule: Again (10 minutes), then progressively longer gaps for Hard, Good and Easy.</p>
           </section>
 
           <section className="library-section pin-search-section">
