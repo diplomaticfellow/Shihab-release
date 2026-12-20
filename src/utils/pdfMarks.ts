@@ -17,6 +17,7 @@ export interface PDFMark {
   stars?: number;
   size?: number;
   fontSize?: number;
+  textColor?: string;
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
