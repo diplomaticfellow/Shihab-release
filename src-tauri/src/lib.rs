@@ -414,7 +414,7 @@ async fn finish_library_reading_copy_upload(
         let upload = upload_path(&folder, "reading")?;
         validate_uploaded_pdf(&upload, expected_length)?;
         replace_upload_file(&upload, &folder.join("reading.pdf"))?;
-        write_bytes_safely(&reading_copy_marker_path(&folder), b"1\\n")
+        write_bytes_safely(&reading_copy_marker_path(&folder), b"1\n")
     }).await.map_err(|error| error.to_string())?
 }
 
@@ -682,7 +682,7 @@ mod tests {
         fs::create_dir_all(folder).expect("create document folder");
         fs::write(folder.join("reading.pdf"), b"%PDF-1.7 reading").expect("write reading copy");
         assert!(!has_current_reading_copy(folder));
-        write_bytes_safely(&reading_copy_marker_path(folder), b"1\\n").expect("write marker");
+        write_bytes_safely(&reading_copy_marker_path(folder), b"1\n").expect("write marker");
         assert!(has_current_reading_copy(folder));
         write_bytes_safely(&reading_copy_marker_path(folder), b"0\\n").expect("write old marker");
         assert!(!has_current_reading_copy(folder));
