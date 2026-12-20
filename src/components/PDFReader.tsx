@@ -229,6 +229,7 @@ interface PageSurfaceProps {
   activeColor: string;
   starCount: number;
   isAddingPin: boolean;
+  isTouchPinching: boolean;
   selectedMarkId: string | null;
   onSelectMark: (id: string | null) => void;
   onTextMarkPlaced: () => void;
@@ -246,7 +247,7 @@ interface PageSurfaceProps {
 
 function PageSurface({
   page, pageNumber, width, height, zoom, scrollRoot, pins, marks, activeTool, activeColor,
-  starCount, isAddingPin, selectedMarkId, onSelectMark, onTextMarkPlaced, onPlacePin, onOpenPin, onAddMark, onUpdateMark, pinOptions, noteOptions, tagOptions, onOpenTag, onNavigatePinReference, onNavigateNote
+  starCount, isAddingPin, isTouchPinching, selectedMarkId, onSelectMark, onTextMarkPlaced, onPlacePin, onOpenPin, onAddMark, onUpdateMark, pinOptions, noteOptions, tagOptions, onOpenTag, onNavigatePinReference, onNavigateNote
 }: PageSurfaceProps) {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -257,6 +258,14 @@ function PageSurface({
   const [interactionPreview, setInteractionPreview] = useState<PDFMark | null>(null);
   const [focusNewText, setFocusNewText] = useState(false);
   const [editingTextMarkId, setEditingTextMarkId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isTouchPinching) return;
+    interactionRef.current = null;
+    setInteractionPreview(null);
+    setDrawStart(null);
+    setDrawPoint(null);
+  }, [isTouchPinching]);
 
   useEffect(() => {
     const element = frameRef.current;
@@ -569,6 +578,7 @@ export function PDFReader({
   const [revisionFilter, setRevisionFilter] = useState<RevisionFilter>("tick");
   const [exporting, setExporting] = useState(false);
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
+  const [isTouchPinching, setIsTouchPinching] = useState(false);
 
   useEffect(() => { setSelectedMarkId(initialMarkId); }, [initialMarkId]);
 
@@ -686,11 +696,12 @@ export function PDFReader({
 
   const handleTouchPointerDownCapture = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "touch") return;
-    // Keep touch gestures away from the annotation placement handlers on each page.
-    event.stopPropagation();
     touchPointsRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    // Let a first touch retain ordinary page selection/drawing behaviour.
     if (touchPointsRef.current.size < 2) return;
+    event.stopPropagation();
     event.preventDefault();
+    setIsTouchPinching(true);
     const points = Array.from(touchPointsRef.current.values()).slice(0, 2);
     const element = scrollRef.current;
     if (!element) return;
@@ -709,10 +720,10 @@ export function PDFReader({
 
   const handleTouchPointerMoveCapture = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "touch" || !touchPointsRef.current.has(event.pointerId)) return;
-    event.stopPropagation();
     touchPointsRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     const pinch = pinchRef.current;
     if (!pinch || touchPointsRef.current.size < 2) return;
+    event.stopPropagation();
     event.preventDefault();
     const points = Array.from(touchPointsRef.current.values()).slice(0, 2);
     const dx = points[1]!.x - points[0]!.x;
@@ -742,16 +753,24 @@ export function PDFReader({
 
   const handleTouchPointerEndCapture = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "touch") return;
-    event.stopPropagation();
+    const wasPinching = !!pinchRef.current;
+    if (wasPinching) event.stopPropagation();
     touchPointsRef.current.delete(event.pointerId);
-    if (touchPointsRef.current.size < 2) pinchRef.current = null;
+    if (touchPointsRef.current.size < 2) {
+      pinchRef.current = null;
+      if (wasPinching) setIsTouchPinching(false);
+    }
   };
 
   const handleTouchPointerCancelCapture = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "touch") return;
-    event.stopPropagation();
-    touchPointsRef.current.clear();
-    pinchRef.current = null;
+    const wasPinching = !!pinchRef.current;
+    if (wasPinching) event.stopPropagation();
+    touchPointsRef.current.delete(event.pointerId);
+    if (touchPointsRef.current.size < 2) {
+      pinchRef.current = null;
+      if (wasPinching) setIsTouchPinching(false);
+    }
   };
 
   const adjustZoom = (amount: number) => {
@@ -992,7 +1011,7 @@ export function PDFReader({
               <PageSurface pageNumber={currentPage} page={pageProxies[index]!}
                 width={rendered.width} height={rendered.height} zoom={zoom} scrollRoot={scrollRef.current}
                 pins={pins.filter(pin => pin.page === currentPage)} marks={marks.filter(mark => mark.page === currentPage)}
-                activeTool={activeTool} activeColor={activeColor} starCount={starCount} isAddingPin={isAddingPin}
+                activeTool={activeTool} activeColor={activeColor} starCount={starCount} isAddingPin={isAddingPin} isTouchPinching={isTouchPinching}
                 selectedMarkId={selectedMarkId} onSelectMark={setSelectedMarkId} onTextMarkPlaced={() => setActiveTool("select")} onPlacePin={onPlacePin}
                 onOpenPin={onOpenPin} onAddMark={onAddMark} onUpdateMark={onUpdateMark}
                 pinOptions={pinOptions} noteOptions={noteOptions} tagOptions={tagOptions} onOpenTag={onOpenTag} onNavigatePinReference={onNavigatePinReference} onNavigateNote={onNavigateNote}/>
