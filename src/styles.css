@@ -794,3 +794,30 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .reader-mark-text-visual .rich-editor { min-height: 100%; }
 .reader-mark-text-visual .rich-editor-content { min-height: 100%; }
 .reader-mark-text-visual .pin-reference-suggestions { z-index: 30; }
+
+.graph-tag-colour-settings { display: flex; flex-direction: column; gap: 9px; padding-top: 5px; border-top: 1px solid #343b52; }
+.graph-tag-colour-settings summary { color: #c7d0ec; font-size: 10px; cursor: pointer; }
+.graph-tag-colour-settings[open] { max-height: 240px; overflow: auto; }
+.graph-tag-colour-settings .graph-colour-row { padding-left: 8px; }
+.knowledge-page .empty-state { border: 1px dashed #3a4562; border-radius: 11px; background: #1d2332; }
+@media (max-width: 900px) {
+  .knowledge-header { grid-template-columns: auto minmax(0, 1fr); }
+  .knowledge-header-stats { grid-column: 1 / -1; }
+  .knowledge-graph-layout { grid-template-columns: minmax(0, 1fr); }
+  .knowledge-graph-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .knowledge-graph-settings > strong { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .knowledge-header { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .knowledge-back-button { width: fit-content; }
+  .knowledge-header-stats { flex-wrap: wrap; }
+  .knowledge-header-stats > div { flex: 1 1 70px; min-width: 0; }
+  .knowledge-tabs { margin: 12px 0; }
+  .knowledge-tab { flex: 1; justify-content: center; padding: 0 5px; font-size: 10px; }
+  .knowledge-occurrence-card { align-items: flex-start; gap: 9px; padding: 11px; }
+  .knowledge-source-icon { flex-basis: 30px; width: 30px; height: 30px; }
+  .knowledge-graph-toolbar { align-items: flex-start; flex-direction: column; }
+  .knowledge-graph-search { max-width: none; width: 100%; }
+  .knowledge-graph-canvas svg { min-height: 380px; }
+  .knowledge-graph-settings { grid-template-columns: minmax(0, 1fr); }
+}
