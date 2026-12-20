@@ -741,3 +741,56 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 }
 .reader-text-drag-handle:hover { border-color: #bb9af7; background: #453961; color: #fff; }
 .reader-mark-text-visual[contenteditable="true"]:focus { outline: 1px dashed #7aa2f7; outline-offset: 2px; }
+
+
+/* Keep the PDF reader controls in a dedicated flex row at every window size.
+   The pin action can wrap but can never overlap the Revision Guide control. */
+.reader-toolbar {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 7px 13px;
+  min-height: 0;
+  padding: 10px 14px;
+}
+.reader-toolbar .reader-back { grid-column: 1; grid-row: 1; }
+.reader-toolbar .reader-title { grid-column: 2; grid-row: 1; min-width: 0; width: 100%; }
+.reader-toolbar .reader-controls {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  margin: 0;
+  padding-top: 7px;
+  border-top: 1px solid #343a55;
+}
+.reader-toolbar .reader-controls > * { position: relative; flex: 0 0 auto; }
+.reader-toolbar .reader-controls .add-pin-button { margin: 0 0 0 auto; }
+.reader-toolbar .reader-controls .revision-toggle { position: relative; }
+.reader-toolbar .reader-controls .reader-page-count { min-width: 78px; }
+.reader-toolbar .reader-controls .reader-control-divider { display: none; }
+@media (max-width: 760px) {
+  .reader-toolbar { grid-template-columns: auto minmax(0, 1fr); padding: 8px 9px; }
+  .reader-toolbar .reader-back span { display: none; }
+  .reader-toolbar .reader-back { width: 36px; justify-content: center; padding: 0; }
+  .reader-toolbar .reader-title { font-size: 12px; }
+  .reader-toolbar .reader-controls { gap: 5px; }
+  .reader-toolbar .reader-controls .add-pin-button { margin-left: auto; max-width: 180px; }
+}
+@media (max-width: 480px) {
+  .reader-toolbar .reader-controls .reader-page-count { min-width: auto; }
+  .reader-toolbar .reader-controls .add-pin-button { width: 100%; margin-left: 0; }
+}
+
+/* Compact text annotations share the same tag/reference marks as pin notes. */
+.reader-mark-text-visual { overflow: visible; }
+.reader-mark-text-visual .rich-editor { min-height: 100%; }
+.reader-mark-text-visual .rich-editor-content { min-height: 100%; }
+.reader-mark-text-visual .pin-reference-suggestions { z-index: 30; }
