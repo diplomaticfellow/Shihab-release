@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, ArrowLeft } from "lucide-react";
+import { FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, ArrowLeft, Network, Tags, Link2, BookOpen, Hash } from "lucide-react";
 import pdfManifest from "./pdf-manifest.json";
 import { PDFReader } from "./components/PDFReader";
 import { RichTextEditor } from "./components/RichTextEditor";
+import { KnowledgeGraph, type GraphColours } from "./components/KnowledgeGraph";
 import { rasterizePdfForLibrary } from "./utils/pdfRasterizer";
 import { loadLocalPDFs, loadWorkspace, saveLocalPDF } from "./utils/workspaceStorage";
 import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } from "./utils/pinNotes";
 import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks";
+import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { chooseNativeLibraryFolder, getNativeLibraryRoot, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot } from "./utils/nativeLibrary";
 
 interface PDFEntry {
@@ -54,6 +56,8 @@ const pinStorageKey = (path: string) => "study-lab:pins:v1:" + path;
 const pinCounterKey = (path: string) => "study-lab:pin-counter:v1:" + path;
 const markStorageKey = (path: string) => "study-lab:pdf-marks:v1:" + path;
 const uid = () => crypto.randomUUID();
+const GRAPH_COLOUR_KEY = "study-lab:knowledge-graph-colours:v1";
+const DEFAULT_GRAPH_COLOURS: GraphColours = { pdf: "#7294e8", pin: "#e0af68", text: "#9ece6a", tag: "#bb9af7" };
 
 function legacyHtmlToText(value: string): string {
   if (!value || typeof DOMParser === "undefined") return value.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
@@ -160,7 +164,14 @@ function App() {
   const [librarySetupError, setLibrarySetupError] = useState("");
   const [choosingLibrary, setChoosingLibrary] = useState(false);
   const [selectedSource, setSelectedSource] = useState("");
-  const [mode, setMode] = useState<"library" | "study">("library");
+  const [mode, setMode] = useState<"library" | "study" | "knowledge">("library");
+  const [knowledgeTab, setKnowledgeTab] = useState<"tags" | "graph">("tags");
+  const [knowledgeQuery, setKnowledgeQuery] = useState("");
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [graphColours, setGraphColours] = useState<GraphColours>(() => {
+    try { const saved = localStorage.getItem(GRAPH_COLOUR_KEY); return saved ? { ...DEFAULT_GRAPH_COLOURS, ...JSON.parse(saved) } : DEFAULT_GRAPH_COLOURS; }
+    catch { return DEFAULT_GRAPH_COLOURS; }
+  });
   const [pageNumber, setPageNumber] = useState(1);
   const [documentQuery, setDocumentQuery] = useState("");
   const [noteQuery, setNoteQuery] = useState("");
