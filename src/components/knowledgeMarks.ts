@@ -1,0 +1,100 @@
+import { Mark, mergeAttributes } from "@tiptap/core";
+
+export const StudyTagMark = Mark.create({
+  name: "studyTag",
+  inclusive: false,
+  addAttributes() {
+    return { tag: { default: null } };
+  },
+  parseHTML() {
+    return [{ tag: "span[data-study-tag]" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    const { tag, ...rest } = HTMLAttributes;
+    return ["span", mergeAttributes(rest, {
+      "data-study-tag": tag,
+      class: "study-tag-token"
+    }), 0];
+  }
+});
+
+export const PinReferenceMark = Mark.create({
+  name: "pinReference",
+  inclusive: false,
+  addAttributes() {
+    return {
+      pinId: { default: null },
+      fileId: { default: null },
+      label: { default: "Linked pin" }
+    };
+  },
+  parseHTML() {
+    return [{ tag: "span[data-pin-ref]" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    const { pinId, fileId, label, ...rest } = HTMLAttributes;
+    return ["span", mergeAttributes(rest, {
+      "data-pin-ref": pinId,
+      "data-pin-file": fileId,
+      "data-pin-label": label,
+      class: "knowledge-pin-reference"
+    }), 0];
+  }
+});
+
+export function escapeRichText(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+export function plainTextToRichHtml(value: string): string {
+  if (!value) return "<p></p>";
+  return value.split(/\r?\n/).map(line => "<p>" + escapeRichText(line) + "</p>").join("");
+}
+
+export function richHtmlToPlainText(value: string): string {
+  return (value || "")
+    .replace(/<br\s*\/?\s*>/gi, "\n")
+    .replace(/<\/(p|div|li|h[1-6]|blockquote)>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/\n{3,}/g, "\n\n").trim();
+}
+
+export function decoratePlainHashtags(value: string): string {
+  if (!value || typeof DOMParser === "undefined") return value;
+  const document = new DOMParser().parseFromString(value, "text/html");
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    if (node.parentElement?.closest("a,code,pre,span[data-study-tag],span[data-pin-ref]")) continue;
+    if (/#\p{L}|#\p{N}/u.test(node.data)) nodes.push(node);
+  }
+  const pattern = /(^|[\s([{“"'—–,:;])#([\p{L}\p{N}][\p{L}\p{N}_/-]*)/gu;
+  for (const node of nodes) {
+    const text = node.data;
+    const fragment = document.createDocumentFragment();
+    let cursor = 0;
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(text))) {
+      const tag = match[2]!;
+      const tokenStart = match.index + match[1]!.length;
+      const tokenEnd = tokenStart + tag.length + 1;
+      if (tokenStart > cursor) fragment.append(document.createTextNode(text.slice(cursor, tokenStart)));
+      const span = document.createElement("span");
+      span.setAttribute("data-study-tag", tag);
+      span.className = "study-tag-token";
+      span.textContent = "#" + tag;
+      fragment.append(span);
+      cursor = tokenEnd;
+    }
+    if (cursor) {
+      if (cursor < text.length) fragment.append(document.createTextNode(text.slice(cursor)));
+      node.replaceWith(fragment);
+    }
+    pattern.lastIndex = 0;
+  }
+  return document.body.innerHTML;
+}
