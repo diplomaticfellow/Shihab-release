@@ -589,6 +589,53 @@ function App() {
     openPinView(fileId, pin);
   };
 
+  const openKnowledgeTag = (tag: string) => {
+    setSelectedTag(normalizeTag(tag));
+    setKnowledgeQuery("");
+    setKnowledgeTab("tags");
+    setMode("knowledge");
+  };
+
+  const openPinReference = (pinId: string) => {
+    for (const file of files) {
+      const pin = (pinsByFile[file.id] ?? []).find(item => item.id === pinId);
+      if (pin) {
+        openDocument(file, pin.page);
+        openPinView(file.id, pin);
+        return;
+      }
+    }
+  };
+
+  const openTagOccurrence = (occurrence: TagOccurrence) => {
+    const file = files.find(item => item.id === occurrence.fileId);
+    if (!file) return;
+    if (occurrence.type === "pin" && occurrence.pinId) {
+      const pin = (pinsByFile[file.id] ?? []).find(item => item.id === occurrence.pinId);
+      if (pin) {
+        openDocument(file, occurrence.page);
+        openPinView(file.id, pin);
+        return;
+      }
+    }
+    openDocument(file, occurrence.page);
+  };
+
+  const openKnowledgeNode = (node: KnowledgeNode) => {
+    if (node.type === "tag" && node.tag) { openKnowledgeTag(node.tag); return; }
+    const file = files.find(item => item.id === node.fileId);
+    if (!file) return;
+    if (node.type === "pin" && node.pinId) {
+      const pin = (pinsByFile[file.id] ?? []).find(item => item.id === node.pinId);
+      if (pin) {
+        openDocument(file, node.page || pin.page);
+        openPinView(file.id, pin);
+        return;
+      }
+    }
+    openDocument(file, node.page || 1);
+  };
+
   const closeDialog = () => setDialog(null);
 
   return (
