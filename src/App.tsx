@@ -696,6 +696,7 @@ function App() {
         const readingCopy = await rasterizePdfForLibrary(file, (page, total) => {
           setUploadStatus("Preparing " + file.name + " · page " + page + " of " + total);
         });
+        setUploadStatus("Saving " + file.name + " to your library…");
         let entryId: string;
         if (isNativeDesktop()) {
           const saved = await saveNativeDocument(file.name, file, readingCopy);
@@ -908,6 +909,7 @@ function App() {
           new File([original], item.name, { type: "application/pdf" }),
           (page, total) => setUploadStatus("Preparing " + item.name + " · page " + page + " of " + total)
         );
+        setUploadStatus("Saving " + item.name + " to your library…");
 
         const study = JSON.parse(studyText) as { pins?: unknown; marks?: unknown; nextPinNumber?: number };
         const pins = Array.isArray(study.pins)
