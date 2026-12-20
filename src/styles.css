@@ -902,3 +902,120 @@ button:disabled { cursor: not-allowed; opacity: .42; }
   .upload-button span { font-size: 10px; }
 }
 
+/* Standalone Zettelkasten notes. */
+.knowledge-source-icon.note { background: #3d2d3a; color: #f7768e; }
+.knowledge-notes-layout {
+  display: grid;
+  min-height: 520px;
+  flex: 1;
+  grid-template-columns: minmax(245px, 320px) minmax(0, 1fr);
+  gap: 16px;
+}
+.knowledge-notes-sidebar {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 15px;
+  border: 1px solid #343c56;
+  border-radius: 12px;
+  background: #1d2333;
+}
+.knowledge-notes-sidebar-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.knowledge-notes-sidebar-heading h2 { margin: 0; color: #e4eaff; font-size: 14px; }
+.knowledge-notes-sidebar-heading p { margin: 5px 0 0; color: #929fbe; font-size: 10px; line-height: 1.5; }
+.knowledge-notes-sidebar-heading .primary-button { min-height: 32px; flex: 0 0 auto; padding: 0 9px; font-size: 10px; }
+.knowledge-notes-sidebar .knowledge-search { max-width: none; margin: 0; }
+.knowledge-note-list { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 7px; overflow: auto; }
+.knowledge-note-list-item {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #222a3a;
+  color: #aebada;
+  text-align: left;
+}
+.knowledge-note-list-item:hover { border-color: #586b99; background: #283249; }
+.knowledge-note-list-item.active { border-color: #718bc4; background: #2a3550; }
+.knowledge-note-list-item strong { color: #e0e7ff; font-size: 11px; }
+.knowledge-note-list-item span { color: #9daaca; font-size: 10px; line-height: 1.45; }
+.knowledge-note-list-item small { color: #7483a7; font-size: 9px; }
+.knowledge-note-editor {
+  display: flex;
+  min-width: 0;
+  min-height: 520px;
+  flex-direction: column;
+  gap: 13px;
+  padding: 20px;
+  border: 1px solid #343c56;
+  border-radius: 12px;
+  background: #1d2333;
+}
+.knowledge-note-editor-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.knowledge-note-editor-heading p { margin: 5px 0 0; color: #929fbe; font-size: 10px; }
+.knowledge-note-title-input {
+  width: 100%;
+  min-height: 45px;
+  padding: 0 12px;
+  border: 1px solid #3a4562;
+  border-radius: 8px;
+  outline: 0;
+  background: #171d2b;
+  color: #e5eaff;
+  font-size: 18px;
+  font-weight: 650;
+}
+.knowledge-note-title-input:focus { border-color: #7aa2f7; }
+.knowledge-standalone-editor { min-height: 320px; flex: 1; }
+.knowledge-standalone-editor .rich-editor-content { min-height: 250px; }
+.knowledge-note-editor-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid #343c56; }
+.knowledge-note-editor-actions > span { color: #8694b7; font-size: 10px; }
+.knowledge-note-editor-actions .primary-button { min-height: 35px; }
+.knowledge-note-empty {
+  display: flex;
+  min-height: 400px;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #8e9dbf;
+  text-align: center;
+}
+.knowledge-note-empty svg { color: #90a7dc; }
+.knowledge-note-empty h2 { margin: 3px 0 0; color: #e1e8ff; font-size: 17px; }
+.knowledge-note-empty p { max-width: 370px; margin: 0 0 7px; color: #929fbe; font-size: 11px; line-height: 1.6; }
+.knowledge-note-reference {
+  display: inline;
+  padding: 2px 5px;
+  border: 1px solid #8c567777;
+  border-radius: 5px;
+  background: #713c5244;
+  color: #ffb9cc;
+  font-weight: 650;
+  cursor: pointer;
+}
+.knowledge-note-reference:hover { border-color: #df829d; background: #713c5270; color: #fff0f4; }
+@media (max-width: 900px) {
+  .knowledge-notes-layout { grid-template-columns: minmax(0, 1fr); }
+  .knowledge-notes-sidebar { max-height: 330px; }
+  .knowledge-note-editor { min-height: 460px; }
+}
+@media (max-width: 560px) {
+  .knowledge-notes-sidebar-heading { flex-wrap: wrap; }
+  .knowledge-notes-sidebar-heading .primary-button { width: 100%; }
+  .knowledge-note-editor { padding: 13px; }
+  .knowledge-note-editor-actions { align-items: stretch; flex-direction: column; }
+  .knowledge-note-editor-actions .primary-button { width: 100%; }
+}
+
