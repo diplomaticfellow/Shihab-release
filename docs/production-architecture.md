@@ -39,3 +39,13 @@ This document records the agreed first-release decisions. It is the source of tr
 - Preserve existing local library formats and storage keys during rebranding.
 - The Shihab brand name must not cause an application-data migration or loss of existing user libraries.
 - Replace the bundled Windows executable icon only after generating and validating the required ICO asset from the supplied brand artwork.
+
+
+## Automatic PDF preparation
+- Every PDF added through file import, bundled sample import, or backup restoration must receive an image-based reading copy automatically.
+- Preserve the original PDF byte-for-byte beside the prepared reading copy. Never replace the user's original with the image-based version.
+- The reading copy is the PDF used by the reader and annotation export. The original is available for original-file export and complete backups.
+- Do not expose a rasterization/rebuild choice to users. Preparation is an internal import step with page-by-page progress.
+- A document must not be added to the Library unless the prepared reading copy is successfully persisted. On failure, keep the source file untouched and clean up any incomplete native library record.
+- Existing libraries created by earlier versions are upgraded lazily the first time each document is opened. The native backend records a reading-copy version marker; browser-local records use a version field in IndexedDB.
+- Keep rendering batches bounded and avoid loading all rendered pages into canvases simultaneously. Correctness and memory safety take priority over aggressive parallelism.
