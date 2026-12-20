@@ -315,6 +315,20 @@ async fn save_library_notes(app: AppHandle, notes: Vec<Value>) -> Result<(), Str
     .map_err(|error| error.to_string())?
 }
 
+
+#[tauri::command]
+async fn write_markdown_export(path: String, content: String) -> Result<(), String> {
+    let output = PathBuf::from(path);
+    let extension = output.extension().and_then(|value| value.to_str()).unwrap_or("");
+    if !extension.eq_ignore_ascii_case("md") {
+        return Err("Choose a .md file for the Markdown export.".to_string());
+    }
+    let bytes = content.into_bytes();
+    tauri::async_runtime::spawn_blocking(move || write_bytes_safely(&output, &bytes))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 async fn write_study_backup(path: String, bytes: Vec<u8>) -> Result<(), String> {
     let output = PathBuf::from(path);
@@ -345,6 +359,7 @@ pub fn run() {
             save_document_study_data,
             load_library_notes,
             save_library_notes,
+            write_markdown_export,
             write_study_backup
         ])
         .run(tauri::generate_context!())
