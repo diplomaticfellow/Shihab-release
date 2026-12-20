@@ -1553,3 +1553,187 @@ button:disabled { cursor: not-allowed; opacity: .42; }
   .dashboard-metrics strong { font-size: 22px; }
   .dashboard-metrics span { font-size: 9px; }
 }
+
+
+/* Text annotations: clear page surface, user-selected ink colour only. */
+.reader-mark-text-visual {
+  background: transparent !important;
+  color: #171310;
+}
+.reader-mark-text-visual.quoted {
+  background: transparent !important;
+}
+.reader-mark-text-visual .rich-editor,
+.reader-mark-text-visual .rich-editor-content {
+  background: transparent !important;
+  color: inherit !important;
+}
+.reader-mark-text-visual .rich-editor-content p,
+.reader-mark-text-visual .rich-editor-content li,
+.reader-mark-text-visual .rich-editor-content blockquote {
+  color: inherit !important;
+}
+.pdf-text-color-palette {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 5px;
+  padding-left: 7px;
+  border-left: 1px solid var(--border);
+  color: var(--muted);
+}
+.pdf-text-color-swatch {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  padding: 0;
+  border: 1px solid rgba(12,14,12,.5);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(234,235,234,.16);
+  cursor: pointer;
+}
+.pdf-text-color-swatch.active {
+  outline: 2px solid #d8323c;
+  outline-offset: 2px;
+}
+.pdf-text-color-custom {
+  width: 23px;
+  height: 23px;
+  flex: 0 0 23px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+}
+.pdf-text-color-custom::-webkit-color-swatch-wrapper { padding: 0; }
+.pdf-text-color-custom::-webkit-color-swatch { border: 0; border-radius: 3px; }
+@media (max-width: 720px) {
+  .pdf-text-color-palette { flex-wrap: wrap; margin-left: 0; padding-left: 0; border-left: 0; }
+}
+
+/* Give the Knowledge browser and note lists the same layered depth as Library.
+   The canvas graph itself intentionally keeps its own visual system unchanged. */
+.knowledge-page {
+  background:
+    radial-gradient(ellipse at 8% 0%, rgba(216,50,60,.12), transparent 34%),
+    radial-gradient(ellipse at 92% 16%, rgba(234,235,234,.045), transparent 36%),
+    #0c0e0c;
+}
+.knowledge-header {
+  border-bottom-color: rgba(234,235,234,.16);
+}
+.knowledge-header-stats > div {
+  border-color: rgba(234,235,234,.16);
+  background: linear-gradient(145deg, rgba(234,235,234,.055), rgba(234,235,234,.02));
+  box-shadow: 0 8px 22px rgba(12,14,12,.24), inset 0 1px rgba(234,235,234,.04);
+}
+.knowledge-tabs {
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid rgba(234,235,234,.13);
+  border-radius: 11px;
+  background: rgba(234,235,234,.025);
+}
+.knowledge-tab {
+  min-height: 37px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-bottom: 1px solid transparent;
+  border-radius: 8px;
+  color: rgba(234,235,234,.68);
+  transition: background .16s ease, color .16s ease, border-color .16s ease;
+}
+.knowledge-tab:hover {
+  background: rgba(234,235,234,.045);
+  color: #eaebea;
+}
+.knowledge-tab.active {
+  border-color: rgba(216,50,60,.34);
+  background: linear-gradient(135deg, rgba(216,50,60,.18), rgba(216,50,60,.07));
+  color: #eaebea;
+  box-shadow: inset 0 1px rgba(234,235,234,.035), 0 4px 14px rgba(12,14,12,.18);
+}
+.knowledge-tag-card {
+  position: relative;
+  overflow: hidden;
+  border-color: rgba(234,235,234,.15);
+  background: linear-gradient(145deg, rgba(234,235,234,.045), rgba(234,235,234,.015));
+  box-shadow: 0 8px 22px rgba(12,14,12,.22), inset 0 1px rgba(234,235,234,.04);
+  transition: transform .16s ease, border-color .16s ease, background .16s ease, box-shadow .16s ease;
+}
+.knowledge-tag-card::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 3px;
+  height: 100%;
+  background: #d8323c;
+  opacity: .7;
+  content: "";
+}
+.knowledge-tag-card:hover {
+  border-color: rgba(216,50,60,.48);
+  background: linear-gradient(145deg, rgba(216,50,60,.1), rgba(234,235,234,.02));
+  box-shadow: 0 12px 27px rgba(12,14,12,.3), 0 0 0 1px rgba(216,50,60,.06);
+  transform: translateY(-2px);
+}
+.knowledge-tag-card-name {
+  color: #eaebea;
+  font-size: 14px;
+  letter-spacing: -.015em;
+}
+.knowledge-tag-card > span:last-child,
+.knowledge-section-heading p,
+.knowledge-section-heading > span {
+  color: rgba(234,235,234,.58);
+}
+.knowledge-occurrence-card {
+  border-color: rgba(234,235,234,.14);
+  background: linear-gradient(115deg, rgba(234,235,234,.04), rgba(234,235,234,.015));
+  box-shadow: 0 7px 20px rgba(12,14,12,.2);
+  transition: border-color .16s ease, background .16s ease, transform .16s ease;
+}
+.knowledge-occurrence-card:hover {
+  border-color: rgba(216,50,60,.45);
+  background: linear-gradient(115deg, rgba(216,50,60,.09), rgba(234,235,234,.02));
+  transform: translateY(-1px);
+}
+.knowledge-source-icon.pin,
+.knowledge-source-icon.text,
+.knowledge-source-icon.note {
+  border: 1px solid rgba(216,50,60,.2);
+  background: rgba(216,50,60,.075);
+  color: #d8323c;
+}
+.knowledge-occurrence-copy small,
+.knowledge-occurrence-copy > span {
+  color: rgba(234,235,234,.65);
+}
+.knowledge-tag-search-result {
+  border-color: rgba(234,235,234,.14);
+  background: rgba(234,235,234,.025);
+}
+.knowledge-tag-search-result:hover {
+  border-color: rgba(216,50,60,.42);
+  background: rgba(216,50,60,.06);
+}
+.knowledge-notes-sidebar,
+.knowledge-note-editor {
+  border-color: rgba(234,235,234,.15);
+  background: linear-gradient(145deg, rgba(234,235,234,.045), rgba(234,235,234,.015));
+  box-shadow: 0 12px 32px rgba(12,14,12,.24), inset 0 1px rgba(234,235,234,.035);
+}
+.knowledge-note-list-item {
+  border-color: rgba(234,235,234,.12);
+  background: rgba(12,14,12,.46);
+}
+.knowledge-note-list-item:hover,
+.knowledge-note-list-item.active {
+  border-color: rgba(216,50,60,.42);
+  background: rgba(216,50,60,.07);
+}
+.knowledge-note-empty {
+  background: radial-gradient(ellipse at 50% 42%, rgba(216,50,60,.075), transparent 62%);
+}
