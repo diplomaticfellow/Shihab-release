@@ -15,7 +15,8 @@ import { clampMarkPoint } from "../utils/pdfMarks";
 import { getLocalPDFJSAssetUrls } from "../utils/pdfjsAssets";
 import { RichTextEditor } from "./RichTextEditor";
 import { plainTextToRichHtml, richHtmlToPlainText } from "./knowledgeMarks";
-import type { NoteReferenceOption, PinReferenceOption } from "../utils/knowledge";
+import type { PinReferenceOption } from "../utils/knowledge";
+import type { NoteReferenceOption } from "../utils/standaloneNotes";
 
 type MarkTool = "select" | "highlight" | "underline" | "bracket" | "area" | PDFMarkSymbol | "text";
 type NewPDFMark = Omit<PDFMark, "id" | "createdAt" | "updatedAt">;
