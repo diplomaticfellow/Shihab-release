@@ -236,6 +236,28 @@ async fn list_library_documents(app: AppHandle) -> Result<Vec<LibraryDocument>, 
         .map_err(|error| error.to_string())?
 }
 
+fn remove_library_document(root: &Path, id: &str) -> Result<(), String> {
+    let id = safe_id(id)?;
+    let folder = root.join("documents").join(id);
+    if !folder.is_dir() || !folder.join("document.json").is_file() {
+        return Err("This PDF is no longer present in the selected library.".to_string());
+    }
+    // Delete only the selected document's own directory; never accept a path from the UI.
+    fs::remove_dir_all(&folder).map_err(|error| format!("Could not remove this PDF from the library: {error}"))?;
+    // Rebuild the index from remaining per-document metadata after the deletion.
+    let _ = read_index(root)?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn delete_library_document(app: AppHandle, id: String) -> Result<(), String> {
+    let id = safe_id(&id)?.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = library_root(&app)?;
+        remove_library_document(&root, &id)
+    }).await.map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 async fn save_library_document(
     app: AppHandle,
@@ -563,6 +585,7 @@ pub fn run() {
             get_library_root,
             set_library_root,
             list_library_documents,
+            delete_library_document,
             save_library_document,
             begin_library_document_upload,
             begin_library_reading_copy_upload,
@@ -601,6 +624,33 @@ mod tests {
         assert!(safe_id("../outside").is_err());
         assert!(safe_id("nested/path").is_err());
         assert!(safe_id("").is_err());
+    }
+
+    #[test]
+    fn deleting_a_library_document_removes_only_its_folder_and_index_entry() {
+        let directory = tempdir().expect("temporary directory");
+        let root = directory.path();
+        let first = root.join("documents").join("doc-123");
+        let second = root.join("documents").join("doc-456");
+        fs::create_dir_all(&first).expect("create first document");
+        fs::create_dir_all(&second).expect("create second document");
+        fs::write(first.join("original.pdf"), b"%PDF-1.7 first").expect("write first PDF");
+        fs::write(second.join("original.pdf"), b"%PDF-1.7 second").expect("write second PDF");
+        write_json_safely(&first.join("document.json"), &LibraryDocument { id: "doc-123".into(), name: "First.pdf".into(), added_at: 1 }).expect("write first metadata");
+        write_json_safely(&second.join("document.json"), &LibraryDocument { id: "doc-456".into(), name: "Second.pdf".into(), added_at: 2 }).expect("write second metadata");
+        write_json_safely(&index_path(root), &vec![
+            LibraryDocument { id: "doc-123".into(), name: "First.pdf".into(), added_at: 1 },
+            LibraryDocument { id: "doc-456".into(), name: "Second.pdf".into(), added_at: 2 },
+        ]).expect("write index");
+
+        remove_library_document(root, "doc-123").expect("delete first document");
+
+        assert!(!first.exists());
+        assert!(second.join("original.pdf").is_file());
+        let remaining = read_index(root).expect("read remaining index");
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].id, "doc-456");
+        assert!(remove_library_document(root, "../outside").is_err());
     }
 
     #[test]
