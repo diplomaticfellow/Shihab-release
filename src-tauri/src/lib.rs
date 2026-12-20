@@ -290,6 +290,31 @@ async fn save_document_study_data(
 }
 
 
+
+#[tauri::command]
+async fn load_library_notes(app: AppHandle) -> Result<Vec<Value>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = library_root(&app)?.join("knowledge-notes.json");
+        if !path.exists() {
+            return Ok(Vec::new());
+        }
+        let raw = fs::read_to_string(path).map_err(|e| e.to_string())?;
+        serde_json::from_str(&raw).map_err(|e| format!("Could not read standalone notes: {e}"))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn save_library_notes(app: AppHandle, notes: Vec<Value>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = library_root(&app)?.join("knowledge-notes.json");
+        write_json_safely(&path, &notes)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 async fn write_study_backup(path: String, bytes: Vec<u8>) -> Result<(), String> {
     let output = PathBuf::from(path);
@@ -318,6 +343,8 @@ pub fn run() {
             read_library_pdf,
             load_document_study_data,
             save_document_study_data,
+            load_library_notes,
+            save_library_notes,
             write_study_backup
         ])
         .run(tauri::generate_context!())
