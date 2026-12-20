@@ -39,8 +39,6 @@ async function renderPageToJpeg(
  canvas.height=Math.max(1,Math.ceil(viewport.height));
  const context=canvas.getContext("2d",{alpha:false});
  if(!context)throw new Error("Your browser could not create a canvas for PDF rendering.");
- context.fillStyle="#ffffff";
- context.fillRect(0,0,canvas.width,canvas.height);
  try{
   await page.render({canvas,canvasContext:context,viewport,background:"#ffffff"}).promise;
   const jpeg=await canvasToJpeg(canvas,.88);
