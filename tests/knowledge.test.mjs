@@ -59,4 +59,5 @@ test("pin reference suggestions include notes from the entire library", () => {
   assert.equal(options.length, 1);
   assert.match(options[0].label, /Pin 3/);
   assert.match(options[0].searchText, /Tawheed/);
+  assert.match(options[0].searchText, /Pin 3/);
 });
