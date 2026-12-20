@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 
 export interface NativeLibraryDocument {
   id: string;
@@ -95,4 +95,17 @@ export function saveNativeStudyData(
     if (pendingStudyWrites.get(id) === next) pendingStudyWrites.delete(id);
   }).catch(() => undefined);
   return next;
+}
+
+
+export async function writeNativeStudyBackup(blob: Blob): Promise<boolean> {
+  const path = await save({
+    title: "Export Study Lab backup",
+    defaultPath: "Study-Lab-Backup.studybackup",
+    filters: [{ name: "Study Lab backup", extensions: ["studybackup"] }]
+  });
+  if (!path) return false;
+  const bytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
+  await invoke<void>("write_study_backup", { path, bytes });
+  return true;
 }
