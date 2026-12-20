@@ -1,14 +1,14 @@
-# Study Lab
+# Shihab
 
 A deliberately small PDF study workspace. Read original PDFs, annotate page content, and attach one study note to each numbered pin. General PDF annotations and pin-linked notes are separate systems.
 
 ## The workflow
 
-1. Upload a PDF. Study Lab preserves the original PDF and displays it directly with PDF.js; the import does not rasterize or rewrite the source file.
+1. Upload a PDF. Shihab preserves the original PDF and displays it directly with PDF.js; the import does not rasterize or rewrite the source file.
 2. Open a PDF in the continuous vertical reader. Scroll through pages naturally, use the zoom controls, or pinch on a supported desktop trackpad to zoom (50%–400%).
 3. Use the annotation toolbar for highlights, underlines, brackets, revision symbols, inline text, images and area markers. Select any annotation to move or resize it. Optional locks are available for text, image, highlight, bracket and area annotations.
 4. Select the **Text** tool and click the page to place text directly on the PDF. Type in place; double-click an existing text object to edit it. Formatting controls appear only while a text object is selected.
-5. Choose **Add numbered pin** and click a page location to create a numbered study-note pin. Study Lab assigns the next number and opens that pin's note editor.
+5. Choose **Add numbered pin** and click a page location to create a numbered study-note pin. Shihab assigns the next number and opens that pin's note editor.
 6. Format pin notes with headings, bold, italic, underline, strikethrough, highlighting, quotes, lists, undo and redo. Clicking the pin later opens the formatted note in read-only mode; choose **Edit note** to change it.
 7. Search the Library's global search field to find pin-note text, standalone notes, annotation text, annotation labels and hashtags. Use **Knowledge** to browse standalone notes, tag backlinks and the graph. Printed words on PDF pages are not indexed.
 
@@ -39,7 +39,7 @@ Available page annotations:
 - Free-text annotations and inserted image annotations.
 - Annotation text, standalone notes and labels are included in search. PDF page words are not.
 
-Older annotations saved by the previous Study Lab version are migrated into the annotation layer when the PDF is opened. Legacy pins are migrated separately into the numbered-pin note system. Old browser data is not destructively erased during migration.
+Older annotations saved by the previous Shihab version are migrated into the annotation layer when the PDF is opened. Legacy pins are migrated separately into the numbered-pin note system. Old browser data is not destructively erased during migration.
 
 ## Numbered pins and notes
 
@@ -59,7 +59,7 @@ Tags and links are library-wide. Existing-tag search and linked references work 
 - Filter node types, zoom and pan the graph, set a colour for each node group, and assign individual colours to tags. Colour preferences are stored locally.
 - The Library's global search also returns matching hashtags alongside note and annotation results.
 
-The graph is built from Study Lab notes, text snippets, tags and explicit pin references. It does not index words printed on the PDF pages.
+The graph is built from Shihab notes, text snippets, tags and explicit pin references. It does not index words printed on the PDF pages.
 
 ## Local-first desktop library
 
@@ -69,7 +69,7 @@ The Windows desktop application uses a user-selected library folder. Each docume
 - `study.json`: numbered pin notes, PDF annotation geometry/content and the next pin number.
 - `library-index.json`: the library's document list.
 
-The selected library folder is remembered in the application's per-user configuration. The library itself consists of ordinary files and can be copied or backed up using File Explorer. Standalone notes are stored in `knowledge-notes.json`. Study Lab does not upload PDFs or study notes to a Study Lab server.
+The selected library folder is remembered in the application's per-user configuration. The library itself consists of ordinary files and can be copied or backed up using File Explorer. Standalone notes are stored in `knowledge-notes.json`. Shihab does not upload PDFs or study notes to a Shihab server.
 
 The Library also provides a portable `.studybackup` export and restore workflow. It includes original PDFs, reader copies, per-document study data and standalone notes. Restore adds the archive's documents and notes to the currently selected library; it does not overwrite existing documents.
 
@@ -77,7 +77,7 @@ Metadata and PDF writes use temporary-file replacement. Native PDF upload and re
 
 ## Windows desktop application
 
-Study Lab is a Windows-first Tauri 2 desktop application. It reuses the React/TypeScript interface, PDF reader and annotation tools inside a native, resizable window. The window starts at 1440 × 920, has a 720 × 520 minimum size and retains responsive frontend breakpoints.
+Shihab is a Windows-first Tauri 2 desktop application. It reuses the React/TypeScript interface, PDF reader and annotation tools inside a native, resizable window. The window starts at 1440 × 920, has a 720 × 520 minimum size and retains responsive frontend breakpoints.
 
 ### Run the browser development version
 
