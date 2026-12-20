@@ -47,32 +47,39 @@ export function richHtmlToMarkdown(html: string): string {
   if (typeof DOMParser === "undefined") {
     return (html || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/gi, " ")
       .replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
-      .replace(/\\s+/g, " ").trim();
+      .replace(/\s+/g, " ").trim();
   }
   const document = new DOMParser().parseFromString(html || "", "text/html");
-
+  const newline = "\n";
+  const inlineCode = String.fromCharCode(96);
+  const fence = inlineCode.repeat(3);
   const render = (node: Node): string => {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent || "";
     if (!(node instanceof HTMLElement)) return Array.from(node.childNodes).map(render).join("");
     const children = Array.from(node.childNodes).map(render).join("");
     switch (node.tagName) {
-      case "BR": return "\\n";
-      case "H1": return "# " + children.trim() + "\\n\\n";
-      case "H2": return "## " + children.trim() + "\\n\\n";
-      case "H3": return "### " + children.trim() + "\\n\\n";
-      case "P": return children.trim() ? children.trim() + "\\n\\n" : "";
+      case "BR": return newline;
+      case "H1": return "# " + children.trim() + newline + newline;
+      case "H2": return "## " + children.trim() + newline + newline;
+      case "H3": return "### " + children.trim() + newline + newline;
+      case "P": return children.trim() ? children.trim() + newline + newline : "";
       case "STRONG": case "B": return "**" + children + "**";
       case "EM": case "I": return "*" + children + "*";
       case "S": case "DEL": return "~~" + children + "~~";
-      case "BLOCKQUOTE": return children.trim().split("\\n").map(line => line ? "> " + line : ">").join("\\n") + "\\n\\n";
-      case "CODE": return "`" + children.replace(/`/g, "\\\\`") + "`";
-      case "PRE": return "```\\n" + node.textContent + "\\n```\\n\\n";
-      case "UL": return Array.from(node.children).filter(child => child.tagName === "LI")
-        .map(child => "- " + Array.from(child.childNodes).map(render).join("").trim().replace(/\\n/g, "\\n  ") + "\\n")
-        .join("") + "\\n";
-      case "OL": return Array.from(node.children).filter(child => child.tagName === "LI")
-        .map((child, index) => (index + 1) + ". " + Array.from(child.childNodes).map(render).join("").trim().replace(/\\n/g, "\\n   ") + "\\n")
-        .join("") + "\\n";
+      case "BLOCKQUOTE":
+        return children.trim().split(newline).map(line => line ? "> " + line : ">").join(newline) + newline + newline;
+      case "CODE":
+        return inlineCode + children.split(inlineCode).join(String.fromCharCode(92) + inlineCode) + inlineCode;
+      case "PRE":
+        return fence + newline + (node.textContent || "") + newline + fence + newline + newline;
+      case "UL":
+        return Array.from(node.children).filter(child => child.tagName === "LI")
+          .map(child => "- " + Array.from(child.childNodes).map(render).join("").trim().replace(/\n/g, "\n  ") + newline)
+          .join("") + newline;
+      case "OL":
+        return Array.from(node.children).filter(child => child.tagName === "LI")
+          .map((child, index) => (index + 1) + ". " + Array.from(child.childNodes).map(render).join("").trim().replace(/\n/g, "\n   ") + newline)
+          .join("") + newline;
       case "LI": return children;
       case "SPAN":
         if (node.hasAttribute("data-note-ref")) return node.dataset.noteLabel || "[[" + children + "]]";
@@ -83,14 +90,15 @@ export function richHtmlToMarkdown(html: string): string {
   };
 
   return Array.from(document.body.childNodes).map(render).join("")
-    .replace(/[ \\t]+\\n/g, "\\n")
-    .replace(/\\n{3,}/g, "\\n\\n")
-    .trim() + "\\n";
+    .replace(/[ \t]+\n/g, newline)
+    .replace(/\n{3,}/g, newline + newline)
+    .trim() + newline;
 }
 
 export function markdownFilename(title: string): string {
   const safe = (title || "Untitled note").normalize("NFKC")
-    .replace(/[<>:"/\\\\|?*\\x00-\\x1F]/g, "-")
-    .replace(/\\s+/g, " ").trim();
+    .replace(/[<>:"/\\|?*\x00-\x1F]/g, "-")
+    .replace(/\s+/g, " ").trim();
   return (safe || "Untitled note").slice(0, 100) + ".md";
 }
+
