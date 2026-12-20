@@ -27,6 +27,7 @@ interface Props {
   title: string;
   pdfUrl: string;
   pageNumber: number;
+  initialMarkId?: string | null;
   onPageChange: (page: number) => void;
   pins: StudyPin[];
   isAddingPin: boolean;
@@ -277,6 +278,8 @@ function PageSurface({
     if (mark.locked) return;
     const target = event.target as HTMLElement;
     if (target.closest("[contenteditable=true]")) return;
+    const tagOrReference = target.closest("[data-study-tag], [data-pin-ref]");
+    if (mark.type === "text" && tagOrReference && editingTextMarkId !== mark.id) return;
     const handle = target.closest("[data-resize-handle]")?.getAttribute("data-resize-handle") as Handle | null;
     const isTextDragHandle = !!target.closest("[data-text-drag-handle]");
     // A normal click enters text editing. The explicit grip moves the box.
@@ -486,7 +489,7 @@ function PageSurface({
 }
 
 export function PDFReader({
-  title, pdfUrl, pageNumber, onPageChange, pins, isAddingPin, onToggleAddPin, onPlacePin, onOpenPin,
+  title, pdfUrl, pageNumber, initialMarkId = null, onPageChange, pins, isAddingPin, onToggleAddPin, onPlacePin, onOpenPin,
   marks, onAddMark, onUpdateMark, onDeleteMark, onDeleteAllMarks, onBack, onRebuildReadingCopy, pinOptions = [], onOpenTag, onNavigatePinReference
 }: Props) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -503,10 +506,12 @@ export function PDFReader({
   const [activeTool, setActiveTool] = useState<MarkTool>("select");
   const [activeColor, setActiveColor] = useState<string>(COLORS[0]);
   const [starCount, setStarCount] = useState(1);
-  const [selectedMarkId, setSelectedMarkId] = useState<string | null>(null);
+  const [selectedMarkId, setSelectedMarkId] = useState<string | null>(initialMarkId);
   const [showRevisionGuide, setShowRevisionGuide] = useState(false);
   const [revisionFilter, setRevisionFilter] = useState<RevisionFilter>("tick");
   const [exporting, setExporting] = useState(false);
+
+  useEffect(() => { setSelectedMarkId(initialMarkId); }, [initialMarkId]);
 
   useEffect(() => {
     let cancelled = false;
