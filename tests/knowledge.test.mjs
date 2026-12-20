@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { renameHashtagInPlainText } from "../src/components/knowledgeMarks.ts";
 import {
   buildKnowledgeGraph,
   buildKnowledgeIndex,
@@ -75,4 +76,16 @@ test("standalone notes contribute tags and cross-note references to the knowledg
   const graph = buildKnowledgeGraph([], {}, {}, index);
   assert.ok(graph.nodes.some(node => node.type === "note" && node.noteId === "note-a"));
   assert.ok(graph.edges.some(edge => edge.type === "reference" && edge.source === "note:note-a" && edge.target === "note:note-b"));
+});
+
+
+test("hashtag rename updates matching tags without touching embedded hashes", () => {
+  assert.equal(
+    renameHashtagInPlainText("Explain #Tawheed, #العَقِيدَة and C#.", "العقيدة", "Aqeedah"),
+    "Explain #Tawheed, #Aqeedah and C#."
+  );
+  assert.equal(
+    renameHashtagInPlainText("Use #Tawheed and #tawheed again", "Tawheed", "IslamicAqeedah"),
+    "Use #IslamicAqeedah and #IslamicAqeedah again"
+  );
 });
