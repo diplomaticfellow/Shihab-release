@@ -1,0 +1,41 @@
+# Shihab production architecture
+
+This document records the agreed first-release decisions. It is the source of truth for implementation planning; it does not imply that deferred features are already implemented.
+
+## Product and platforms
+- Product name: Shihab (شهاب).
+- First release: Windows desktop application only.
+- The public website and source repository are hosted separately. There is no browser-based application in the release scope.
+- The existing Tauri desktop application remains the product runtime.
+
+## Storage and identity
+- Local library: no account and no sign-in. Documents and study data remain in a user-selected local folder.
+- Google Drive library: Google sign-in and explicit Drive authorization are required. The user owns the Drive storage.
+- Use the narrowest practical Google Drive permission. Prefer a dedicated, user-visible `Shihab Library` folder. Do not request broad access to the user's entire Drive without a demonstrated requirement.
+- No Shihab-hosted PDF, annotation, pin-note or standalone-note storage.
+- Do not create a central user-account database for local users.
+- Do not add mandatory telemetry. Usage indicators are GitHub release asset download counts and the available GitHub repository traffic data. Downloads are not unique users.
+
+## Privacy
+- Do not transmit PDF content, filenames, notes, annotations, tags, extracted text or reading activity for analytics.
+- Explain the difference between local storage and Google Drive authorization clearly during onboarding.
+- Keep Google identity tokens and Drive permissions local to the authenticated Drive workflow; never expose credentials in logs.
+- Provide a clear disconnect/revoke flow for Google Drive.
+
+## Languages
+- Initial interface languages: English and Arabic.
+- Localization must cover all application-owned interface strings, including dialogs, tooltips, validation, errors, onboarding, settings and accessibility labels.
+- Arabic requires correct RTL layout, direction-aware spacing, suitable fonts and mixed Arabic/Latin text handling.
+- PDF content remains in its source language and is not translated by the interface localization system.
+
+## Website and repository hosting
+- GitHub remains the source-code repository, issue tracker, CI system and release asset host.
+- Cloudflare Pages (or Cloudflare's recommended static-assets deployment path) is the preferred public website host, connected to the GitHub repository.
+- The website is static for the initial release. Avoid adding server-side features or paid services merely for analytics.
+- Do not configure paid plans, automatic upgrades or billing-based fallbacks. Treat free-tier limits as operational constraints, not guarantees of unlimited service.
+
+## Release safety
+- Keep the existing Windows desktop branch and open draft PR unmerged until production foundations and Windows QA are complete.
+- Preserve existing local library formats and storage keys during rebranding.
+- The Shihab brand name must not cause an application-data migration or loss of existing user libraries.
+- Replace the bundled Windows executable icon only after generating and validating the required ICO asset from the supplied brand artwork.
