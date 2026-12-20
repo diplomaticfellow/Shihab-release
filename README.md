@@ -112,3 +112,11 @@ npm run desktop:build
 ```
 
 GitHub Actions also compiles the Windows executable. Manual installation and runtime QA on a physical Windows machine are still required.
+
+## Project and release documentation
+
+- [First-release checklist](docs/release-checklist.md)
+- [Windows installer acceptance checklist](docs/windows-qa-checklist.md)
+- [Contributing guide](CONTRIBUTING.md)
+- [Security reporting](SECURITY.md)
+
