@@ -72,7 +72,7 @@ export function decoratePlainHashtags(value: string): string {
     if (node.parentElement?.closest("a,code,pre,span[data-study-tag],span[data-pin-ref]")) continue;
     if (/#\p{L}|#\p{N}/u.test(node.data)) nodes.push(node);
   }
-  const pattern = /(?<![\p{L}\p{N}_#])#([\p{L}\p{N}][\p{L}\p{N}_/-]*)/gu;
+  const pattern = /(?<![\p{L}\p{N}_#])#([\p{L}\p{N}][\p{L}\p{N}\p{M}_/-]*)/gu;
   for (const node of nodes) {
     const text = node.data;
     const fragment = document.createDocumentFragment();
