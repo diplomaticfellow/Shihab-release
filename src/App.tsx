@@ -1184,7 +1184,7 @@ function App() {
               ) : (
                 <>
                   <div className="knowledge-section-heading">
-                    <div><h2>Tags in your library</h2><p>Every hashtag in a pin note or PDF text snippet is indexed here.</p></div>
+                    <div><h2>Tags in your library</h2><p>Every hashtag in a pin note, PDF text snippet or standalone note is indexed here.</p></div>
                     <span>{filteredKnowledgeTags.length} shown</span>
                   </div>
                   {filteredKnowledgeTags.length ? (
@@ -1196,7 +1196,7 @@ function App() {
                         </button>
                       ))}
                     </div>
-                  ) : <div className="empty-state">{knowledgeIndex.tags.length ? "No tags match your search." : "No hashtags yet. Add #Tawheed to a pin note or PDF text snippet, then press Space."}</div>}
+                  ) : <div className="empty-state">{knowledgeIndex.tags.length ? "No tags match your search." : "No hashtags yet. Add #Tawheed to a pin note, PDF text snippet or standalone note, then press Space."}</div>}
                 </>
               )}
             </section>
@@ -1375,7 +1375,7 @@ function App() {
 
           <section className="library-section pin-search-section">
             <div className="section-heading">
-              <div><h2>Search the library</h2><p>Find pin notes, PDF text snippets and hashtags across every book.</p></div>
+              <div><h2>Search the library</h2><p>Find pin notes, standalone notes, PDF text snippets and hashtags across your library.</p></div>
             </div>
             <div className="search-field">
               <Search size={17}/>
