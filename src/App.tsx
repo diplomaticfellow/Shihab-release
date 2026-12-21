@@ -552,13 +552,18 @@ function App() {
     }
     if (action !== "create" && !folder) return;
 
+    const created = action === "create" ? { id: uid(), name: cleanName, parentId } satisfies StudyFolder : null;
+    if (action === "create" && created) {
+      if (scope === "pdf") setSelectedPdfFolderId(created.id);
+      else { setSelectedNoteFolderId(created.id); setSelectedNoteId(null); }
+    }
+    if (action === "delete" && folder) {
+      if (scope === "pdf" && selectedPdfFolderId === folder.id) setSelectedPdfFolderId(folder.parentId);
+      if (scope === "note" && selectedNoteFolderId === folder.id) setSelectedNoteFolderId(folder.parentId);
+    }
+
     const update = (current: FolderCollection): FolderCollection => {
-      if (action === "create") {
-        const created: StudyFolder = { id: uid(), name: cleanName, parentId };
-        if (scope === "pdf") setSelectedPdfFolderId(created.id);
-        else { setSelectedNoteFolderId(created.id); setSelectedNoteId(null); }
-        return { ...current, folders: [...current.folders, created] };
-      }
+      if (action === "create" && created) return { ...current, folders: [...current.folders, created] };
       if (action === "rename" && folder) {
         return { ...current, folders: current.folders.map(item => item.id === folder.id ? { ...item, name: cleanName } : item) };
       }
@@ -568,8 +573,6 @@ function App() {
           const destination = assignedFolder === folder.id ? folder.parentId : assignedFolder;
           if (destination) assignments[itemId] = destination;
         }
-        if (scope === "pdf" && selectedPdfFolderId === folder.id) setSelectedPdfFolderId(folder.parentId);
-        if (scope === "note" && selectedNoteFolderId === folder.id) setSelectedNoteFolderId(folder.parentId);
         return {
           folders: current.folders.filter(item => item.id !== folder.id).map(item => item.parentId === folder.id ? { ...item, parentId: folder.parentId } : item),
           assignments
