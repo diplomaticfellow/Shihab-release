@@ -28,6 +28,11 @@ This document records the agreed first-release decisions. It is the source of tr
 - Arabic requires correct RTL layout, direction-aware spacing, suitable fonts and mixed Arabic/Latin text handling.
 - PDF content remains in its source language and is not translated by the interface localization system.
 
+## Touchpad zoom
+- The continuous PDF reader supports trackpad pinch-to-zoom in the reader itself, anchored around the gesture pointer. Windows Precision Touchpad pinch gestures are handled through the Ctrl-modified wheel event delivered by Chromium/WebView2.
+- Touchscreen pointer pinch remains supported separately. Toolbar zoom buttons and Ctrl+scroll remain available as alternatives; no per-document setup is required.
+- The implementation must prevent the browser window from interpreting the gesture as page-level zoom. Verify this on physical Windows Precision Touchpad hardware before release.
+
 ## Folder organisation
 - PDF documents and standalone knowledge notes have separate folder trees.
 - Folders may be nested. Each PDF or standalone note belongs to at most one folder; unassigned items remain in Unfiled.
@@ -56,6 +61,7 @@ This document records the agreed first-release decisions. It is the source of tr
 - A newly imported document must not be added to the Library unless the prepared reading copy is successfully persisted. On failure, keep the source file untouched and clean up any incomplete native library record. Existing legacy documents without a reading copy must open their stored original directly rather than rasterizing during open.
 - Existing libraries created by earlier versions are upgraded lazily the first time each document is opened. The native backend records a reading-copy version marker; browser-local records use a version field in IndexedDB.
 - Keep rendering batches bounded and avoid loading all rendered pages into canvases simultaneously. Correctness and memory safety take priority over aggressive parallelism.
+- Native import transfers PDF chunks through raw binary Tauri IPC requests to avoid serializing each byte as a JSON number. Keep chunk sizes bounded and validate the document ID, target file and write offset in Rust.
 
 
 ## Fast opening of prepared PDFs

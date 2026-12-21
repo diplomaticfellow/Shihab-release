@@ -1,36 +1,55 @@
 # First-release checklist
 
-This file describes work required to turn the current Windows-first local PDF study workspace into a distributable desktop application. It is not a roadmap for post-release research features.
+This checklist tracks actual release blockers for the Windows-first Shihab desktop application. A checked item means the implementation or decision is complete; physical Windows acceptance is recorded separately.
 
-## Decisions required
+## Product decisions
 
-- [ ] Product name and whether "Study Lab" is retained as a working name.
-- [ ] Visual identity: logo, app icon, colours, typography and website art direction.
-- [ ] Licence and whether the source repository is intended to be open-source.
-- [ ] Supported launch platforms: Windows only, or Windows first with macOS/Linux later.
-- [ ] Installer distribution: GitHub Releases only or a dedicated domain/download site.
-- [ ] Windows code-signing budget and whether unsigned installers are acceptable for the first beta.
-- [ ] Whether to publish as a free application, paid application, or free initial release with no monetisation.
+- [x] Product name: Shihab (شهاب).
+- [x] Initial launch platform: Windows desktop only.
+- [x] Existing Shihab logo, dark/crimson visual identity and Library dashboard direction are selected. Preserve the approved opening screen; do not redesign it during release hardening.
+- [x] Local library mode is account-free and stores data in a folder controlled by the user.
+- [x] Optional Google Drive storage is approved; Google sign-in is required only for users who choose that storage mode.
+- [x] No central Shihab user database, mandatory telemetry, paid backend, automatic billing or paid fallback.
+- [ ] Final open-source licence / source publication decision.
+- [ ] Code-signing decision and budget for Windows installers.
+- [ ] Public website domain and download/support contact.
+- [ ] Final distribution and monetisation policy.
 
 ## Engineering and release
 
-- [x] Tauri 2 desktop wrapper.
-- [x] Native local library folder and file persistence.
-- [x] Portable library backup/restore.
+- [x] Tauri 2 desktop wrapper and native local library persistence.
+- [x] Preserve original PDFs and automatically create separate image-based reading copies during import.
+- [x] Range-based PDF opening and virtualized long-document reader.
+- [x] Multi-file PDF selection and sequential bounded import.
+- [x] Native PDF upload now uses raw binary IPC rather than JSON number arrays.
+- [x] Trackpad pinch-to-zoom wired at the reader level for every PDF; physical hardware verification remains outstanding.
+- [x] Nested PDF folders and separate nested standalone-note folders.
+- [x] Single-folder membership, Unfiled state, move/rename/delete actions and folder-safe deletion semantics.
+- [x] Folder trees and assignments included in portable backup/restore.
+- [x] Portable library backup/restore and standalone Markdown export.
 - [x] NSIS and MSI installer targets declared in Tauri configuration.
-- [x] CI workflow now builds both Windows installer formats.
+- [x] CI workflow builds both Windows installer formats.
 - [x] Tag-triggered GitHub release workflow creates a draft release with installers attached.
-- [ ] Add a reproducible npm dependency lockfile.
-- [ ] Finalize the product icon set and installer metadata after product naming is approved.
-- [ ] First-run onboarding and the main Library dashboard refresh.
-- [ ] Test install, upgrade, uninstall and reinstall on real Windows 10/11 machines.
-- [ ] Test offline startup, WebView2, display scaling, PDF import, local persistence and backup restore on Windows.
-- [ ] Website with product overview, screenshots, requirements, privacy/support details and downloads.
-- [ ] Release notes and final licence decision.
-- [x] Initial security reporting and contribution guidance.
+- [ ] Add and commit a reproducible npm dependency lockfile.
+- [ ] Implement optional Google Drive OAuth, user-owned Drive folder storage, reconnect/disconnect and error recovery.
+- [ ] Complete English/Arabic localization, settings and right-to-left layout.
+- [ ] Complete first-run onboarding for local storage and optional Drive storage without adding friction to local-only users.
+- [ ] Validate the Windows product icon/installer metadata against the supplied brand artwork.
+- [ ] Website with product overview, screenshots, system requirements, privacy/support details and GitHub downloads.
+- [ ] Release notes and final licence.
+
+## Physical Windows acceptance
+
+- [ ] Install, upgrade, uninstall and reinstall on real Windows 10/11 machines.
+- [ ] Offline startup, WebView2 runtime, display scaling, folder permissions and local persistence.
+- [ ] Import one PDF and multiple PDFs; test large books, progress, failure cleanup and original-file preservation.
+- [ ] Verify touchpad pinch zoom on physical Windows Precision Touchpad hardware, including pointer-anchored zoom and no browser-level zoom.
+- [ ] Verify PDF folder navigation, nested folders, move operations and folder deletion.
+- [ ] Verify standalone-note folder navigation and folder deletion.
+- [ ] Export and restore backups containing nested folders, PDFs, annotations, pins and linked notes.
 
 ## First-release scope
 
-The first release remains local-first and focused on PDF reading, annotations, numbered pins, standalone notes, nested PDF and note folders, tags, cross-references, the knowledge graph and portable backup/restore.
+The first release focuses on PDF reading, annotations, numbered pins, standalone notes, nested folders, tags, cross-references, the knowledge graph and portable backup/restore.
 
-OCR, spaced repetition, cloud synchronisation, accounts, analytics and expanded book/EPUB import workflows are outside this release.
+OCR, spaced repetition, the Library Revision Queue, analytics, EPUB import and hosted Shihab document storage remain outside the first release.
