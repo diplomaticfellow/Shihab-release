@@ -34,3 +34,22 @@ test("build and tag-release workflows use the committed lockfile and Shihab exec
   assert.match(release, /npm ci/);
   assert.match(release, /shihab\.exe/);
 });
+
+test("PDF zoom is scoped to the reader and dedicated pinch handlers are absent", () => {
+  const app = read("src/App.tsx");
+  const reader = read("src/components/PDFReader.tsx");
+  assert.match(app, /closest<HTMLElement>\("\.reader-scroll"\)/);
+  assert.match(app, /blockApplicationZoomShortcuts/);
+  assert.match(app, /zoomKeys = \["\+", "=", "-", "_", "0"\]/);
+  assert.match(reader, /shihab:ctrl-wheel-zoom/);
+  assert.doesNotMatch(app + reader, /shihab:trackpad-pinch|isTouchPinching|handleTouchPointerDownCapture/);
+});
+
+test("folder management uses in-app dialogs rather than native prompt and confirm popups", () => {
+  const app = read("src/App.tsx");
+  const styles = read("src/styles.css");
+  assert.match(app, /folder-action-dialog/);
+  assert.match(app, /commitFolderDialog/);
+  assert.doesNotMatch(app, /window\.(?:prompt|confirm)\(/);
+  assert.match(styles, /\.folder-action-dialog/);
+});
