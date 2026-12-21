@@ -13,6 +13,7 @@ import { MARK_MEANINGS } from "./pdfTypes";
 import { exportAnnotatedPdf } from "../utils/pdfExport";
 import { clampMarkPoint } from "../utils/pdfMarks";
 import { getLocalPDFJSAssetUrls } from "../utils/pdfjsAssets";
+import { readPDFRangeSourceBlob, type PDFRangeSource } from "../utils/pdfRangeSource";
 import { RichTextEditor } from "./RichTextEditor";
 import { plainTextToRichHtml, richHtmlToPlainText } from "./knowledgeMarks";
 import type { PinReferenceOption, TagSummary } from "../utils/knowledge";
@@ -73,7 +74,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 interface Props {
   title: string;
-  pdfUrl: string;
+  pdfSource: PDFRangeSource;
   pageNumber: number;
   initialMarkId?: string | null;
   onPageChange: (page: number) => void;
@@ -571,7 +572,7 @@ function PageSurface({
 }
 
 export function PDFReader({
-  title, pdfUrl, pageNumber, initialMarkId = null, onPageChange, pins, isAddingPin, onToggleAddPin, onPlacePin, onOpenPin,
+  title, pdfSource, pageNumber, initialMarkId = null, onPageChange, pins, isAddingPin, onToggleAddPin, onPlacePin, onOpenPin,
   marks, onAddMark, onUpdateMark, onDeleteMark, onDeleteAllMarks, onBack, pinOptions = [], noteOptions = [], tagOptions = [], onOpenTag, onNavigatePinReference, onNavigateNote
 }: Props) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -579,10 +580,10 @@ export function PDFReader({
   const zoomRef = useRef(1);
   const touchPointsRef = useRef<Map<number, TouchPoint>>(new Map());
   const pinchRef = useRef<PinchGesture | null>(null);
-  const pageRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const initialPage = useRef(pageNumber);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [pageSizes, setPageSizes] = useState<{ width: number; height: number }[]>([]);
+  const [pageWindow, setPageWindow] = useState({ start: 0, end: 10 });
   const [containerWidth, setContainerWidth] = useState(900);
   const [zoom, setZoom] = useState(1);
   const previousZoom = useRef(1);
@@ -614,8 +615,10 @@ export function PDFReader({
   useEffect(() => {
     let cancelled = false;
     let destroy: (() => Promise<void>) | undefined;
+    initialPage.current = pageNumber;
     setPdf(null);
     setPageSizes([]);
+    setPageWindow({ start: 0, end: 10 });
     setLoading(true);
     setError("");
     const load = async () => {
@@ -623,13 +626,47 @@ export function PDFReader({
         const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
         if (cancelled) return;
         pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-        const task = pdfjs.getDocument({ url: pdfUrl, ...getLocalPDFJSAssetUrls(), cMapPacked: true, useWorkerFetch: true, useSystemFonts: true, useWasm: true });
-        destroy = () => task.destroy();
-        const document = await task.promise;
-        if (cancelled) { await task.destroy(); return; }
-        // Only inspect the first page before showing the reader. Remaining
-        // page proxies and exact sizes are loaded on demand near the viewport.
-        const firstPage = await document.getPage(1);
+
+        let loadingTask: ReturnType<typeof pdfjs.getDocument> | null = null;
+        class StoredPDFRangeTransport extends pdfjs.PDFDataRangeTransport {
+          requestDataRange(begin: number, end: number) {
+            void pdfSource.readRange(begin, end).then(bytes => {
+              if (cancelled) return;
+              if (bytes.byteLength !== end - begin) {
+                throw new Error("The PDF library returned an incomplete byte range.");
+              }
+              this.onDataRange(begin, bytes);
+            }).catch(cause => {
+              if (cancelled) return;
+              const message = cause instanceof Error ? cause.message : "Could not read the stored PDF.";
+              setError(message);
+              setLoading(false);
+              void loadingTask?.destroy();
+            });
+          }
+        }
+
+        const rangeTransport = new StoredPDFRangeTransport(pdfSource.length, new Uint8Array(0));
+        rangeTransport.transportReady();
+        loadingTask = pdfjs.getDocument({
+          range: rangeTransport,
+          rangeChunkSize: 64 * 1024,
+          disableAutoFetch: true,
+          disableStream: true,
+          ...getLocalPDFJSAssetUrls(),
+          cMapPacked: true,
+          useWorkerFetch: true,
+          useSystemFonts: true,
+          useWasm: true
+        });
+        destroy = () => loadingTask!.destroy();
+        const document = await loadingTask.promise;
+        if (cancelled) { await loadingTask.destroy(); return; }
+
+        // Only resolve the page the user is going to see first. The remaining
+        // pages are described by estimates and fetched as they enter the window.
+        const firstPageNumber = Math.max(1, Math.min(initialPage.current, document.numPages));
+        const firstPage = await document.getPage(firstPageNumber);
         const firstViewport = firstPage.getViewport({ scale: 1 });
         if (cancelled) return;
         setPdf(document);
@@ -637,6 +674,10 @@ export function PDFReader({
           width: firstViewport.width,
           height: firstViewport.height
         })));
+        setPageWindow({
+          start: Math.max(0, firstPageNumber - 4),
+          end: Math.min(document.numPages, firstPageNumber + 7)
+        });
         setLoading(false);
       } catch (cause) {
         if (!cancelled) {
@@ -645,10 +686,10 @@ export function PDFReader({
         }
       }
     };
-    if (pdfUrl) void load();
+    if (pdfSource.length > 0) void load();
     else { setLoading(false); setError("The PDF source is not ready yet."); }
     return () => { cancelled = true; if (destroy) void destroy(); };
-  }, [pdfUrl]);
+  }, [pdfSource, pageNumber]);
 
   useEffect(() => {
     const element = scrollRef.current;
@@ -665,7 +706,19 @@ export function PDFReader({
   }, [showRevisionGuide]);
 
   const fitScale = pageSizes.length ? Math.min(1.35, containerWidth / pageSizes[0]!.width) : 1;
-  const renderedPageSizes = pageSizes.map(size => ({ width: size.width * fitScale * zoom, height: size.height * fitScale * zoom }));
+  const renderedPageSizes = useMemo(
+    () => pageSizes.map(size => ({ width: size.width * fitScale * zoom, height: size.height * fitScale * zoom })),
+    [pageSizes, fitScale, zoom]
+  );
+  const pageLayout = useMemo(() => {
+    const offsets: number[] = [];
+    let totalHeight = 0;
+    for (const size of renderedPageSizes) {
+      offsets.push(totalHeight);
+      totalHeight += size.height + 20;
+    }
+    return { offsets, totalHeight };
+  }, [renderedPageSizes]);
 
   useLayoutEffect(() => {
     const element = scrollRef.current;
@@ -692,8 +745,15 @@ export function PDFReader({
   useEffect(() => {
     if (!renderedPageSizes.length) return;
     const target = Math.max(1, Math.min(renderedPageSizes.length, initialPage.current));
-    const frame = pageRefs.current[target];
-    if (frame) frame.scrollIntoView({ block: "start" });
+    setPageWindow({
+      start: Math.max(0, target - 4),
+      end: Math.min(renderedPageSizes.length, target + 7)
+    });
+    const frame = window.requestAnimationFrame(() => {
+      const element = scrollRef.current;
+      if (element) element.scrollTop = 24 + (pageLayout.offsets[target - 1] ?? 0);
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [pageSizes.length]);
 
   const setZoomAt = (nextZoom: number, viewportX: number, viewportY: number) => {
@@ -810,17 +870,30 @@ export function PDFReader({
 
   const handleScroll = () => {
     const element = scrollRef.current;
-    if (!element) return;
-    const center = element.getBoundingClientRect().top + Math.min(element.clientHeight * .42, 320);
-    let closestPage = pageNumber;
-    let closestDistance = Number.POSITIVE_INFINITY;
-    for (const [key, frame] of Object.entries(pageRefs.current)) {
-      if (!frame) continue;
-      const rect = frame.getBoundingClientRect();
-      const distance = center < rect.top ? rect.top - center : center > rect.bottom ? center - rect.bottom : 0;
-      if (distance < closestDistance) { closestDistance = distance; closestPage = Number(key); }
-    }
-    if (closestPage && closestPage !== pageNumber) onPageChange(closestPage);
+    if (!element || !pageLayout.offsets.length) return;
+    const contentTop = Math.max(0, element.scrollTop - 24);
+    const contentBottom = Math.max(contentTop, element.scrollTop + element.clientHeight - 24);
+    const findPage = (offset: number) => {
+      let low = 0;
+      let high = pageLayout.offsets.length - 1;
+      while (low < high) {
+        const middle = Math.floor((low + high + 1) / 2);
+        if (pageLayout.offsets[middle]! <= offset) low = middle;
+        else high = middle - 1;
+      }
+      return low;
+    };
+    const firstVisible = findPage(contentTop);
+    const lastVisible = findPage(contentBottom);
+    const nextStart = Math.max(0, firstVisible - 3);
+    const nextEnd = Math.min(pageLayout.offsets.length, lastVisible + 5);
+    setPageWindow(current => current.start === nextStart && current.end === nextEnd
+      ? current
+      : { start: nextStart, end: nextEnd });
+
+    const centerPage = findPage(contentTop + Math.min(element.clientHeight * .42, 320));
+    const nextPage = centerPage + 1;
+    if (nextPage !== pageNumber) onPageChange(nextPage);
   };
 
   const chooseTool = (tool: MarkTool) => {
@@ -874,14 +947,31 @@ export function PDFReader({
   }, [marks, revisionFilter]);
 
   const jumpToPage = (page: number) => {
-    pageRefs.current[page]?.scrollIntoView({ behavior: "smooth", block: "start" });
-    onPageChange(page);
+    const target = Math.max(1, Math.min(pageSizes.length, page));
+    setPageWindow({
+      start: Math.max(0, target - 4),
+      end: Math.min(pageSizes.length, target + 7)
+    });
+    window.requestAnimationFrame(() => {
+      const element = scrollRef.current;
+      if (element) element.scrollTo({
+        top: 24 + (pageLayout.offsets[target - 1] ?? 0),
+        behavior: "smooth"
+      });
+    });
+    onPageChange(target);
   };
 
   const exportMarks = async () => {
     setExporting(true);
     try {
-      await exportAnnotatedPdf(pdfUrl, title, marks.filter(mark => mark.type !== "text" || !!mark.text?.trim()) as unknown as PDFAnnotation[], pins);
+      const completePdf = await readPDFRangeSourceBlob(pdfSource);
+      const url = URL.createObjectURL(completePdf);
+      try {
+        await exportAnnotatedPdf(url, title, marks.filter(mark => mark.type !== "text" || !!mark.text?.trim()) as unknown as PDFAnnotation[], pins);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
     } catch (cause) {
       window.alert(cause instanceof Error ? cause.message : "Could not export this annotated PDF.");
     } finally { setExporting(false); }
@@ -1046,19 +1136,26 @@ export function PDFReader({
           onPointerCancelCapture={handleTouchPointerCancelCapture}>
           {loading && <div className="reader-state">Opening PDF…</div>}
           {error && <div className="reader-state reader-error">{error}</div>}
-          {!loading && !error && pdf && pageSizes.map((size, index) => {
-            const currentPage = index + 1;
-            const rendered = renderedPageSizes[index]!;
-            return <div key={currentPage} ref={element => { pageRefs.current[currentPage] = element; }} className="reader-page-slot">
-              <PageSurface document={pdf} pageNumber={currentPage} onPageSize={updatePageSize}
-                width={rendered.width} height={rendered.height} zoom={zoom} scrollRoot={scrollRef.current}
-                pins={pins.filter(pin => pin.page === currentPage)} marks={marks.filter(mark => mark.page === currentPage)}
-                activeTool={activeTool} activeColor={activeColor} starCount={starCount} isAddingPin={isAddingPin} isTouchPinching={isTouchPinching}
-                selectedMarkId={selectedMarkId} onSelectMark={setSelectedMarkId} onTextMarkPlaced={() => setActiveTool("select")} onPlacePin={onPlacePin}
-                onOpenPin={onOpenPin} onAddMark={onAddMark} onUpdateMark={onUpdateMark}
-                pinOptions={pinOptions} noteOptions={noteOptions} tagOptions={tagOptions} onOpenTag={onOpenTag} onNavigatePinReference={onNavigatePinReference} onNavigateNote={onNavigateNote}/>
-            </div>;
-          })}
+          {!loading && !error && pdf && pageSizes.length > 0 && (
+            <>
+              <div className="reader-virtual-spacer" style={{ height: pageLayout.offsets[pageWindow.start] ?? 0 }} aria-hidden="true"/>
+              {pageSizes.slice(pageWindow.start, pageWindow.end).map((size, relativeIndex) => {
+                const index = pageWindow.start + relativeIndex;
+                const currentPage = index + 1;
+                const rendered = renderedPageSizes[index]!;
+                return <div key={currentPage} className="reader-page-slot">
+                  <PageSurface document={pdf} pageNumber={currentPage} onPageSize={updatePageSize}
+                    width={rendered.width} height={rendered.height} zoom={zoom} scrollRoot={scrollRef.current}
+                    pins={pins.filter(pin => pin.page === currentPage)} marks={marks.filter(mark => mark.page === currentPage)}
+                    activeTool={activeTool} activeColor={activeColor} starCount={starCount} isAddingPin={isAddingPin} isTouchPinching={isTouchPinching}
+                    selectedMarkId={selectedMarkId} onSelectMark={setSelectedMarkId} onTextMarkPlaced={() => setActiveTool("select")} onPlacePin={onPlacePin}
+                    onOpenPin={onOpenPin} onAddMark={onAddMark} onUpdateMark={onUpdateMark}
+                    pinOptions={pinOptions} noteOptions={noteOptions} tagOptions={tagOptions} onOpenTag={onOpenTag} onNavigatePinReference={onNavigatePinReference} onNavigateNote={onNavigateNote}/>
+                </div>;
+              })}
+              <div className="reader-virtual-spacer" style={{ height: Math.max(0, pageLayout.totalHeight - (pageLayout.offsets[pageWindow.end] ?? pageLayout.totalHeight)) }} aria-hidden="true"/>
+            </>
+          )}
         </div>
       </div>
 
