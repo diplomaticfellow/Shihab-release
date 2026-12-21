@@ -35,7 +35,7 @@ Available page annotations:
 - Continuous page scrolling, zoom controls and desktop trackpad pinch zoom. Every annotation type can be moved and resized. Optional locks are available for highlights, brackets, area markers, text and images.
 - PDF text annotations are clicked to edit, with formatting controls for size, bold, italic, underline, quote styling and alignment. A dedicated grip moves the text box and resize handles change its size. Only numbered pins open the separate note dialog.
 - Underline marks always stay horizontal (0°), including after moving, resizing, migration and PDF export.
-- PDF.js CMaps, standard fonts, WebAssembly image decoders and ICC colour profiles are bundled locally. Import and normal reading do not depend on fetching PDF rendering assets from a public CDN, so the native app can render supported Arabic/encoded PDFs while offline. **Rebuild reading copy** is an optional normalization step, not part of normal import.
+- PDF.js CMaps, standard fonts, WebAssembly image decoders and ICC colour profiles are bundled locally. Import and normal reading do not depend on fetching PDF rendering assets from a public CDN, so the native app can render supported Arabic/encoded PDFs while offline. Every imported document receives its image-based reading copy automatically; older documents are upgraded once when first opened. There is no manual rebuild control.
 - Pin-linked notes use rich text with headings, bold, italic, underline, strikethrough, highlight, quote blocks, lists, undo and redo.
 - The collapsible Revision guide groups pages by symbol. Tick pages are the bookmark list (highest-priority must-revise material); memorise, important, passage and optional marks have their own page filters.
 - **Delete all annotations** removes PDF annotations from the current document after confirmation. It deliberately keeps numbered pin notes, which are a separate feature.
@@ -68,7 +68,7 @@ The graph is built from Shihab notes, text snippets, tags and explicit pin refer
 
 The Windows desktop application uses a user-selected library folder. Each document is stored under `documents/<document-id>/`:
 - `original.pdf`: the imported source PDF.
-- `reading.pdf`: an optional normalized reader copy. On ordinary import it is not duplicated; the reader uses `original.pdf` directly. The optional rebuild action or a backup restore can create `reading.pdf` as an image-only copy.
+- `reading.pdf`: the normalized, image-based copy used by the reader. Shihab creates it automatically during import and upgrades older library documents on first opening.
 - `study.json`: numbered pin notes, PDF annotation geometry/content and the next pin number.
 - `library-index.json`: the library's document list.
 
