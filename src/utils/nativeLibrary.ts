@@ -14,7 +14,7 @@ export interface NativeStudyData {
   nextPinNumber: number;
 }
 
-const PDF_TRANSFER_CHUNK_SIZE = 512 * 1024;
+const PDF_TRANSFER_CHUNK_SIZE = 1024 * 1024;
 
 export function isNativeDesktop(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -53,11 +53,12 @@ async function sendBlobInChunks(id: string, kind: "original" | "reading", blob: 
   for (let offset = 0; offset < blob.size; offset += PDF_TRANSFER_CHUNK_SIZE) {
     const part = blob.slice(offset, Math.min(blob.size, offset + PDF_TRANSFER_CHUNK_SIZE));
     const bytes = new Uint8Array(await part.arrayBuffer());
-    await invoke<void>("write_library_pdf_chunk", {
-      id,
-      kind,
-      offset,
-      bytes: Array.from(bytes)
+    await invoke<void>("write_library_pdf_chunk", bytes, {
+      headers: {
+        "x-document-id": id,
+        "x-pdf-kind": kind,
+        "x-pdf-offset": String(offset)
+      }
     });
   }
 }
@@ -150,38 +151,30 @@ export async function readNativeDocumentPdf(
   kind: "original" | "reading" = "reading"
 ): Promise<Blob> {
   const chunks: BlobPart[] = [];
+  const length = await invoke<number>("get_library_pdf_size", { id, kind });
+  if (!Number.isSafeInteger(length) || length <= 0) {
+    throw new Error("The stored PDF has an invalid file length.");
+  }
   const parallelReads = 4;
-  let offset = 0;
-  while (true) {
-    // Bounded parallel reads cut IPC round trips for large PDFs without
-    // materialising the entire file as one large JS number array.
-    const offsets = Array.from({ length: parallelReads }, (_, index) =>
-      offset + index * PDF_TRANSFER_CHUNK_SIZE
-    );
-    const batch = await Promise.all(offsets.map(chunkOffset =>
-      invoke<number[]>("read_library_pdf_chunk", {
+  for (let base = 0; base < length; base += parallelReads * PDF_TRANSFER_CHUNK_SIZE) {
+    const offsets = Array.from({ length: parallelReads }, (_, index) => base + index * PDF_TRANSFER_CHUNK_SIZE)
+      .filter(offset => offset < length);
+    const buffers = await Promise.all(offsets.map(offset =>
+      invoke<ArrayBuffer>("read_library_pdf_chunk", {
         id,
         kind,
-        offset: chunkOffset,
-        length: PDF_TRANSFER_CHUNK_SIZE
+        offset,
+        length: Math.min(PDF_TRANSFER_CHUNK_SIZE, length - offset)
       })
     ));
-
-    let finished = false;
-    for (const bytes of batch) {
-      if (!bytes.length) {
-        finished = true;
-        break;
+    for (let index = 0; index < buffers.length; index++) {
+      const buffer = buffers[index]!;
+      const expected = Math.min(PDF_TRANSFER_CHUNK_SIZE, length - offsets[index]!);
+      if (buffer.byteLength !== expected) {
+        throw new Error("The library returned an incomplete PDF while preparing a backup.");
       }
-      const chunk = new Uint8Array(bytes);
-      chunks.push(chunk.buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength) as ArrayBuffer);
-      offset += bytes.length;
-      if (bytes.length < PDF_TRANSFER_CHUNK_SIZE) {
-        finished = true;
-        break;
-      }
+      chunks.push(buffer);
     }
-    if (finished) break;
   }
   return new Blob(chunks, { type: "application/pdf" });
 }

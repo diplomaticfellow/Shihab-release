@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
-use tauri::{ipc::Response, AppHandle, Manager};
+use tauri::{ipc::{InvokeBody, Request, Response}, AppHandle, Manager};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -337,14 +337,24 @@ async fn begin_library_reading_copy_upload(app: AppHandle, id: String) -> Result
 }
 
 #[tauri::command]
-async fn write_library_pdf_chunk(
-    app: AppHandle,
-    id: String,
-    kind: String,
-    offset: u64,
-    bytes: Vec<u8>,
-) -> Result<(), String> {
+async fn write_library_pdf_chunk(app: AppHandle, request: Request<'_>) -> Result<(), String> {
+    // Binary PDF chunks arrive as application/octet-stream, not JSON number arrays.
+    let headers = request.headers();
+    let id = headers.get("x-document-id")
+        .ok_or_else(|| "Missing PDF document identifier.".to_string())?
+        .to_str().map_err(|error| error.to_string())?.to_string();
+    let kind = headers.get("x-pdf-kind")
+        .ok_or_else(|| "Missing PDF upload target.".to_string())?
+        .to_str().map_err(|error| error.to_string())?.to_string();
+    let offset = headers.get("x-pdf-offset")
+        .ok_or_else(|| "Missing PDF upload offset.".to_string())?
+        .to_str().map_err(|error| error.to_string())?
+        .parse::<u64>().map_err(|_| "Invalid PDF upload offset.".to_string())?;
     let id = safe_id(&id)?.to_string();
+    let bytes = match request.body() {
+        InvokeBody::Raw(bytes) => bytes.clone(),
+        InvokeBody::Json(_) => return Err("Expected a raw binary PDF chunk.".to_string()),
+    };
     tauri::async_runtime::spawn_blocking(move || {
         let folder = library_root(&app)?.join("documents").join(id);
         let path = upload_path(&folder, &kind)?;
