@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     fs::{self, File},
-    io::{Read, Seek, SeekFrom, Write},
+    io::{Read, Write},
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -38,6 +38,24 @@ pub struct DriveSyncSummary {
     pub deleted_files: usize,
     pub conflicts: Vec<SyncConflictRecord>,
     pub synced_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveSyncStatus {
+    pub last_synced_at: Option<u64>,
+    pub conflicts: Vec<SyncConflictRecord>,
+}
+
+pub fn get_sync_status(root: &Path) -> Result<DriveSyncStatus, String> {
+    if !sync_state_path(root).is_file() {
+        return Ok(DriveSyncStatus::default());
+    }
+    let state = load_state(root)?;
+    Ok(DriveSyncStatus {
+        last_synced_at: state.last_synced_at,
+        conflicts: state.conflicts,
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

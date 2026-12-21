@@ -1,6 +1,6 @@
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use keyring::{Entry, Error as KeyringError};
-use reqwest::blocking::{Body, Client};
+use reqwest::blocking::Client;
 use reqwest::header::LOCATION;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -170,18 +170,19 @@ impl DriveSession {
     /// Creates a Drive resumable-upload session and streams the reader as one
     /// bounded-memory request. If interrupted, no revision event is published;
     /// the next sync can retry the content object without losing local data.
-    pub fn upload_reader<R: Read + Send + 'static>(
+    pub fn upload_reader<R: Read + Seek + Send + 'static>(
         &self,
         parent_id: &str,
         name: &str,
         mime_type: &str,
         app_properties: Value,
         content_length: u64,
-        reader: R,
+        mut reader: R,
     ) -> Result<String, String> {
         if content_length == 0 {
             return Err("Shihab does not upload empty content objects.".into());
         }
+        const CHUNK_SIZE: u64 = 8 * 1024 * 1024; // A multiple of Google's 256 KiB alignment.
         let metadata = json!({
             "name": name,
             "mimeType": mime_type,
@@ -199,28 +200,128 @@ impl DriveSession {
         if !initiate.status().is_success() {
             return Err(google_error(initiate, "Google Drive rejected the upload request"));
         }
-        let location = initiate.headers().get(LOCATION)
+        let mut session_url = initiate.headers().get(LOCATION)
             .and_then(|value| value.to_str().ok())
             .ok_or_else(|| "Google Drive did not return a resumable upload URL.".to_string())?
             .to_string();
 
-        let final_byte = content_length - 1;
-        let body = Body::new(reader);
-        let uploaded = self.client.put(location)
-            .header("Content-Type", mime_type)
-            .header("Content-Length", content_length.to_string())
-            .header("Content-Range", format!("bytes 0-{final_byte}/{content_length}"))
-            .body(body)
-            .send()
-            .map_err(|error| format!("The Google Drive upload was interrupted: {error}"))?;
-        if !uploaded.status().is_success() {
-            return Err(google_error(uploaded, "Google Drive could not finish the upload"));
+        let mut offset = 0_u64;
+        let mut attempts_without_progress = 0_u8;
+        loop {
+            if offset >= content_length {
+                return Err("Google Drive reported an incomplete upload after all file bytes were sent.".into());
+            }
+
+            let chunk_length = CHUNK_SIZE.min(content_length - offset);
+            let mut chunk = vec![0_u8; chunk_length as usize];
+            reader.seek(SeekFrom::Start(offset))
+                .map_err(|error| format!("Could not seek the local upload snapshot: {error}"))?;
+            reader.read_exact(&mut chunk)
+                .map_err(|error| format!("Could not read the next upload chunk: {error}"))?;
+            let chunk_end = offset + chunk_length - 1;
+
+            let response = self.client.put(session_url.clone())
+                .header("Content-Type", mime_type)
+                .header("Content-Length", chunk_length.to_string())
+                .header("Content-Range", format!("bytes {offset}-{chunk_end}/{content_length}"))
+                .body(chunk)
+                .send();
+
+            match response {
+                Ok(response) if response.status().as_u16() == 308 => {
+                    let accepted_end = parse_upload_range(response.headers().get("Range"), content_length)?;
+                    let next_offset = accepted_end.map(|end| end + 1).unwrap_or(0);
+                    if next_offset < offset || next_offset > chunk_end + 1 {
+                        return Err("Google Drive returned an inconsistent upload byte range.".into());
+                    }
+                    if next_offset <= offset {
+                        attempts_without_progress = attempts_without_progress.saturating_add(1);
+                        if attempts_without_progress >= 3 {
+                            return Err("Google Drive did not accept upload progress after three attempts.".into());
+                        }
+                    } else {
+                        attempts_without_progress = 0;
+                    }
+                    if let Some(location) = response.headers().get(LOCATION).and_then(|value| value.to_str().ok()) {
+                        session_url = location.to_string();
+                    }
+                    offset = next_offset;
+                }
+                Ok(response) if response.status().is_success() => {
+                    let file: DriveFile = response.json()
+                        .map_err(|error| format!("Google Drive returned invalid uploaded-file metadata: {error}"))?;
+                    return Ok(file.id);
+                }
+                Ok(response) if response.status().is_server_error() => {
+                    let (next_offset, completed, updated_location) = self.query_upload_status(&session_url, content_length)?;
+                    if let Some(file) = completed {
+                        return Ok(file.id);
+                    }
+                    if let Some(location) = updated_location { session_url = location; }
+                    if next_offset < offset {
+                        return Err("Google Drive reported an upload position earlier than previously acknowledged.".into());
+                    }
+                    if next_offset <= offset {
+                        attempts_without_progress = attempts_without_progress.saturating_add(1);
+                        if attempts_without_progress >= 3 {
+                            return Err("The Google Drive upload repeatedly failed without making progress.".into());
+                        }
+                    } else {
+                        attempts_without_progress = 0;
+                    }
+                    offset = next_offset;
+                }
+                Ok(response) => {
+                    return Err(google_error(response, "Google Drive could not finish the file upload"));
+                }
+                Err(_) => {
+                    let (next_offset, completed, updated_location) = self.query_upload_status(&session_url, content_length)?;
+                    if let Some(file) = completed {
+                        return Ok(file.id);
+                    }
+                    if let Some(location) = updated_location { session_url = location; }
+                    if next_offset < offset {
+                        return Err("Google Drive reported an upload position earlier than previously acknowledged.".into());
+                    }
+                    if next_offset <= offset {
+                        attempts_without_progress = attempts_without_progress.saturating_add(1);
+                        if attempts_without_progress >= 3 {
+                            return Err("The Google Drive connection was interrupted repeatedly without upload progress.".into());
+                        }
+                    } else {
+                        attempts_without_progress = 0;
+                    }
+                    offset = next_offset;
+                }
+            }
         }
-        let file: DriveFile = uploaded.json()
-            .map_err(|error| format!("Google Drive returned invalid uploaded-file metadata: {error}"))?;
-        Ok(file.id)
     }
 
+    fn query_upload_status(
+        &self,
+        session_url: &str,
+        content_length: u64,
+    ) -> Result<(u64, Option<DriveFile>, Option<String>), String> {
+        let response = self.client.put(session_url)
+            .header("Content-Length", "0")
+            .header("Content-Range", format!("bytes */{content_length}"))
+            .body(Vec::new())
+            .send()
+            .map_err(|error| format!("Could not check the Google Drive upload status: {error}"))?;
+        let updated_location = response.headers().get(LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_string);
+        if response.status().as_u16() == 308 {
+            let end = parse_upload_range(response.headers().get("Range"), content_length)?;
+            return Ok((end.map(|value| value + 1).unwrap_or(0), None, updated_location));
+        }
+        if response.status().is_success() {
+            let file: DriveFile = response.json()
+                .map_err(|error| format!("Google Drive returned invalid completed-upload metadata: {error}"))?;
+            return Ok((content_length, Some(file), updated_location));
+        }
+        Err(google_error(response, "Could not resume the Google Drive upload"))
+    }
     pub fn upload_bytes(
         &self,
         parent_id: &str,
@@ -289,6 +390,22 @@ impl DriveSession {
     }
 }
 
+fn parse_upload_range(
+    range: Option<&reqwest::header::HeaderValue>,
+    total_length: u64,
+) -> Result<Option<u64>, String> {
+    let Some(range) = range else { return Ok(None); };
+    let raw = range.to_str().map_err(|error| error.to_string())?;
+    let end = raw.rsplit('-').next()
+        .ok_or_else(|| "Google Drive returned an invalid upload Range header.".to_string())?
+        .parse::<u64>()
+        .map_err(|_| "Google Drive returned an invalid upload Range header.".to_string())?;
+    if end >= total_length {
+        return Err("Google Drive returned an upload Range beyond the file length.".into());
+    }
+    Ok(Some(end))
+}
+
 fn hash_path(path: &std::path::Path) -> Result<String, String> {
     let mut file = File::open(path).map_err(|error| error.to_string())?;
     let mut hasher = Sha256::new();
@@ -337,7 +454,7 @@ pub fn has_refresh_token() -> bool {
 fn http_client() -> Result<Client, String> {
     Client::builder()
         .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(60))
+        .timeout(Duration::from_secs(300))
         .build()
         .map_err(|error| format!("Could not initialise secure Google API access: {error}"))
 }
@@ -629,6 +746,19 @@ mod tests {
         assert_eq!(challenge.len(), 43);
         assert!(!challenge.contains('='));
         assert!(challenge.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
+    }
+
+    #[test]
+    fn upload_range_parser_reads_google_drive_resume_offset() {
+        let range = reqwest::header::HeaderValue::from_static("bytes=0-8388607");
+        assert_eq!(parse_upload_range(Some(&range), 20_000_000).unwrap(), Some(8_388_607));
+        assert_eq!(parse_upload_range(None, 20_000_000).unwrap(), None);
+    }
+
+    #[test]
+    fn upload_range_parser_rejects_ranges_beyond_the_file() {
+        let range = reqwest::header::HeaderValue::from_static("bytes=0-100");
+        assert!(parse_upload_range(Some(&range), 100).is_err());
     }
 
     #[test]

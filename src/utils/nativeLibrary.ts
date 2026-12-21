@@ -39,6 +39,11 @@ export interface NativeDriveSyncSummary {
   syncedAt: number;
 }
 
+export interface NativeDriveSyncStatus {
+  lastSyncedAt: number | null;
+  conflicts: NativeDriveSyncConflict[];
+}
+
 export function connectNativeGoogleDrive(): Promise<NativeStorageSettings> {
   return invoke<NativeStorageSettings>("connect_google_drive");
 }
@@ -53,6 +58,10 @@ export function syncNativeGoogleDrive(): Promise<NativeDriveSyncSummary> {
 
 export function resolveNativeDriveConflicts(): Promise<number> {
   return invoke<number>("resolve_google_drive_conflicts");
+}
+
+export function getNativeDriveSyncStatus(): Promise<NativeDriveSyncStatus> {
+  return invoke<NativeDriveSyncStatus>("get_drive_sync_status");
 }
 
 export interface NativeStudyData {

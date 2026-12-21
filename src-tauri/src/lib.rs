@@ -413,6 +413,18 @@ async fn resolve_google_drive_conflicts(app: AppHandle) -> Result<usize, String>
 }
 
 #[tauri::command]
+async fn get_drive_sync_status(app: AppHandle) -> Result<drive_sync::DriveSyncStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        match read_root(&app)? {
+            Some(root) => drive_sync::get_sync_status(&root),
+            None => Ok(drive_sync::DriveSyncStatus::default()),
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 fn set_library_root(app: AppHandle, path: String) -> Result<String, String> {
     let root = PathBuf::from(path);
     if !root.exists() {
@@ -961,6 +973,7 @@ pub fn run() {
             disconnect_google_drive,
             sync_google_drive,
             resolve_google_drive_conflicts,
+            get_drive_sync_status,
             set_library_root,
             list_library_documents,
             delete_library_document,
