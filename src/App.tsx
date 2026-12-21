@@ -15,6 +15,8 @@ import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searc
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
 import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
+import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
+import { LanguageSwitcher } from "./components/LanguageSwitcher";
 
 interface PDFEntry {
   id: string;
@@ -216,6 +218,8 @@ function App() {
   const [marksByFile, setMarksByFile] = useState<Record<string, PDFMark[]>>({});
   const [pdfSources, setPdfSources] = useState<Record<string, PDFRangeSource>>({});
   const [ready, setReady] = useState(false);
+  const [language, setLanguage] = useState<AppLanguage>(() => loadPreferredLanguage());
+  const t = (key: TranslationKey) => translate(language, key);
   const [libraryRoot, setLibraryRoot] = useState<string | null>(null);
   const [librarySetupError, setLibrarySetupError] = useState("");
   const [choosingLibrary, setChoosingLibrary] = useState(false);
@@ -252,6 +256,12 @@ function App() {
   const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
   const [draftContent, setDraftContent] = useState("");
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = getTextDirection(language);
+    savePreferredLanguage(language);
+  }, [language]);
 
   // Route Ctrl+wheel only to the PDF under the pointer. This supports a
   // mouse wheel or Ctrl+two-finger trackpad scrolling without scaling the app.
@@ -1499,7 +1509,7 @@ function App() {
   const closeDialog = () => setDialog(null);
 
   return (
-    <main className="app-shell">
+    <main className="app-shell" dir={getTextDirection(language)}>
       {mode === "knowledge" && (
         <section className="knowledge-page">
           <header className="knowledge-header">
@@ -1516,6 +1526,7 @@ function App() {
               <div><strong>{knowledgeIndex.sources.length}</strong><span>Notes &amp; snippets</span></div>
               <div><strong>{knowledgeGraph.edges.length}</strong><span>Connections</span></div>
             </div>
+            <LanguageSwitcher language={language} onChange={setLanguage}/>
           </header>
 
           <div className="knowledge-tabs" role="tablist" aria-label="Knowledge views">
@@ -1701,15 +1712,37 @@ function App() {
           <section className="library-page library-setup-page">
             <header className="library-header">
               <div className="brand-mark"><img src="/favicon/logo.png" alt="" /></div>
-              <div className="brand-copy"><h1>Shihab</h1><p>Your study materials stay in a folder you control.</p></div>
+              <div className="brand-copy"><h1>Shihab</h1><p>{t("setupTagline")}</p></div>
+              <LanguageSwitcher language={language} onChange={setLanguage}/>
             </header>
-            <section className="library-setup-card">
-              <FolderOpen size={38}/>
-              <h2>Choose your Shihab library folder</h2>
-              <p>Imported PDFs, reading copies, numbered pin notes and PDF annotations will be stored inside this folder. You can back it up or move it like any other folder.</p>
-              <button type="button" className="primary-button" onClick={() => void createOrOpenLibrary()} disabled={choosingLibrary}>
-                <FolderOpen size={16}/>{choosingLibrary ? "Preparing library…" : "Choose library folder"}
-              </button>
+            <section className="library-setup-card library-setup-card-wide">
+              <div className="library-setup-intro">
+                <span className="dashboard-eyebrow">{t("storageHeading")}</span>
+                <h2>{t("setupTitle")}</h2>
+                <p>{t("setupDescription")}</p>
+              </div>
+              <div className="library-setup-storage-grid">
+                <article className="library-storage-choice">
+                  <div className="library-storage-choice-copy">
+                    <FolderOpen size={28}/>
+                    <h3>{t("localStorageTitle")}</h3>
+                    <p>{t("localStorageDescription")}</p>
+                  </div>
+                  <button type="button" className="primary-button" onClick={() => void createOrOpenLibrary()} disabled={choosingLibrary}>
+                    <FolderOpen size={16}/>{choosingLibrary ? t("preparingLibrary") : t("chooseLocalFolder")}
+                  </button>
+                </article>
+                <article className="library-storage-choice library-storage-choice-disabled" aria-disabled="true">
+                  <div className="library-storage-choice-copy">
+                    <Cloud size={28}/>
+                    <h3>{t("driveStorageTitle")}</h3>
+                    <p>{t("driveStorageDescription")}</p>
+                  </div>
+                  <span className="library-storage-status">{t("notAvailable")}</span>
+                  <p className="library-storage-note">{t("driveNotReady")}</p>
+                </article>
+              </div>
+              <p className="library-setup-privacy">{t("localPrivacy")}</p>
               {librarySetupError && <p className="library-setup-error" role="alert">{librarySetupError}</p>}
             </section>
           </section>
@@ -1719,18 +1752,19 @@ function App() {
             <div className="brand-mark"><img src="/favicon/logo.png" alt="" /></div>
             <div className="brand-copy">
               <h1>Shihab</h1>
-              <p>Your personal workspace for reading, annotation and connected knowledge.</p>
+              <p>{t("dashboardTagline")}</p>
             </div>
             <div className="library-header-actions">
+              <LanguageSwitcher language={language} onChange={setLanguage}/>
               <label className="upload-button">
-                <Upload size={16}/><span>{uploading ? "Importing…" : "Upload PDFs"}</span>
+                <Upload size={16}/><span>{uploading ? t("importing") : t("uploadPdfs")}</span>
                 <input type="file" accept="application/pdf,.pdf" multiple hidden disabled={!ready || uploading} onChange={event => void uploadPDFs(event)}/>
               </label>
               <button type="button" className="backup-action-button" title="Creates a ZIP archive containing original PDFs, reading copies, numbered pins, annotations and standalone notes." onClick={() => void exportLibraryBackup()} disabled={!ready || backupBusy || uploading}>
-                <Download size={15}/><span>{backupBusy ? "Working…" : "Export backup"}</span>
+                <Download size={15}/><span>{backupBusy ? t("working") : t("exportBackup")}</span>
               </button>
               <label className="backup-action-button backup-import-button" title="Import a Shihab .studybackup archive or a compatible ZIP backup." aria-disabled={!ready || backupBusy || uploading}>
-                <FolderOpen size={15}/><span>Import backup</span>
+                <FolderOpen size={15}/><span>{t("importBackup")}</span>
                 <input type="file" accept=".studybackup,.zip,application/zip" hidden disabled={!ready || backupBusy || uploading} onChange={event => void importLibraryBackup(event)}/>
               </label>
             </div>
@@ -1777,10 +1811,10 @@ function App() {
 
           <nav className="workspace-nav" aria-label="Workspace">
             <button type="button" className={mode === "library" ? "workspace-nav-item active" : "workspace-nav-item"} onClick={() => setMode("library")}>
-              <BookOpen size={15}/> Library <span>{files.length}</span>
+              <BookOpen size={15}/> {t("library")} <span>{files.length}</span>
             </button>
             <button type="button" className="workspace-nav-item" onClick={() => { setMode("knowledge"); setSelectedTag(null); }}>
-              <Network size={15}/> Knowledge <span>{knowledgeIndex.tags.length} tags</span>
+              <Network size={15}/> {t("knowledge")} <span>{knowledgeIndex.tags.length} tags</span>
             </button>
           </nav>
 

@@ -28,10 +28,11 @@ This document records the agreed first-release decisions. It is the source of tr
 - Arabic requires correct RTL layout, direction-aware spacing, suitable fonts and mixed Arabic/Latin text handling.
 - PDF content remains in its source language and is not translated by the interface localization system.
 
-## Touchpad zoom
-- The continuous PDF reader supports trackpad pinch-to-zoom in the reader itself, anchored around the gesture pointer. Windows Precision Touchpad pinch gestures are handled through the Ctrl-modified wheel event delivered by Chromium/WebView2.
-- Touchscreen pointer pinch remains supported separately. Toolbar zoom buttons and Ctrl+scroll remain available as alternatives; no per-document setup is required.
-- The implementation must prevent the browser window from interpreting the gesture as page-level zoom. Verify this on physical Windows Precision Touchpad hardware before release.
+## PDF zoom
+- The continuous PDF reader supports toolbar zoom and Ctrl+wheel zoom, including Ctrl+two-finger scrolling on a precision touchpad when Windows delivers it as a Ctrl-modified wheel event.
+- Ordinary mouse-wheel and two-finger scrolling scroll the PDF normally. No dedicated touchpad pinch-to-zoom gesture is supported or promised.
+- Native WebView2 page-scale pinch is disabled so supported PDF zoom input cannot scale the whole application window.
+- Verify Ctrl+mouse-wheel, Ctrl+two-finger scrolling, ordinary scrolling and keyboard shortcuts on physical Windows hardware before release.
 
 ## Folder organisation
 - PDF documents and standalone knowledge notes have separate folder trees.
