@@ -12,7 +12,8 @@ import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } fro
 import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks";
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
-import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport } from "./utils/nativeLibrary";
+import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
+import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 
 interface PDFEntry {
@@ -63,6 +64,18 @@ const uid = () => crypto.randomUUID();
 const GRAPH_COLOUR_KEY = "study-lab:knowledge-graph-colours:v1";
 const STANDALONE_NOTES_KEY = "study-lab:standalone-notes:v1";
 const DEFAULT_GRAPH_COLOURS: GraphColours = { pdf: "#7294e8", pin: "#e0af68", text: "#9ece6a", note: "#f7768e", tag: "#bb9af7" };
+const PDF_FOLDER_STORAGE_KEY = "shihab:pdf-folders:v1";
+const NOTE_FOLDER_STORAGE_KEY = "shihab:note-folders:v1";
+const UNFILED_FOLDER_ID = "__unfiled__";
+
+function readLocalFolderCollection(key: string): FolderCollection {
+  try {
+    return sanitizeFolderCollection(JSON.parse(localStorage.getItem(key) || "null"));
+  } catch (error) {
+    console.warn("Could not restore folder organization.", error);
+    return { ...EMPTY_FOLDER_COLLECTION, folders: [], assignments: {} };
+  }
+}
 
 function legacyHtmlToText(value: string): string {
   if (!value || typeof DOMParser === "undefined") return value.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
@@ -205,6 +218,10 @@ function App() {
   const [knowledgeTab, setKnowledgeTab] = useState<"tags" | "graph" | "notes">("tags");
   const [notes, setNotes] = useState<StudyNote[]>([]);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [pdfFolderState, setPdfFolderState] = useState<FolderCollection>(() => readLocalFolderCollection(PDF_FOLDER_STORAGE_KEY));
+  const [noteFolderState, setNoteFolderState] = useState<FolderCollection>(() => readLocalFolderCollection(NOTE_FOLDER_STORAGE_KEY));
+  const [selectedPdfFolderId, setSelectedPdfFolderId] = useState<string | null>(null);
+  const [selectedNoteFolderId, setSelectedNoteFolderId] = useState<string | null>(null);
   const [noteDraftTitle, setNoteDraftTitle] = useState("");
   const [noteDraftContent, setNoteDraftContent] = useState("");
   const [knowledgeQuery, setKnowledgeQuery] = useState("");
@@ -237,10 +254,15 @@ function App() {
           if (cancelled) return;
           if (!root) { setReady(true); return; }
           setChoosingLibrary(true);
-          const [restored, storedNotes] = await Promise.all([hydrateNativeLibrary(), loadNativeNotes()]);
+          const [restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
+            hydrateNativeLibrary(), loadNativeNotes(),
+            loadNativeFolderCollection("pdf"), loadNativeFolderCollection("note")
+          ]);
           if (cancelled) return;
           setLibraryRoot(root);
           setNotes(sanitizeStandaloneNotes(storedNotes));
+          setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
+          setNoteFolderState(sanitizeFolderCollection(storedNoteFolders));
           setFiles(restored.files);
           setPinsByFile(restored.pins);
           setMarksByFile(restored.marks);
@@ -301,9 +323,14 @@ function App() {
       const selected = await chooseNativeLibraryFolder();
       if (!selected) return;
       const root = await setNativeLibraryRoot(selected);
-      const [restored, storedNotes] = await Promise.all([hydrateNativeLibrary(), loadNativeNotes()]);
+      const [restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
+        hydrateNativeLibrary(), loadNativeNotes(),
+        loadNativeFolderCollection("pdf"), loadNativeFolderCollection("note")
+      ]);
       setLibraryRoot(root);
       setNotes(sanitizeStandaloneNotes(storedNotes));
+      setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
+      setNoteFolderState(sanitizeFolderCollection(storedNoteFolders));
       setFiles(restored.files);
       setPinsByFile(restored.pins);
       setMarksByFile(restored.marks);
@@ -352,6 +379,40 @@ function App() {
     }
   };
 
+  useEffect(() => {
+    if (!ready) return;
+    if (isNativeDesktop()) {
+      if (!libraryRoot) return;
+      void saveNativeFolderCollection("pdf", pdfFolderState).catch(error => {
+        console.error("Could not save PDF folder organization.", error);
+        setUploadStatus("PDF folder changes could not be saved. Check that the library folder is writable.");
+      });
+    } else {
+      try { localStorage.setItem(PDF_FOLDER_STORAGE_KEY, JSON.stringify(pdfFolderState)); }
+      catch (error) {
+        console.error("Could not save PDF folder organization.", error);
+        setUploadStatus("PDF folder changes could not be saved because browser storage is unavailable.");
+      }
+    }
+  }, [ready, libraryRoot, pdfFolderState]);
+
+  useEffect(() => {
+    if (!ready) return;
+    if (isNativeDesktop()) {
+      if (!libraryRoot) return;
+      void saveNativeFolderCollection("note", noteFolderState).catch(error => {
+        console.error("Could not save note folder organization.", error);
+        setUploadStatus("Note folder changes could not be saved. Check that the library folder is writable.");
+      });
+    } else {
+      try { localStorage.setItem(NOTE_FOLDER_STORAGE_KEY, JSON.stringify(noteFolderState)); }
+      catch (error) {
+        console.error("Could not save note folder organization.", error);
+        setUploadStatus("Note folder changes could not be saved because browser storage is unavailable.");
+      }
+    }
+  }, [ready, libraryRoot, noteFolderState]);
+
   const selectedFile = files.find(file => file.id === selectedSource);
   const selectedPins = selectedSource ? pinsByFile[selectedSource] ?? [] : [];
   const selectedMarks = selectedSource ? marksByFile[selectedSource] ?? [] : [];
@@ -359,10 +420,117 @@ function App() {
     ? (pinsByFile[dialog.fileId] ?? []).find(pin => pin.id === dialog.pinId) ?? null
     : null;
 
+  const pdfFolderOptions = useMemo(() => flattenFolderOptions(pdfFolderState.folders), [pdfFolderState.folders]);
+  const noteFolderOptions = useMemo(() => flattenFolderOptions(noteFolderState.folders), [noteFolderState.folders]);
+  const visiblePdfFolders = useMemo(() => selectedPdfFolderId && selectedPdfFolderId !== UNFILED_FOLDER_ID
+    ? pdfFolderState.folders.filter(folder => folder.parentId === selectedPdfFolderId)
+    : selectedPdfFolderId === UNFILED_FOLDER_ID ? [] : pdfFolderState.folders.filter(folder => folder.parentId === null),
+    [pdfFolderState.folders, selectedPdfFolderId]);
+  const visibleNoteFolders = useMemo(() => selectedNoteFolderId && selectedNoteFolderId !== UNFILED_FOLDER_ID
+    ? noteFolderState.folders.filter(folder => folder.parentId === selectedNoteFolderId)
+    : selectedNoteFolderId === UNFILED_FOLDER_ID ? [] : noteFolderState.folders.filter(folder => folder.parentId === null),
+    [noteFolderState.folders, selectedNoteFolderId]);
   const filteredFiles = useMemo(() => {
     const query = normalizeSearchText(documentQuery);
-    return files.filter(file => !query || normalizeSearchText(file.name).includes(query));
-  }, [files, documentQuery]);
+    return files.filter(file => {
+      const folderId = pdfFolderState.assignments[file.id];
+      const inFolder = selectedPdfFolderId === null
+        || (selectedPdfFolderId === UNFILED_FOLDER_ID ? !folderId : folderId === selectedPdfFolderId);
+      return inFolder && (!query || normalizeSearchText(file.name).includes(query));
+    });
+  }, [files, documentQuery, pdfFolderState.assignments, selectedPdfFolderId]);
+  const filteredStandaloneNotes = useMemo(() => {
+    const query = normalizeSearchText(knowledgeQuery);
+    return notes.filter(note => {
+      const folderId = noteFolderState.assignments[note.id];
+      const inFolder = selectedNoteFolderId === null
+        || (selectedNoteFolderId === UNFILED_FOLDER_ID ? !folderId : folderId === selectedNoteFolderId);
+      return inFolder && (!query || normalizeSearchText(note.title + " " + legacyHtmlToText(note.content)).includes(query));
+    }).sort((a, b) => b.updatedAt - a.updatedAt);
+  }, [notes, knowledgeQuery, noteFolderState.assignments, selectedNoteFolderId]);
+
+  const createPdfFolder = () => {
+    const parentId = selectedPdfFolderId === UNFILED_FOLDER_ID ? null : selectedPdfFolderId;
+    const name = window.prompt(parentId ? "Name this subfolder:" : "Name this folder:");
+    if (!name?.trim()) return;
+    if (pdfFolderState.folders.some(folder => folder.parentId === parentId && folder.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase())) {
+      setUploadStatus("A folder with that name already exists at this level.");
+      return;
+    }
+    const folder: StudyFolder = { id: uid(), name: name.trim().slice(0, 100), parentId };
+    setPdfFolderState(current => ({ ...current, folders: [...current.folders, folder] }));
+    setSelectedPdfFolderId(folder.id);
+  };
+
+  const renamePdfFolder = (folder: StudyFolder) => {
+    const name = window.prompt("Rename folder:", folder.name);
+    if (!name?.trim()) return;
+    if (pdfFolderState.folders.some(item => item.id !== folder.id && item.parentId === folder.parentId && item.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase())) {
+      setUploadStatus("A folder with that name already exists at this level.");
+      return;
+    }
+    setPdfFolderState(current => ({ ...current, folders: current.folders.map(item => item.id === folder.id ? { ...item, name: name.trim().slice(0, 100) } : item) }));
+  };
+
+  const deletePdfFolder = (folder: StudyFolder) => {
+    if (!window.confirm("Delete the folder “" + folder.name + "”? PDFs and subfolders will be moved to its parent folder; no PDF files will be deleted.")) return;
+    setPdfFolderState(current => ({
+      folders: current.folders.filter(item => item.id !== folder.id).map(item => item.parentId === folder.id ? { ...item, parentId: folder.parentId } : item),
+      assignments: Object.fromEntries(Object.entries(current.assignments).map(([id, parent]) => [id, parent === folder.id ? folder.parentId : parent]).filter(([, parent]) => typeof parent === "string"))
+    }));
+    if (selectedPdfFolderId === folder.id) setSelectedPdfFolderId(folder.parentId);
+  };
+
+  const movePdfToFolder = (fileId: string, folderId: string) => {
+    setPdfFolderState(current => {
+      const assignments = { ...current.assignments };
+      if (folderId) assignments[fileId] = folderId;
+      else delete assignments[fileId];
+      return { ...current, assignments };
+    });
+  };
+
+  const createNoteFolder = () => {
+    const parentId = selectedNoteFolderId === UNFILED_FOLDER_ID ? null : selectedNoteFolderId;
+    const name = window.prompt(parentId ? "Name this subfolder:" : "Name this folder:");
+    if (!name?.trim()) return;
+    if (noteFolderState.folders.some(folder => folder.parentId === parentId && folder.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase())) {
+      setUploadStatus("A folder with that name already exists at this level.");
+      return;
+    }
+    const folder: StudyFolder = { id: uid(), name: name.trim().slice(0, 100), parentId };
+    setNoteFolderState(current => ({ ...current, folders: [...current.folders, folder] }));
+    setSelectedNoteFolderId(folder.id);
+    setSelectedNoteId(null);
+  };
+
+  const renameNoteFolder = (folder: StudyFolder) => {
+    const name = window.prompt("Rename folder:", folder.name);
+    if (!name?.trim()) return;
+    if (noteFolderState.folders.some(item => item.id !== folder.id && item.parentId === folder.parentId && item.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase())) {
+      setUploadStatus("A folder with that name already exists at this level.");
+      return;
+    }
+    setNoteFolderState(current => ({ ...current, folders: current.folders.map(item => item.id === folder.id ? { ...item, name: name.trim().slice(0, 100) } : item) }));
+  };
+
+  const deleteNoteFolder = (folder: StudyFolder) => {
+    if (!window.confirm("Delete the folder “" + folder.name + "”? Notes and subfolders will be moved to its parent folder; no note content will be deleted.")) return;
+    setNoteFolderState(current => ({
+      folders: current.folders.filter(item => item.id !== folder.id).map(item => item.parentId === folder.id ? { ...item, parentId: folder.parentId } : item),
+      assignments: Object.fromEntries(Object.entries(current.assignments).map(([id, parent]) => [id, parent === folder.id ? folder.parentId : parent]).filter(([, parent]) => typeof parent === "string"))
+    }));
+    if (selectedNoteFolderId === folder.id) setSelectedNoteFolderId(folder.parentId);
+  };
+
+  const moveNoteToFolder = (noteId: string, folderId: string) => {
+    setNoteFolderState(current => {
+      const assignments = { ...current.assignments };
+      if (folderId) assignments[noteId] = folderId;
+      else delete assignments[noteId];
+      return { ...current, assignments };
+    });
+  };
 
   const pinResults = useMemo(
     () => searchPinNotes(files, pinsByFile, noteQuery),
