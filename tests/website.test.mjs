@@ -17,6 +17,18 @@ test("the static product page resolves every local asset and page", () => {
   assert.doesNotMatch(home, /<script\b/i);
 });
 
+test("the public site includes social metadata, a branded 404 page and crawler instructions", () => {
+  const home = readWebsiteFile("index.html");
+  const notFound = readWebsiteFile("404.html");
+  const robots = readWebsiteFile("robots.txt");
+  assert.match(home, /property="og:title"/);
+  assert.match(home, /name="twitter:card"/);
+  assert.match(notFound, /Page not found/);
+  assert.match(notFound, /noindex/);
+  assert.match(robots, /User-agent: \*/);
+  assert.match(robots, /Allow: \/);
+});
+
 test("the privacy page describes current storage accurately", () => {
   const privacy = readWebsiteFile("privacy.html");
   assert.match(privacy, /Local library storage/);
