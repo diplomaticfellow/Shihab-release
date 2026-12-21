@@ -86,6 +86,7 @@ fn read_storage_preferences(app: &AppHandle) -> Result<StoragePreferences, Strin
         mode: "local".to_string(),
         local_library_root: legacy_root_from_config(app)?,
         drive_cache_root: None,
+        drive_folder_id: None,
     };
     write_json_safely(&path, &settings)?;
     Ok(settings)
@@ -900,6 +901,7 @@ mod tests {
             mode: "drive".to_string(),
             local_library_root: Some("C:\\Study\\Shihab".to_string()),
             drive_cache_root: Some("C:\\Users\\Student\\AppData\\Local\\Shihab\\DriveCache".to_string()),
+            drive_folder_id: Some("drive-folder-id".to_string()),
         };
         let encoded = serde_json::to_string(&preferences).expect("serialize storage preferences");
         let restored: StoragePreferences = serde_json::from_str(&encoded).expect("deserialize storage preferences");
