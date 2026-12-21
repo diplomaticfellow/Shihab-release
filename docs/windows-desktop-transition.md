@@ -28,7 +28,7 @@ Shihab library/
 - `original.pdf` is the imported source.
 - `reading.pdf` is the required normalized reader copy. The application renders this copy, while the original remains available for export and backup.
 - `study.json` stores numbered pin notes, PDF annotations, and the next pin number.
-- `reading-copy.version` marks the prepared reading-copy format. Older libraries without the current marker are upgraded automatically on first open. There is no user-facing conversion control.
+- `reading-copy.version` marks the prepared reading-copy format. The marker is not a condition for opening an existing document: if a reading copy is present it is used; otherwise the original is opened directly. Rasterization is import-time only. There is no user-facing conversion control.
 - `document.json` is per-document index metadata used to recover a missing or damaged library index.
 - `library-index.json` lists documents for the library dashboard.
 
