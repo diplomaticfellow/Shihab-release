@@ -239,7 +239,7 @@ interface PageSurfaceProps {
 
 function PageSurface({
   document, onPageSize, pageNumber, width, height, zoom, scrollRoot, pins, marks, activeTool, activeColor,
-  starCount, isAddingPin, isTouchPinching, selectedMarkId, onSelectMark, onTextMarkPlaced, onPlacePin, onOpenPin, onAddMark, onUpdateMark, pinOptions, noteOptions, tagOptions, onOpenTag, onNavigatePinReference, onNavigateNote
+  starCount, isAddingPin, selectedMarkId, onSelectMark, onTextMarkPlaced, onPlacePin, onOpenPin, onAddMark, onUpdateMark, pinOptions, noteOptions, tagOptions, onOpenTag, onNavigatePinReference, onNavigateNote
 }: PageSurfaceProps) {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
