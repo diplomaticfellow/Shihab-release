@@ -58,12 +58,22 @@ pub fn get_sync_status(root: &Path) -> Result<DriveSyncStatus, String> {
     })
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+struct FileFingerprint {
+    size: u64,
+    modified_unix_nanos: u64,
+    sha256: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct DeviceSyncState {
     schema_version: u32,
     device_id: String,
     baselines: HashMap<String, LocalSyncBaseline>,
+    local_fingerprints: HashMap<String, FileFingerprint>,
+    remote_event_cache: HashMap<String, RemoteRevisionEvent>,
     conflicts: Vec<SyncConflictRecord>,
     last_synced_at: Option<u64>,
 }
@@ -74,6 +84,8 @@ impl Default for DeviceSyncState {
             schema_version: 1,
             device_id: String::new(),
             baselines: HashMap::new(),
+            local_fingerprints: HashMap::new(),
+            remote_event_cache: HashMap::new(),
             conflicts: Vec::new(),
             last_synced_at: None,
         }
@@ -164,6 +176,47 @@ fn sha256_path(path: &Path) -> Result<String, String> {
     sha256_reader(&mut file)
 }
 
+fn file_metadata_fingerprint(path: &Path) -> Result<(u64, u64), String> {
+    let metadata = fs::metadata(path).map_err(|error| error.to_string())?;
+    let modified = metadata.modified().map_err(|error| {
+        format!("Could not read the modification time for {}: {error}", path.display())
+    })?;
+    let nanos = modified.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    Ok((metadata.len(), nanos.min(u64::MAX as u128) as u64))
+}
+
+/// Reuses a cached hash while file size and high-resolution modification time
+/// are unchanged. If either changes, hashes the file and verifies that it did
+/// not change again during that read.
+fn fingerprint_file(path: &Path, cached: Option<&FileFingerprint>) -> Result<FileFingerprint, String> {
+    let (size, modified_unix_nanos) = file_metadata_fingerprint(path)?;
+    if let Some(cached) = cached {
+        if cached.size == size && cached.modified_unix_nanos == modified_unix_nanos {
+            return Ok(cached.clone());
+        }
+    }
+    for _ in 0..3 {
+        let before = file_metadata_fingerprint(path)?;
+        let sha256 = sha256_path(path)?;
+        let after = file_metadata_fingerprint(path)?;
+        if before == after {
+            return Ok(FileFingerprint {
+                size: after.0,
+                modified_unix_nanos: after.1,
+                sha256,
+            });
+        }
+    }
+    Err(format!(
+        "The file {} kept changing while Shihab was checking it. Sync was paused to protect your edits.",
+        path.display()
+    ))
+}
+
+fn sha256_bytes(bytes: &[u8]) -> String {
+    hex_digest(Sha256::digest(bytes))
+}
+
 fn valid_remote_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 200
@@ -172,51 +225,174 @@ fn valid_remote_id(value: &str) -> bool {
         )
 }
 
+fn validate_remote_event(event: &RemoteRevisionEvent, filename: &str) -> Result<(), String> {
+    crate::sync_engine::validate_relative_path(&event.relative_path)?;
+    if !valid_remote_id(&event.revision_id)
+        || !valid_remote_id(&event.device_id)
+        || event.revision_id.len() > 100
+        || event.parent_revision_id.as_deref().is_some_and(|parent| {
+            !valid_remote_id(parent) || parent == event.revision_id
+        })
+        || event.merge_parent_revision_ids.iter().any(|parent| {
+            !valid_remote_id(parent) || parent == &event.revision_id
+        })
+    {
+        return Err(format!("A Shihab Drive revision record has invalid identifiers ({filename})."));
+    }
+    let mut parent_ids = HashSet::new();
+    if let Some(parent) = event.parent_revision_id.as_deref() {
+        parent_ids.insert(parent);
+    }
+    if event.merge_parent_revision_ids.iter().any(|parent| !parent_ids.insert(parent.as_str())) {
+        return Err(format!("A Shihab Drive revision record contains duplicate parents ({filename})."));
+    }
+    if event.deleted {
+        if event.sha256.is_some() || event.object_id.is_some() {
+            return Err(format!("A Shihab deletion record unexpectedly contains file content ({filename})."));
+        }
+    } else {
+        let hash = event.sha256.as_deref().unwrap_or_default();
+        if hash.len() != 64 || hash != hash.to_ascii_lowercase()
+            || !hash.chars().all(|character| character.is_ascii_hexdigit())
+            || !valid_remote_id(event.object_id.as_deref().unwrap_or_default())
+        {
+            return Err(format!("A Shihab Drive revision record has incomplete content metadata ({filename})."));
+        }
+    }
+    Ok(())
+}
+
+fn validate_revision_history(events: &[RemoteRevisionEvent]) -> Result<(), String> {
+    let mut by_id: HashMap<String, &RemoteRevisionEvent> = HashMap::new();
+    let mut windows_paths: HashMap<String, String> = HashMap::new();
+
+    for event in events {
+        if by_id.insert(event.revision_id.clone(), event).is_some() {
+            return Err(format!("The Shihab Drive history contains duplicate revision ID {}.", event.revision_id));
+        }
+        let normalized = event.relative_path.to_lowercase();
+        if let Some(existing) = windows_paths.get(&normalized) {
+            if existing != &event.relative_path {
+                return Err(format!(
+                    "The Drive library contains two paths that Windows treats as the same file: {existing} and {}. No local files were changed.",
+                    event.relative_path
+                ));
+            }
+        } else {
+            windows_paths.insert(normalized, event.relative_path.clone());
+        }
+    }
+
+    for event in events {
+        for parent_id in event.parent_revision_id.iter().chain(event.merge_parent_revision_ids.iter()) {
+            let parent = by_id.get(parent_id).ok_or_else(|| format!(
+                "The Shihab Drive history is incomplete: revision {} refers to missing parent {}.",
+                event.revision_id, parent_id
+            ))?;
+            if parent.relative_path != event.relative_path {
+                return Err(format!(
+                    "The Shihab Drive history links different files together at revision {}.",
+                    event.revision_id
+                ));
+            }
+        }
+    }
+
+    fn visit(
+        revision_id: &str,
+        by_id: &HashMap<String, &RemoteRevisionEvent>,
+        visiting: &mut HashSet<String>,
+        visited: &mut HashSet<String>,
+    ) -> Result<(), String> {
+        if visited.contains(revision_id) {
+            return Ok(());
+        }
+        if !visiting.insert(revision_id.to_string()) {
+            return Err("The Shihab Drive revision history contains a cycle. No local files were changed.".into());
+        }
+        if let Some(event) = by_id.get(revision_id) {
+            for parent_id in event.parent_revision_id.iter().chain(event.merge_parent_revision_ids.iter()) {
+                visit(parent_id, by_id, visiting, visited)?;
+            }
+        }
+        visiting.remove(revision_id);
+        visited.insert(revision_id.to_string());
+        Ok(())
+    }
+
+    let mut visiting = HashSet::new();
+    let mut visited = HashSet::new();
+    for revision_id in by_id.keys() {
+        visit(revision_id, &by_id, &mut visiting, &mut visited)?;
+    }
+    Ok(())
+}
+
+/// Uses Drive appProperties hashes to cache immutable event bodies locally.
+/// Existing events without a payload hash are still accepted, but fetched again
+/// on subsequent syncs until all supported clients have been upgraded.
 fn remote_events(
     session: &DriveSession,
     event_folder_id: &str,
+    state: &mut DeviceSyncState,
 ) -> Result<Vec<RemoteRevisionEvent>, String> {
     let files = session.list_role_files(event_folder_id, EVENT_ROLE)?;
     let mut events = Vec::with_capacity(files.len());
+    let mut seen_revision_ids = HashSet::new();
+
     for file in files {
-        let bytes = session.download_bytes(&file.id)?;
-        let event: RemoteRevisionEvent = serde_json::from_slice(&bytes)
-            .map_err(|error| format!("A Shihab Drive revision record is invalid ({}): {error}", file.name))?;
-        crate::sync_engine::validate_relative_path(&event.relative_path)?;
-        if !valid_remote_id(&event.revision_id)
-            || !valid_remote_id(&event.device_id)
-            || event.revision_id.len() > 100
-            || event.parent_revision_id.as_deref().is_some_and(|parent| {
-                !valid_remote_id(parent) || parent == event.revision_id
+        let revision_id = file.name
+            .strip_prefix("event-")
+            .and_then(|name| name.strip_suffix(".json"))
+            .ok_or_else(|| format!("Unexpected Shihab revision filename: {}", file.name))?;
+        if !valid_remote_id(revision_id) || !seen_revision_ids.insert(revision_id.to_string()) {
+            return Err(format!("A Shihab Drive revision filename is invalid or duplicated: {}", file.name));
+        }
+
+        let payload_hash = file.app_properties.get("shihabHash").and_then(Value::as_str);
+        let cached = if let Some(expected_hash) = payload_hash {
+            state.remote_event_cache.get(revision_id).and_then(|event| {
+                serde_json::to_vec(event).ok().filter(|bytes| sha256_bytes(bytes) == expected_hash)
+                    .map(|_| event.clone())
             })
-            || event.merge_parent_revision_ids.iter().any(|parent| {
-                !valid_remote_id(parent) || parent == &event.revision_id
-            })
-        {
-            return Err(format!("A Shihab Drive revision record has invalid identifiers ({}).", file.name));
-        }
-        let mut parent_ids = HashSet::new();
-        if let Some(parent) = event.parent_revision_id.as_deref() {
-            parent_ids.insert(parent);
-        }
-        if event.merge_parent_revision_ids.iter().any(|parent| !parent_ids.insert(parent.as_str())) {
-            return Err(format!("A Shihab Drive revision record contains duplicate parents ({}).", file.name));
-        }
-        if event.deleted {
-            if event.sha256.is_some() || event.object_id.is_some() {
-                return Err(format!("A Shihab deletion record unexpectedly contains file content ({}).", file.name));
-            }
         } else {
-            let hash = event.sha256.as_deref().unwrap_or_default();
-            if hash.len() != 64 || hash != hash.to_ascii_lowercase()
-                || !hash.chars().all(|character| character.is_ascii_hexdigit())
-                || !valid_remote_id(event.object_id.as_deref().unwrap_or_default())
-            {
-                return Err(format!("A Shihab Drive revision record has incomplete content metadata ({}).", file.name));
+            None
+        };
+
+        let event = if let Some(event) = cached {
+            event
+        } else {
+            let bytes = session.download_bytes(&file.id)?;
+            if let Some(expected_hash) = payload_hash {
+                if sha256_bytes(&bytes) != expected_hash {
+                    return Err(format!("A Shihab Drive revision record failed its integrity check: {}", file.name));
+                }
             }
+            let event: RemoteRevisionEvent = serde_json::from_slice(&bytes)
+                .map_err(|error| format!("A Shihab Drive revision record is invalid ({}): {error}", file.name))?;
+            if payload_hash.is_some() {
+                state.remote_event_cache.insert(revision_id.to_string(), event.clone());
+            } else {
+                state.remote_event_cache.remove(revision_id);
+            }
+            event
+        };
+
+        if event.revision_id != revision_id {
+            return Err(format!("A Shihab Drive revision filename does not match its contents: {}", file.name));
         }
+        validate_remote_event(&event, &file.name)?;
         events.push(event);
     }
+
+    if let Some(missing_id) = state.remote_event_cache.keys()
+        .find(|revision_id| !seen_revision_ids.contains(revision_id.as_str()))
+    {
+        return Err(format!(
+            "A previously recorded Shihab Drive revision ({missing_id}) is missing from the remote event history. No local files were changed."
+        ));
+    }
+    validate_revision_history(&events)?;
     Ok(events)
 }
 
@@ -282,12 +458,13 @@ fn publish_event(
     event: &RemoteRevisionEvent,
 ) -> Result<(), String> {
     let bytes = serde_json::to_vec(event).map_err(|error| error.to_string())?;
+    let payload_hash = sha256_bytes(&bytes);
     let name = format!("event-{}.json", event.revision_id);
     session.upload_bytes(
         event_folder_id,
         &name,
         "application/json",
-        app_properties(EVENT_ROLE, None),
+        app_properties(EVENT_ROLE, Some(&payload_hash)),
         bytes,
     )?;
     Ok(())
@@ -317,12 +494,20 @@ fn new_revision(
 fn conflict_copy_path(root: &Path, relative_path: &str, revision_id: &str) -> PathBuf {
     let digest = Sha256::digest(relative_path.as_bytes());
     let short_path = hex_digest(digest);
-    let short_revision = revision_id.chars().take(12).collect::<String>();
+    let short_revision = revision_id.chars().take(8).collect::<String>();
+    let file_name = Path::new(relative_path).file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or("file");
+    let safe_stem: String = file_name.chars()
+        .filter(|character| character.is_ascii_alphanumeric() || *character == '-' || *character == '_')
+        .take(48)
+        .collect();
+    let safe_stem = if safe_stem.is_empty() { "file" } else { safe_stem.as_str() };
     let extension = Path::new(relative_path).extension()
         .and_then(|value| value.to_str())
         .filter(|value| !value.is_empty() && value.len() <= 12 && value.chars().all(|character| character.is_ascii_alphanumeric()))
         .unwrap_or("conflict");
-    root.join("Conflicts").join(format!("{}-{}.remote.{}", &short_path[..12], short_revision, extension))
+    root.join("Conflicts").join(format!("{safe_stem}-{}-{}.remote.{}", &short_path[..8], short_revision, extension))
 }
 
 fn preserve_remote_conflict(
@@ -361,12 +546,17 @@ pub fn sync_library(root: &Path, library_folder_id: &str) -> Result<DriveSyncSum
     let mut state = load_state(root)?;
     let mut local_files = HashMap::new();
     collect_files(root, root, &mut local_files)?;
+    let previous_fingerprints = std::mem::take(&mut state.local_fingerprints);
+    let mut local_fingerprints = HashMap::new();
     let mut local_hashes = HashMap::new();
     for (relative, path) in &local_files {
-        local_hashes.insert(relative.clone(), sha256_path(path)?);
+        let fingerprint = fingerprint_file(path, previous_fingerprints.get(relative))?;
+        local_hashes.insert(relative.clone(), fingerprint.sha256.clone());
+        local_fingerprints.insert(relative.clone(), fingerprint);
     }
+    state.local_fingerprints = local_fingerprints;
 
-    let events = remote_events(&session, &event_folder_id)?;
+    let events = remote_events(&session, &event_folder_id, &mut state)?;
     let remote_object_files = session.list_role_files(&object_folder_id, OBJECT_ROLE)?;
     let mut known_objects: HashMap<String, String> = remote_object_files.into_iter()
         .filter_map(|file| {
@@ -404,6 +594,7 @@ pub fn sync_library(root: &Path, library_folder_id: &str) -> Result<DriveSyncSum
                     Some(object_id), false, &state.device_id,
                 );
                 publish_event(&session, &event_folder_id, &event)?;
+                state.remote_event_cache.insert(event.revision_id.clone(), event.clone());
                 state.baselines.insert(relative_path, baseline_for(&event));
                 uploaded_files += 1;
             }
@@ -412,6 +603,7 @@ pub fn sync_library(root: &Path, library_folder_id: &str) -> Result<DriveSyncSum
                     &relative_path, Some(parent_revision_id), None, None, true, &state.device_id,
                 );
                 publish_event(&session, &event_folder_id, &event)?;
+                state.remote_event_cache.insert(event.revision_id.clone(), event.clone());
                 state.baselines.insert(relative_path, baseline_for(&event));
                 uploaded_files += 1;
             }
@@ -423,6 +615,10 @@ pub fn sync_library(root: &Path, library_folder_id: &str) -> Result<DriveSyncSum
                 session.download_verified(&object_id, &local_path, &sha256, expected_current_hash)?;
                 let event = events.iter().find(|event| event.revision_id == revision_id)
                     .ok_or_else(|| "A remote revision disappeared from the sync history.".to_string())?;
+                state.local_fingerprints.insert(
+                    relative_path.clone(),
+                    fingerprint_file(&local_path, None)?,
+                );
                 state.baselines.insert(relative_path, baseline_for(event));
                 downloaded_files += 1;
             }
@@ -440,6 +636,7 @@ pub fn sync_library(root: &Path, library_folder_id: &str) -> Result<DriveSyncSum
                 }
                 let event = events.iter().find(|event| event.revision_id == revision_id)
                     .ok_or_else(|| "A remote deletion disappeared from the sync history.".to_string())?;
+                state.local_fingerprints.remove(&relative_path);
                 state.baselines.insert(relative_path, baseline_for(event));
                 deleted_files += 1;
             }
@@ -491,7 +688,7 @@ pub fn resolve_conflicts_using_local(root: &Path, library_folder_id: &str) -> Re
     if state.conflicts.is_empty() {
         return Ok(0);
     }
-    let events = remote_events(&session, &event_folder_id)?;
+    let events = remote_events(&session, &event_folder_id, &mut state)?;
     let remote_object_files = session.list_role_files(&object_folder_id, OBJECT_ROLE)?;
     let mut known_objects: HashMap<String, String> = remote_object_files.into_iter()
         .filter_map(|file| {
@@ -555,6 +752,12 @@ pub fn resolve_conflicts_using_local(root: &Path, library_folder_id: &str) -> Re
             created_at: now_unix_seconds(),
         };
         publish_event(&session, &event_folder_id, &event)?;
+        state.remote_event_cache.insert(event.revision_id.clone(), event.clone());
+        if exists {
+            state.local_fingerprints.insert(relative_path.clone(), fingerprint_file(&local_path, None)?);
+        } else {
+            state.local_fingerprints.remove(&relative_path);
+        }
         state.baselines.insert(relative_path, baseline_for(&event));
         resolved += 1;
     }
@@ -601,7 +804,117 @@ mod tests {
         let second = conflict_copy_path(root, "documents/book/original.pdf", "revision-123456");
         assert_eq!(first, second);
         assert!(first.to_string_lossy().contains("Conflicts"));
+        assert!(first.file_name().unwrap().to_string_lossy().starts_with("original-"));
         assert!(first.to_string_lossy().ends_with(".remote.pdf"));
+    }
+
+    #[test]
+    fn sync_status_is_empty_before_first_sync() {
+        let directory = tempdir().unwrap();
+        let status = get_sync_status(directory.path()).unwrap();
+        assert_eq!(status.last_synced_at, None);
+        assert!(status.conflicts.is_empty());
+    }
+
+    fn revision(
+        id: &str,
+        parent: Option<&str>,
+        path: &str,
+    ) -> RemoteRevisionEvent {
+        RemoteRevisionEvent {
+            relative_path: path.into(),
+            revision_id: id.into(),
+            parent_revision_id: parent.map(str::to_string),
+            merge_parent_revision_ids: Vec::new(),
+            sha256: Some("a".repeat(64)),
+            object_id: Some(format!("object-{id}")),
+            deleted: false,
+            device_id: "device-1".into(),
+            created_at: 1,
+        }
+    }
+
+    #[test]
+    fn remote_drive_identifiers_are_safe_for_api_paths() {
+        assert!(valid_remote_id("abc-123_XYZ"));
+        assert!(!valid_remote_id("../outside"));
+        assert!(!valid_remote_id("id?alt=media"));
+        assert!(!valid_remote_id(""));
+    }
+
+    #[test]
+    fn remote_history_requires_all_parents_and_same_path() {
+        let complete = vec![
+            revision("r1", None, "documents/book/study.json"),
+            revision("r2", Some("r1"), "documents/book/study.json"),
+        ];
+        assert!(validate_revision_history(&complete).is_ok());
+
+        let missing_parent = vec![
+            revision("r2", Some("missing"), "documents/book/study.json"),
+        ];
+        assert!(validate_revision_history(&missing_parent).is_err());
+
+        let wrong_path = vec![
+            revision("r1", None, "documents/first/study.json"),
+            revision("r2", Some("r1"), "documents/second/study.json"),
+        ];
+        assert!(validate_revision_history(&wrong_path).is_err());
+    }
+
+    #[test]
+    fn remote_history_rejects_cycles_and_windows_case_collisions() {
+        let cycle = vec![
+            revision("r1", Some("r2"), "documents/book/study.json"),
+            revision("r2", Some("r1"), "documents/book/study.json"),
+        ];
+        assert!(validate_revision_history(&cycle).is_err());
+
+        let case_collision = vec![
+            revision("r1", None, "documents/Book/study.json"),
+            revision("r2", None, "documents/book/study.json"),
+        ];
+        assert!(validate_revision_history(&case_collision).is_err());
+    }
+
+    #[test]
+    fn local_fingerprint_is_reused_when_file_metadata_is_unchanged() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("document.pdf");
+        fs::write(&path, b"first").unwrap();
+        let fresh = fingerprint_file(&path, None).unwrap();
+        let reused = fingerprint_file(&path, Some(&fresh)).unwrap();
+        assert_eq!(fresh, reused);
+    }
+
+    #[test]
+    fn local_fingerprint_rehashes_when_file_size_changes() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("document.pdf");
+        fs::write(&path, b"first").unwrap();
+        let mut cached = fingerprint_file(&path, None).unwrap();
+        cached.sha256 = "0".repeat(64);
+        cached.size = 0;
+        let refreshed = fingerprint_file(&path, Some(&cached)).unwrap();
+        assert_eq!(refreshed.sha256, sha256_bytes(b"first"));
+        assert_eq!(refreshed.size, 5);
+    }
+
+    #[test]
+    fn existing_sync_state_migrates_missing_cache_fields() {
+        let directory = tempdir().unwrap();
+        let legacy = serde_json::json!({
+            "schemaVersion": 1,
+            "deviceId": "device-123",
+            "baselines": {},
+            "conflicts": [],
+            "lastSyncedAt": null
+        });
+        fs::write(sync_state_path(directory.path()), serde_json::to_vec(&legacy).unwrap()).unwrap();
+        let state = load_state(directory.path()).unwrap();
+        assert_eq!(state.device_id, "device-123");
+        assert!(state.local_fingerprints.is_empty());
+        assert!(state.remote_event_cache.is_empty());
     }
 
     #[test]

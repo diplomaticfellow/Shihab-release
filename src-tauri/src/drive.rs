@@ -167,9 +167,9 @@ impl DriveSession {
         }).collect())
     }
 
-    /// Creates a Drive resumable-upload session and streams the reader as one
-    /// bounded-memory request. If interrupted, no revision event is published;
-    /// the next sync can retry the content object without losing local data.
+    /// Creates a Drive resumable-upload session and sends 8 MiB chunks.
+    /// A failed request is reconciled against Google's acknowledged byte range
+    /// before continuing, so already accepted bytes are not uploaded again.
     pub fn upload_reader<R: Read + Seek + Send + 'static>(
         &self,
         parent_id: &str,

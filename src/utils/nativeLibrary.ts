@@ -64,6 +64,10 @@ export function getNativeDriveSyncStatus(): Promise<NativeDriveSyncStatus> {
   return invoke<NativeDriveSyncStatus>("get_drive_sync_status");
 }
 
+export function openNativeDriveConflictsFolder(): Promise<void> {
+  return invoke<void>("open_drive_conflicts_folder");
+}
+
 export interface NativeStudyData {
   pins: unknown[];
   marks: unknown[];

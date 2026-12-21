@@ -11,7 +11,7 @@ use std::{
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tauri::{ipc::{InvokeBody, Request, Response}, AppHandle, Manager};
+use tauri::{ipc::{InvokeBody, Request, Response}, AppHandle, Emitter, Manager};
 
 static DRIVE_SYNC_LOCK: Mutex<()> = Mutex::new(());
 
@@ -265,7 +265,11 @@ fn read_index(root: &Path) -> Result<Vec<LibraryDocument>, String> {
         }
     }
     merged.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.id.cmp(&b.id)));
-    if !path.exists() || indexed_snapshot_differs(&path, &merged) {
+    // Keep a brand-new empty library physically empty. This lets a first
+    // Drive sync distinguish an untouched cache from a real local index.
+    if (!path.exists() && !merged.is_empty()) {
+        write_json_safely(&path, &merged)?;
+    } else if path.exists() && indexed_snapshot_differs(&path, &merged) {
         write_json_safely(&path, &merged)?;
     }
     Ok(merged)
@@ -286,6 +290,8 @@ fn get_library_root(app: AppHandle) -> Result<Option<String>, String> {
 
 #[tauri::command]
 fn prepare_drive_library(app: AppHandle) -> Result<StorageSettingsView, String> {
+    let _guard = DRIVE_SYNC_LOCK.lock()
+        .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
     let root = match read_root(&app)? {
         Some(root) => root,
         None => {
@@ -299,10 +305,15 @@ fn prepare_drive_library(app: AppHandle) -> Result<StorageSettingsView, String> 
         }
     };
     fs::create_dir_all(root.join("documents")).map_err(|error| error.to_string())?;
-    if !index_path(&root).exists() {
-        write_json_safely(&index_path(&root), &Vec::<LibraryDocument>::new())?;
+    // Older builds eagerly wrote an empty index for a new library. Remove
+    // that scaffold before the first Drive sync so a remote index is adopted,
+    // rather than incorrectly treated as a conflicting local edit.
+    if read_index(&root)?.is_empty() && index_path(&root).is_file() {
+        fs::remove_file(index_path(&root))
+            .map_err(|error| format!("Could not prepare the empty Drive cache: {error}"))?;
     }
     let mut preferences = read_storage_preferences(&app)?;
+    preferences.mode = "drive".to_string();
     preferences.local_library_root = Some(root.to_string_lossy().to_string());
     preferences.drive_cache_root = Some(root.to_string_lossy().to_string());
     write_storage_preferences(&app, &preferences)?;
@@ -366,9 +377,7 @@ async fn disconnect_google_drive(app: AppHandle) -> Result<StorageSettingsView, 
     .map_err(|error| error.to_string())?
 }
 
-fn perform_drive_sync(app: &AppHandle) -> Result<drive_sync::DriveSyncSummary, String> {
-    let _guard = DRIVE_SYNC_LOCK.lock()
-        .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
+fn perform_drive_sync_unlocked(app: &AppHandle) -> Result<drive_sync::DriveSyncSummary, String> {
     if !drive::has_refresh_token() {
         return Err("Connect a Google account before syncing this library.".to_string());
     }
@@ -379,15 +388,26 @@ fn perform_drive_sync(app: &AppHandle) -> Result<drive_sync::DriveSyncSummary, S
     drive_sync::sync_library(&root, &folder_id)
 }
 
+fn perform_drive_sync(app: &AppHandle) -> Result<drive_sync::DriveSyncSummary, String> {
+    let _guard = DRIVE_SYNC_LOCK.lock()
+        .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
+    let summary = perform_drive_sync_unlocked(app)?;
+    let _ = app.emit("shihab-drive-sync-completed", summary.clone());
+    Ok(summary)
+}
+
 #[tauri::command]
 async fn sync_google_drive(app: AppHandle) -> Result<drive_sync::DriveSyncSummary, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let summary = perform_drive_sync(&app)?;
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
+        let summary = perform_drive_sync_unlocked(&app)?;
         let mut preferences = read_storage_preferences(&app)?;
         let root = library_root(&app)?;
         preferences.mode = "drive".to_string();
         preferences.drive_cache_root = Some(root.to_string_lossy().to_string());
         write_storage_preferences(&app, &preferences)?;
+        let _ = app.emit("shihab-drive-sync-completed", summary.clone());
         Ok(summary)
     })
     .await
@@ -425,7 +445,19 @@ async fn get_drive_sync_status(app: AppHandle) -> Result<drive_sync::DriveSyncSt
 }
 
 #[tauri::command]
+fn open_drive_conflicts_folder(app: AppHandle) -> Result<(), String> {
+    let root = library_root(&app)?;
+    let conflicts = root.join("Conflicts");
+    if !conflicts.is_dir() {
+        return Err("There are no saved Drive conflict copies in this library.".to_string());
+    }
+    open::that(&conflicts).map_err(|error| format!("Could not open the Conflicts folder: {error}"))
+}
+
+#[tauri::command]
 fn set_library_root(app: AppHandle, path: String) -> Result<String, String> {
+    let _guard = DRIVE_SYNC_LOCK.lock()
+        .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
     let root = PathBuf::from(path);
     if !root.exists() {
         fs::create_dir_all(&root).map_err(|e| format!("Could not create library folder: {e}"))?;
@@ -441,9 +473,6 @@ fn set_library_root(app: AppHandle, path: String) -> Result<String, String> {
     preferences.mode = "local".to_string();
     preferences.local_library_root = Some(root.to_string_lossy().to_string());
     write_storage_preferences(&app, &preferences)?;
-    if !index_path(&root).exists() {
-        write_json_safely(&index_path(&root), &Vec::<LibraryDocument>::new())?;
-    }
     Ok(root.to_string_lossy().to_string())
 }
 
@@ -974,6 +1003,7 @@ pub fn run() {
             sync_google_drive,
             resolve_google_drive_conflicts,
             get_drive_sync_status,
+            open_drive_conflicts_folder,
             set_library_root,
             list_library_documents,
             delete_library_document,
@@ -1081,6 +1111,14 @@ mod tests {
         assert_eq!(remaining.len(), 1);
         assert_eq!(remaining[0].id, "doc-456");
         assert!(remove_library_document(root, "../outside").is_err());
+    }
+
+    #[test]
+    fn empty_library_index_is_not_written_until_there_is_library_data() {
+        let directory = tempdir().expect("temporary directory");
+        let root = directory.path();
+        assert!(read_index(root).expect("read empty library").is_empty());
+        assert!(!index_path(root).exists());
     }
 
     #[test]

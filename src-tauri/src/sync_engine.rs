@@ -448,4 +448,14 @@ mod tests {
         assert!(validate_relative_path("documents//study.json").is_err());
         assert!(validate_relative_path("documents/./study.json").is_err());
     }
+
+    #[test]
+    fn library_paths_reject_names_that_are_unsafe_on_windows() {
+        assert!(validate_relative_path("documents/CON.txt").is_err());
+        assert!(validate_relative_path("documents/LPT1.data").is_err());
+        assert!(validate_relative_path("documents/trailing./study.json").is_err());
+        assert!(validate_relative_path("documents/trailing /study.json").is_err());
+        assert!(validate_relative_path("documents/bad?.pdf").is_err());
+        assert!(validate_relative_path("documents\\\\escape.pdf").is_err());
+    }
 }
