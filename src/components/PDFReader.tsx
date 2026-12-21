@@ -689,7 +689,7 @@ export function PDFReader({
     if (pdfSource.length > 0) void load();
     else { setLoading(false); setError("The PDF source is not ready yet."); }
     return () => { cancelled = true; if (destroy) void destroy(); };
-  }, [pdfSource, pageNumber]);
+  }, [pdfSource]);
 
   useEffect(() => {
     const element = scrollRef.current;
