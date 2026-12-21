@@ -7,13 +7,19 @@ use std::{
     fs::{self, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{atomic::{AtomicBool, Ordering}, Mutex},
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::{ipc::{InvokeBody, Request, Response}, AppHandle, Emitter, Manager};
 
 static DRIVE_SYNC_LOCK: Mutex<()> = Mutex::new(());
+static DRIVE_SYNC_PAUSED: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn set_drive_sync_paused(paused: bool) {
+    DRIVE_SYNC_PAUSED.store(paused, Ordering::Relaxed);
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -500,6 +506,8 @@ fn remove_library_document(root: &Path, id: &str) -> Result<(), String> {
 async fn delete_library_document(app: AppHandle, id: String) -> Result<(), String> {
     let id = safe_id(&id)?.to_string();
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
         let root = library_root(&app)?;
         remove_library_document(&root, &id)
     }).await.map_err(|error| error.to_string())?
@@ -523,6 +531,8 @@ async fn save_library_document(
     }
 
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
         let root = library_root(&app)?;
         let id = uuid::Uuid::new_v4().simple().to_string();
         let folder = root.join("documents").join(&id);
@@ -561,6 +571,8 @@ async fn begin_library_document_upload(app: AppHandle, name: String) -> Result<S
         return Err("Only PDF documents can be added to the Shihab library.".to_string());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
         let root = library_root(&app)?;
         let id = uuid::Uuid::new_v4().simple().to_string();
         let folder = root.join("documents").join(&id);
@@ -574,6 +586,8 @@ async fn begin_library_document_upload(app: AppHandle, name: String) -> Result<S
 async fn begin_library_reading_copy_upload(app: AppHandle, id: String) -> Result<(), String> {
     let id = safe_id(&id)?.to_string();
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
         let folder = library_root(&app)?.join("documents").join(id);
         if !folder.join("original.pdf").is_file() {
             return Err("The original source PDF is missing from this library document.".to_string());
@@ -603,6 +617,8 @@ async fn write_library_pdf_chunk(app: AppHandle, request: Request<'_>) -> Result
         InvokeBody::Json(_) => return Err("Expected a raw binary PDF chunk.".to_string()),
     };
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
         let folder = library_root(&app)?.join("documents").join(id);
         let path = upload_path(&folder, &kind)?;
         append_file_chunk(&path, offset, &bytes)
@@ -621,6 +637,8 @@ async fn finish_library_document_upload(
         return Err("Only PDF documents can be added to the Shihab library.".to_string());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
         let root = library_root(&app)?;
         let folder = root.join("documents").join(&id);
         let upload = upload_path(&folder, "original")?;
@@ -667,6 +685,8 @@ async fn finish_library_reading_copy_upload(
 ) -> Result<(), String> {
     let id = safe_id(&id)?.to_string();
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
         let folder = library_root(&app)?.join("documents").join(id);
         let upload = upload_path(&folder, "reading")?;
         validate_uploaded_pdf(&upload, expected_length)?;
@@ -737,6 +757,8 @@ async fn read_library_pdf_chunk(
 async fn cancel_library_pdf_upload(app: AppHandle, id: String, kind: String) -> Result<(), String> {
     let id = safe_id(&id)?.to_string();
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
         let folder = library_root(&app)?.join("documents").join(id);
         if kind == "original" {
             if folder.exists() { fs::remove_dir_all(folder).map_err(|e| e.to_string())?; }
@@ -762,6 +784,8 @@ async fn replace_library_reading_copy(
         return Err("The rebuilt reading copy is not a valid PDF.".to_string());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
         let folder = library_root(&app)?.join("documents").join(id);
         if !folder.is_dir() || !folder.join("original.pdf").is_file() {
             return Err("The original source PDF is missing from this library document.".to_string());
@@ -821,6 +845,8 @@ async fn save_document_study_data(
 ) -> Result<(), String> {
     let id = safe_id(&id)?.to_string();
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
         let folder = library_root(&app)?.join("documents").join(id);
         if !folder.is_dir() {
             return Err("This document is not present in the selected Shihab library.".to_string());
@@ -851,6 +877,8 @@ async fn load_library_notes(app: AppHandle) -> Result<Vec<Value>, String> {
 #[tauri::command]
 async fn save_library_notes(app: AppHandle, notes: Vec<Value>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
         let path = library_root(&app)?.join("knowledge-notes.json");
         write_json_safely(&path, &notes)
     })
@@ -889,6 +917,8 @@ async fn save_library_folder_state(app: AppHandle, kind: String, state: Value) -
         return Err("The folder data is invalid.".to_string());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
         let root = library_root(&app)?;
         let path = folder_state_path(&root, &kind)?;
         write_json_safely(&path, &state)
@@ -940,7 +970,7 @@ pub fn run() {
                     let should_sync = read_storage_preferences(&background_app)
                         .map(|preferences| preferences.mode == "drive")
                         .unwrap_or(false);
-                    if !should_sync {
+                    if !should_sync || DRIVE_SYNC_PAUSED.load(Ordering::Relaxed) {
                         retry_delay = Duration::from_secs(60);
                         continue;
                     }
@@ -997,6 +1027,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_library_root,
             get_storage_settings,
+            set_drive_sync_paused,
             prepare_drive_library,
             connect_google_drive,
             disconnect_google_drive,
