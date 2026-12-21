@@ -12,7 +12,7 @@ import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } fro
 import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks";
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
-import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativePdfRangeSource, isNativeDesktop, isNativeReadingCopyCurrent, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport } from "./utils/nativeLibrary";
+import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 
 interface PDFEntry {
@@ -447,77 +447,49 @@ function App() {
       return;
     }
     let cancelled = false;
-    const reportProgress = (name: string) => (page: number, total: number) => {
-      setPreparingMessage("Preparing " + name + " for reading · page " + page + " of " + total);
-    };
     const loadSelectedPDF = async () => {
       setPreparingSource(true);
+      setPreparingMessage("Opening " + selectedFile.name + "…");
       setSourceError("");
       try {
         let source: PDFRangeSource;
         if (selectedFile.id.startsWith("native:")) {
+          // The native range source already prefers reading.pdf and falls back
+          // to original.pdf when an older library entry has no reading copy.
+          // Opening a book must never run the full-book rasterizer.
           const documentId = selectedFile.id.slice("native:".length);
-          if (await isNativeReadingCopyCurrent(documentId)) {
-            setPreparingMessage("Opening " + selectedFile.name + "…");
-            source = await getNativePdfRangeSource(documentId, "reading");
-          } else {
-            setPreparingMessage("Preparing " + selectedFile.name + " for reading…");
-            const original = await readNativeDocumentPdf(documentId, "original");
-            if (cancelled) return;
-            const readingCopy = await rasterizePdfForLibrary(
-              new File([original], selectedFile.name, { type: "application/pdf" }),
-              reportProgress(selectedFile.name)
-            );
-            if (cancelled) return;
-            setPreparingMessage("Finishing preparation…");
-            await replaceNativeReadingCopy(documentId, readingCopy);
-            source = await getNativePdfRangeSource(documentId, "reading");
-          }
+          source = await getNativePdfRangeSource(documentId, "reading");
         } else {
           const storedId = selectedFile.id.startsWith("local:")
             ? selectedFile.id.slice("local:".length)
             : "bundled:" + selectedFile.path;
           const item = await loadLocalPDF(storedId);
+
           if (selectedFile.id.startsWith("local:") && !item) {
             throw new Error("This PDF could not be found in the local library.");
           }
 
-          if (item?.readingCopyVersion === 1) {
-            setPreparingMessage("Opening " + selectedFile.name + "…");
-            source = createBlobPDFRangeSource(item.blob);
+          if (item) {
+            // Existing documents are opened from their stored bytes regardless
+            // of legacy version metadata. The marker must not trigger re-rasterization.
+            const storedBlob = item.blob?.size ? item.blob : item.originalBlob;
+            if (!storedBlob?.size) throw new Error("The stored PDF is empty or unavailable.");
+            source = createBlobPDFRangeSource(storedBlob);
           } else {
-            let original: Blob;
-            if (item) {
-              original = item.originalBlob ?? item.blob;
-            } else {
-              setPreparingMessage("Loading " + selectedFile.name + "…");
-              const encodedPath = selectedFile.path.split("/").map(encodeURIComponent).join("/");
-              const response = await fetch("/pdfs/" + encodedPath);
-              if (!response.ok) throw new Error("Could not load this PDF (HTTP " + response.status + ").");
-              original = await response.blob();
-            }
-            if (cancelled) return;
-            setPreparingMessage("Preparing " + selectedFile.name + " for reading…");
-            const readingCopy = await rasterizePdfForLibrary(
-              new File([original], item?.name || selectedFile.name, { type: "application/pdf" }),
-              reportProgress(selectedFile.name)
-            );
-            if (cancelled) return;
-            await saveLocalPDF({
-              id: storedId,
-              name: item?.name || selectedFile.name,
-              blob: readingCopy,
-              originalBlob: original,
-              readingCopyVersion: 1,
-              addedAt: item?.addedAt || Date.now()
-            });
-            source = createBlobPDFRangeSource(readingCopy);
+            // Bundled samples can be read directly. Rasterization is reserved
+            // for user imports, where it runs once before the document is saved.
+            const encodedPath = selectedFile.path.split("/").map(encodeURIComponent).join("/");
+            const response = await fetch("/pdfs/" + encodedPath);
+            if (!response.ok) throw new Error("Could not load this PDF (HTTP " + response.status + ").");
+            const bundledPdf = await response.blob();
+            source = createBlobPDFRangeSource(bundledPdf);
           }
         }
+
         if (cancelled) return;
         setPdfSources(current => ({ ...current, [selectedFile.id]: source }));
       } catch (error) {
-        if (!cancelled) setSourceError(error instanceof Error ? error.message : "Could not prepare this PDF for reading.");
+        if (!cancelled) setSourceError(error instanceof Error ? error.message : "Could not open this PDF.");
       } finally {
         if (!cancelled) setPreparingSource(false);
       }
