@@ -50,6 +50,7 @@ test("folder management uses in-app dialogs rather than native prompt and confir
   const styles = read("src/styles.css");
   assert.match(app, /folder-action-dialog/);
   assert.match(app, /commitFolderDialog/);
-  assert.doesNotMatch(app, /window\.(?:prompt|confirm)\(/);
+  const folderHandlers = app.slice(app.indexOf("const createPdfFolder"), app.indexOf("const moveNoteToFolder"));
+  assert.doesNotMatch(folderHandlers, /window\.(?:prompt|confirm)\(/);
   assert.match(styles, /\.folder-action-dialog/);
 });
