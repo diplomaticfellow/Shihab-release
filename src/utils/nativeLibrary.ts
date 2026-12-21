@@ -67,10 +67,24 @@ export async function saveNativeDocument(
   original: Blob,
   readingCopy: Blob
 ): Promise<NativeLibraryDocument> {
-  const id = await invoke<string>("begin_library_document_upload", { name });
+  let id: string;
+  try {
+    id = await invoke<string>("begin_library_document_upload", { name });
+  } catch (error) {
+    throw new Error("Could not create the new document folder in the selected Shihab library. " +
+      (error instanceof Error ? error.message : String(error)));
+  }
+
   let saved: NativeLibraryDocument;
   try {
     await sendBlobInChunks(id, "original", original);
+  } catch (error) {
+    await invoke<void>("cancel_library_pdf_upload", { id, kind: "original" }).catch(() => undefined);
+    throw new Error("Could not write the original PDF into the selected Shihab library. " +
+      (error instanceof Error ? error.message : String(error)));
+  }
+
+  try {
     saved = await invoke<NativeLibraryDocument>("finish_library_document_upload", {
       id,
       name,
@@ -78,7 +92,8 @@ export async function saveNativeDocument(
     });
   } catch (error) {
     await invoke<void>("cancel_library_pdf_upload", { id, kind: "original" }).catch(() => undefined);
-    throw error;
+    throw new Error("Could not finalise the original PDF in the selected Shihab library. " +
+      (error instanceof Error ? error.message : String(error)));
   }
 
   // A document is not considered imported until its normalized reading copy
@@ -90,7 +105,7 @@ export async function saveNativeDocument(
     await deleteNativeDocument(saved.id).catch(cleanupError => {
       console.error("Could not clean up an incomplete PDF import.", cleanupError);
     });
-    throw new Error("The original PDF was not changed, but Shihab could not prepare its reading copy. The document was not added. " +
+    throw new Error("The original PDF was saved, but Shihab could not save the prepared reading copy. The incomplete library entry was rolled back. " +
       (error instanceof Error ? error.message : String(error)));
   }
   return saved;
