@@ -275,6 +275,30 @@ pub fn plan_file_sync(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn merge_revision_becomes_the_only_head() {
+        let events = vec![
+            event("r2", Some("r1"), Some("a"), false),
+            event("r3", Some("r1"), Some("b"), false),
+            RemoteRevisionEvent {
+                relative_path: "documents/doc-1/study.json".to_string(),
+                revision_id: "merge".to_string(),
+                parent_revision_id: Some("r2".to_string()),
+                merge_parent_revision_ids: vec!["r3".to_string()],
+                sha256: Some("merged".to_string()),
+                object_id: Some("object-merge".to_string()),
+                deleted: false,
+                device_id: "device".to_string(),
+                created_at: 2,
+            },
+        ];
+        let heads = revision_heads(&events);
+        assert_eq!(heads.len(), 1);
+        assert_eq!(heads[0].revision_id, "merge");
+        assert!(descends_from("merge", "r1", &events));
+    }
+
+
     use super::*;
 
     fn event(rev: &str, parent: Option<&str>, hash: Option<&str>, deleted: bool) -> RemoteRevisionEvent {
