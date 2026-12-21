@@ -50,7 +50,9 @@ This document records the agreed first-release decisions. It is the source of tr
 - Keep the existing Windows desktop branch and open draft PR unmerged until production foundations and Windows QA are complete.
 - Preserve existing local library formats and storage keys during rebranding.
 - The Shihab brand name must not cause an application-data migration or loss of existing user libraries.
-- Replace the bundled Windows executable icon only after generating and validating the required ICO asset from the supplied brand artwork.
+- Generate the complete Windows icon set from the existing `public/favicon/logo.png` using Tauri's icon command as part of every desktop build.
+- Verify the rendered icon in the installer, Start menu shortcut, taskbar and executable properties during physical Windows QA.
+- Keep the existing Tauri application identifier stable during the Shihab rebrand so the app continues to find the user's existing per-user library-selection configuration.
 
 
 ## Automatic PDF preparation

@@ -34,7 +34,8 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [ ] Implement optional Google Drive OAuth, user-owned Drive folder storage, reconnect/disconnect and error recovery.
 - [ ] Complete English/Arabic localization, settings and right-to-left layout.
 - [ ] Complete first-run onboarding for local storage and optional Drive storage without adding friction to local-only users.
-- [ ] Validate the Windows product icon/installer metadata against the supplied brand artwork.
+- [x] Desktop development and release builds regenerate the full application icon set from the existing Shihab logo.
+- [ ] Verify the rendered icon in the installer, Start menu shortcut, taskbar and executable properties on Windows.
 - [x] Draft static product website, privacy page, deployment notes and security headers in `website/`.
 - [ ] Publish website via Cloudflare Pages, connect the final domain and add a verified support contact.
 - [ ] Release notes and final licence.
