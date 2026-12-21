@@ -684,8 +684,8 @@ pub fn run() {
         .setup(|app| {
             #[cfg(target_os = "windows")]
             {
-                // Wry disables WebView2 zoom-control input by default.
-                // Enable Ctrl+wheel so the frontend can route it to the PDF reader.
+                // Enable Ctrl+wheel so the frontend can route it to the PDF.
+                // Dedicated pinch gestures are intentionally not implemented.
                 let window = app.get_webview_window("main")
                     .expect("Shihab main window was not created");
                 window.with_webview(|webview| unsafe {
