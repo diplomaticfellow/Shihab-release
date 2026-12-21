@@ -1,6 +1,6 @@
 # Google Drive integration and owner setup
 
-**Implementation status:** the Windows desktop branch contains the native Google OAuth flow and the two-way synchronization engine. Google Drive remains unavailable in an installer until the publisher configures the public Google Desktop OAuth client ID in `src-tauri/google-oauth-client-id.txt`. The file is intentionally blank in the repository; no credentials or client secrets belong in source control.
+**Implementation status:** the Windows desktop branch contains the native Google OAuth flow and the two-way synchronization engine. A Drive-enabled Windows build needs the public Desktop OAuth client ID in `src-tauri/google-oauth-client-id.txt` and the generated Desktop client secret in the GitHub Actions repository secret `SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET`. The secret is injected only during compilation and is not stored in source control.
 
 ## Product and privacy contract
 
@@ -21,7 +21,7 @@ The Windows app uses an installed-app OAuth flow:
 4. It creates or finds the visible `Shihab Library` folder in the user's Drive.
 5. The refresh token is placed in Windows-protected credential storage; it is not written to the settings JSON or library folder.
 
-The public desktop client ID is configuration, not a secret. Never package, request, log, or depend on the client secret shown for a desktop OAuth client.
+Google's current Desktop OAuth documentation labels `client_secret` optional for the authorization-code exchange. However, the token endpoint currently rejects this Desktop client flow when the parameter is omitted (`client_secret is missing`). Shihab therefore sends the generated Desktop client secret in both the authorization-code exchange and refresh-token request. Desktop apps are public clients and cannot keep this value confidential: it is embedded in the distributed executable. PKCE, state validation and the loopback callback remain the protections for the authorization flow. Keep the value out of source control and logs; do not confuse it with a confidential Web application client secret.
 
 ## Drive layout and synchronization
 
@@ -57,11 +57,12 @@ These are the only remaining publisher-side configuration steps before real Driv
 3. Configure the OAuth consent screen and application branding.
 4. Add only the `https://www.googleapis.com/auth/drive.file` scope.
 5. Create an OAuth client whose application type is **Desktop app**.
-6. Copy the client ID (not the client secret) into `src-tauri/google-oauth-client-id.txt`.
-7. Rebuild and distribute the Windows installer. The app detects an empty client ID and disables the Drive connection controls rather than presenting a nonfunctional option.
-8. Complete Google's applicable OAuth verification before public distribution.
+6. Copy the Desktop client ID into `src-tauri/google-oauth-client-id.txt`.
+7. In the GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret**. Name it `SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET` and set its value to the generated secret for this same Desktop OAuth client. Do not create a Web application client.
+8. Rebuild the Windows installer through GitHub Actions. The build fails clearly if this Actions secret is absent. Shihab disables Drive connection controls in builds that do not contain both OAuth values.
+9. Complete Google's applicable OAuth verification before public distribution.
 
-Do not commit a client secret. A desktop application's client ID is public by design; it is not an authentication credential.
+Do not commit the client secret to the repository. For this Desktop client, Google requires it in the token request even though desktop apps cannot keep it confidential; the distributed app necessarily contains it. Store the source value as the GitHub Actions secret above. For a local build, set `SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET` in the build process environment before running `npm run desktop:build`. The client ID is also public configuration, not an authentication credential.
 
 ## Required acceptance tests
 

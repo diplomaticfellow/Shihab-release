@@ -36,7 +36,14 @@ jobs:
       - run: npm ci
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Build the Windows executable and both installers
-        run: npm run desktop:build -- --bundles nsis,msi
+        shell: pwsh
+        env:
+          SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET)) {
+            throw "Missing repository Actions secret SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET. Configure it before building a Drive-enabled installer."
+          }
+          npm run desktop:build -- --bundles nsis,msi
       - uses: actions/upload-artifact@v4
         with:
           name: study-lab-windows-installers

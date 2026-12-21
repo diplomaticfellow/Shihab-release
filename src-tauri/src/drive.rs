@@ -447,8 +447,17 @@ fn clear_refresh_token() -> Result<(), String> {
     }
 }
 
+fn oauth_client_secret() -> Result<&'static str, String> {
+    let secret = option_env!("SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET").unwrap_or("").trim();
+    if secret.is_empty() {
+        return Err("This Shihab build is missing its Google Desktop OAuth client secret. The publisher must configure the SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET build secret.".into());
+    }
+    Ok(secret)
+}
+
 pub fn is_configured() -> bool {
     !include_str!("../google-oauth-client-id.txt").trim().is_empty()
+        && oauth_client_secret().is_ok()
 }
 
 pub fn has_refresh_token() -> bool {
@@ -595,6 +604,36 @@ fn google_error(response: reqwest::blocking::Response, context: &str) -> String 
     format!("{context} ({status}): {description}")
 }
 
+fn authorization_code_token_params<'a>(
+    client_id: &'a str,
+    client_secret: &'a str,
+    code: &'a str,
+    verifier: &'a str,
+    redirect_uri: &'a str,
+) -> [(&'static str, &'a str); 6] {
+    [
+        ("client_id", client_id),
+        ("client_secret", client_secret),
+        ("code", code),
+        ("code_verifier", verifier),
+        ("grant_type", "authorization_code"),
+        ("redirect_uri", redirect_uri),
+    ]
+}
+
+fn refresh_token_params<'a>(
+    client_id: &'a str,
+    client_secret: &'a str,
+    refresh_token: &'a str,
+) -> [(&'static str, &'a str); 4] {
+    [
+        ("client_id", client_id),
+        ("client_secret", client_secret),
+        ("refresh_token", refresh_token),
+        ("grant_type", "refresh_token"),
+    ]
+}
+
 fn exchange_authorization_code(
     client: &Client,
     client_id: &str,
@@ -602,14 +641,10 @@ fn exchange_authorization_code(
     verifier: &str,
     redirect_uri: &str,
 ) -> Result<OAuthTokenResponse, String> {
+    let client_secret = oauth_client_secret()?;
+    let params = authorization_code_token_params(client_id, client_secret, code, verifier, redirect_uri);
     let response = client.post(TOKEN_ENDPOINT)
-        .form(&[
-            ("client_id", client_id),
-            ("code", code),
-            ("code_verifier", verifier),
-            ("grant_type", "authorization_code"),
-            ("redirect_uri", redirect_uri),
-        ])
+        .form(&params)
         .send()
         .map_err(|error| format!("Could not exchange the Google authorization code: {error}"))?;
     if !response.status().is_success() {
@@ -627,12 +662,10 @@ fn refresh_access_token(client: &Client) -> Result<String, String> {
         return Err("The public Google Desktop OAuth Client ID has not been configured in this Shihab build.".into());
     }
 
+    let client_secret = oauth_client_secret()?;
+    let params = refresh_token_params(client_id, client_secret, refresh_token.as_str());
     let response = client.post(TOKEN_ENDPOINT)
-        .form(&[
-            ("client_id", client_id),
-            ("refresh_token", refresh_token.as_str()),
-            ("grant_type", "refresh_token"),
-        ])
+        .form(&params)
         .send()
         .map_err(|error| format!("Could not refresh Google Drive authorization: {error}"))?;
     if !response.status().is_success() {
@@ -700,6 +733,7 @@ pub fn connect(client_id: &str) -> Result<DriveConnection, String> {
     if client_id.trim().is_empty() {
         return Err("The public Google Desktop OAuth Client ID is missing.".into());
     }
+    oauth_client_secret()?;
     let listener = TcpListener::bind(("127.0.0.1", 0))
         .map_err(|error| format!("Could not start the local Google sign-in listener: {error}"))?;
     let port = listener.local_addr().map_err(|error| error.to_string())?.port();
@@ -763,6 +797,27 @@ mod tests {
     fn upload_range_parser_rejects_ranges_beyond_the_file() {
         let range = reqwest::header::HeaderValue::from_static("bytes=0-100");
         assert!(parse_upload_range(Some(&range), 100).is_err());
+    }
+
+    #[test]
+    fn authorization_code_exchange_includes_client_secret_and_pkce_verifier() {
+        let params = authorization_code_token_params(
+            "desktop-client-id",
+            "desktop-client-secret",
+            "authorization-code",
+            "pkce-verifier",
+            "http://127.0.0.1:54321/oauth2callback",
+        );
+        assert_eq!(params.iter().find(|pair| pair.0 == "client_secret").map(|pair| pair.1), Some("desktop-client-secret"));
+        assert_eq!(params.iter().find(|pair| pair.0 == "code_verifier").map(|pair| pair.1), Some("pkce-verifier"));
+        assert_eq!(params.iter().find(|pair| pair.0 == "grant_type").map(|pair| pair.1), Some("authorization_code"));
+    }
+
+    #[test]
+    fn refresh_exchange_includes_client_secret() {
+        let params = refresh_token_params("desktop-client-id", "desktop-client-secret", "refresh-token");
+        assert_eq!(params.iter().find(|pair| pair.0 == "client_secret").map(|pair| pair.1), Some("desktop-client-secret"));
+        assert_eq!(params.iter().find(|pair| pair.0 == "grant_type").map(|pair| pair.1), Some("refresh_token"));
     }
 
     #[test]
