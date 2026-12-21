@@ -115,16 +115,17 @@ export async function getNativePdfRangeSource(
       if (!Number.isSafeInteger(begin) || !Number.isSafeInteger(end) || begin < 0 || end <= begin || end > length) {
         throw new RangeError("The requested PDF byte range is invalid.");
       }
-      const bytes = await invoke<number[]>("read_library_pdf_chunk", {
+      const buffer = await invoke<ArrayBuffer>("read_library_pdf_chunk", {
         id,
         kind,
         offset: begin,
         length: end - begin
       });
-      if (bytes.length !== end - begin) {
+      const bytes = new Uint8Array(buffer);
+      if (bytes.byteLength !== end - begin) {
         throw new Error("The library returned an incomplete PDF byte range.");
       }
-      return new Uint8Array(bytes);
+      return bytes;
     }
   };
 }
