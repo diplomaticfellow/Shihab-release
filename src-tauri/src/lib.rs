@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Manager};
+use tauri::{ipc::Response, AppHandle, Manager};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -452,7 +452,7 @@ async fn read_library_pdf_chunk(
     kind: String,
     offset: u64,
     length: usize,
-) -> Result<Vec<u8>, String> {
+) -> Result<Response, String> {
     let id = safe_id(&id)?.to_string();
     let filename = match kind.as_str() {
         "original" => "original.pdf",
@@ -460,7 +460,7 @@ async fn read_library_pdf_chunk(
         _ => return Err("Invalid PDF version requested.".to_string()),
     };
     let reading_may_use_original = kind == "reading";
-    tauri::async_runtime::spawn_blocking(move || {
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
         let folder = library_root(&app)?.join("documents").join(id);
         let requested = folder.join(filename);
         let path = if reading_may_use_original && !requested.is_file() {
@@ -469,7 +469,11 @@ async fn read_library_pdf_chunk(
             requested
         };
         read_file_chunk(&path, offset, length)
-    }).await.map_err(|error| error.to_string())?
+    }).await.map_err(|error| error.to_string())??;
+
+    // Tauri Response sends an ArrayBuffer to JavaScript, avoiding JSON arrays
+    // of individual byte values for every PDF range request.
+    Ok(Response::new(bytes))
 }
 
 #[tauri::command]
