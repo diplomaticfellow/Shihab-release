@@ -32,11 +32,11 @@ export function isNativeDesktop(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
-export async function chooseNativeLibraryFolder(): Promise<string | null> {
+export async function chooseNativeLibraryFolder(title = "Choose your Shihab library folder"): Promise<string | null> {
   const selected = await open({
     directory: true,
     multiple: false,
-    title: "Choose your Study Lab library folder"
+    title
   });
   return typeof selected === "string" ? selected : null;
 }
@@ -287,4 +287,15 @@ export function saveNativeFolderCollection(kind: NativeFolderKind, state: unknow
     if (pendingFolderWrites.get(kind) === next) pendingFolderWrites.delete(kind);
   }).catch(() => undefined);
   return next;
+}
+
+
+/** Wait for queued notes, folder state and annotation writes before switching the active library root. */
+export async function flushNativeLibraryWrites(): Promise<void> {
+  const queued = [
+    ...pendingStudyWrites.values(),
+    pendingNotesWrite.current,
+    ...pendingFolderWrites.values()
+  ];
+  await Promise.all(queued);
 }

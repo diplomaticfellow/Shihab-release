@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import JSZip from "jszip";
-import { Cloud, FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, Download, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Hash, Type, MoreVertical } from "lucide-react";
+import { Cloud, FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, Download, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Hash, Type, MoreVertical, Settings } from "lucide-react";
 import pdfManifest from "./pdf-manifest.json";
 import { PDFReader } from "./components/PDFReader";
 import { RichTextEditor } from "./components/RichTextEditor";
@@ -13,7 +13,7 @@ import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks"
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
-import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection } from "./utils/nativeLibrary";
+import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, flushNativeLibraryWrites, type NativeStorageSettings, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
@@ -222,6 +222,8 @@ function App() {
   const [language, setLanguage] = useState<AppLanguage>(() => loadPreferredLanguage());
   const t = (key: TranslationKey) => translate(language, key);
   const [libraryRoot, setLibraryRoot] = useState<string | null>(null);
+  const [nativeStorageSettings, setNativeStorageSettings] = useState<NativeStorageSettings | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [librarySetupError, setLibrarySetupError] = useState("");
   const [choosingLibrary, setChoosingLibrary] = useState(false);
   const [selectedSource, setSelectedSource] = useState("");
@@ -308,8 +310,9 @@ function App() {
     const initialize = async () => {
       if (isNativeDesktop()) {
         try {
-          const root = await getNativeLibraryRoot();
+          const [root, storage] = await Promise.all([getNativeLibraryRoot(), getNativeStorageSettings()]);
           if (cancelled) return;
+          setNativeStorageSettings(storage);
           if (!root) { setReady(true); return; }
           setChoosingLibrary(true);
           const [restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
@@ -374,18 +377,80 @@ function App() {
     return () => { cancelled = true; };
   }, []);
 
+  const openSettings = async () => {
+    if (isNativeDesktop()) {
+      try {
+        setNativeStorageSettings(await getNativeStorageSettings());
+      } catch (error) {
+        setUploadStatus(error instanceof Error ? error.message : "Could not read storage settings.");
+      }
+    }
+    setSettingsOpen(true);
+  };
+
+  const changeLocalLibraryFolder = async () => {
+    if (!isNativeDesktop() || choosingLibrary || uploading || backupBusy) return;
+    const selected = await chooseNativeLibraryFolder(t("chooseLocalFolder"));
+    if (!selected) return;
+    const current = nativeStorageSettings?.localLibraryRoot ?? libraryRoot;
+    if (current && current.toLowerCase() === selected.toLowerCase()) return;
+    setAppDialog({
+      title: t("libraryFolderChangeTitle"),
+      message: t("libraryFolderChangeMessage"),
+      confirmLabel: t("changeLocalFolder"),
+      cancelLabel: t("dialogCancel"),
+      onConfirm: async () => {
+        setChoosingLibrary(true);
+        try {
+          await flushNativeLibraryWrites();
+          const root = await setNativeLibraryRoot(selected);
+          const [storage, restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
+            getNativeStorageSettings(),
+            hydrateNativeLibrary(),
+            loadNativeNotes(),
+            loadNativeFolderCollection("pdf"),
+            loadNativeFolderCollection("note")
+          ]);
+          setLibraryRoot(root);
+          setNativeStorageSettings(storage);
+          setFiles(restored.files);
+          setPinsByFile(restored.pins);
+          setMarksByFile(restored.marks);
+          setPdfSources({});
+          setNotes(sanitizeStandaloneNotes(storedNotes));
+          setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
+          setNoteFolderState(sanitizeFolderCollection(storedNoteFolders));
+          setSelectedSource("");
+          setSelectedNoteId(null);
+          setSelectedTag(null);
+          setSelectedPdfFolderId(null);
+          setSelectedNoteFolderId(null);
+          setNoteDraftTitle("");
+          setNoteDraftContent("");
+          setMode("library");
+          setUploadStatus(t("libraryFolderChanged"));
+          setReady(true);
+        } finally {
+          setChoosingLibrary(false);
+        }
+      }
+    });
+  };
+
   const createOrOpenLibrary = async () => {
     setChoosingLibrary(true);
     setLibrarySetupError("");
     try {
-      const selected = await chooseNativeLibraryFolder();
+      const selected = await chooseNativeLibraryFolder(t("chooseLocalFolder"));
       if (!selected) return;
       const root = await setNativeLibraryRoot(selected);
-      const [restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
+      const [storage, restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
+        getNativeStorageSettings(),
         hydrateNativeLibrary(), loadNativeNotes(),
         loadNativeFolderCollection("pdf"), loadNativeFolderCollection("note")
       ]);
       setLibraryRoot(root);
+      setNativeStorageSettings(storage);
       setNotes(sanitizeStandaloneNotes(storedNotes));
       setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
       setNoteFolderState(sanitizeFolderCollection(storedNoteFolders));
@@ -1542,6 +1607,7 @@ function App() {
               <div><strong>{knowledgeGraph.edges.length}</strong><span>{t("connections")}</span></div>
             </div>
             <LanguageSwitcher language={language} onChange={setLanguage}/>
+            {isNativeDesktop() && <button type="button" className="settings-button" onClick={() => void openSettings()} title={t("settingsButton")} aria-label={t("settingsButton")}><Settings size={16}/></button>}
           </header>
 
           <div className="knowledge-tabs" role="tablist" aria-label={t("knowledgeViews")}>
@@ -1771,6 +1837,7 @@ function App() {
             </div>
             <div className="library-header-actions">
               <LanguageSwitcher language={language} onChange={setLanguage}/>
+              {isNativeDesktop() && <button type="button" className="settings-button" onClick={() => void openSettings()} title={t("settingsButton")} aria-label={t("settingsButton")}><Settings size={16}/></button>}
               <label className="upload-button">
                 <Upload size={16}/><span>{uploading ? t("importing") : t("uploadPdfs")}</span>
                 <input type="file" accept="application/pdf,.pdf" multiple hidden disabled={!ready || uploading} onChange={event => void uploadPDFs(event)}/>
@@ -2094,6 +2161,53 @@ function App() {
         </div>
       )}
       {appDialog && <AppDialog {...appDialog} closeLabel={t("dialogClose")} onClose={() => setAppDialog(null)}/>}
+      {settingsOpen && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSettingsOpen(false); }}>
+          <section className="folder-action-dialog shihab-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-heading">
+            <header className="folder-action-header">
+              <div>
+                <span className="dashboard-eyebrow">{t("settingsButton")}</span>
+                <h2 id="settings-heading">{t("settingsTitle")}</h2>
+                <p className="settings-dialog-intro">{t("settingsDescription")}</p>
+              </div>
+              <button type="button" className="icon-button" onClick={() => setSettingsOpen(false)} aria-label={t("settingsClose")}><X size={18}/></button>
+            </header>
+            <div className="settings-section">
+              <h3>{t("settingsLanguage")}</h3>
+              <LanguageSwitcher language={language} onChange={setLanguage}/>
+            </div>
+            <div className="settings-section">
+              <h3>{t("storageMode")}</h3>
+              <div className="settings-storage-row">
+                <div className="settings-storage-copy">
+                  <strong>{t("localStorageMode")}</strong>
+                  <p>{t("localStorageNoAccount")}</p>
+                </div>
+                <span className="library-storage-status">{t("nativeStorageSettings?.mode === "drive" ? "driveNotConnected" : "localStorageMode"")}</span>
+              </div>
+              <div className="settings-path-block">
+                <span className="note-field-label">{t("currentLibraryFolder")}</span>
+                <code>{nativeStorageSettings?.localLibraryRoot || libraryRoot || t("noLibraryFolder")}</code>
+                <button type="button" className="quiet-button" onClick={() => void changeLocalLibraryFolder()} disabled={choosingLibrary || uploading || backupBusy}>
+                  <FolderOpen size={14}/>{choosingLibrary ? t("preparingLibrary") : t("changeLocalFolder")}
+                </button>
+              </div>
+              <p className="settings-privacy-note">{t("settingsLocalPrivacy")}</p>
+            </div>
+            <div className="settings-section settings-drive-section">
+              <div className="settings-drive-heading">
+                <h3>{t("settingsDriveHeading")}</h3>
+                <span className="library-storage-status">{t("settingsDriveStatus")}</span>
+              </div>
+              <p>{t("driveComingSoon")}</p>
+              <p className="settings-privacy-note">{t("driveConflictSafety")}</p>
+            </div>
+            <footer className="folder-action-footer">
+              <button type="button" className="quiet-button" onClick={() => setSettingsOpen(false)}>{t("settingsClose")}</button>
+            </footer>
+          </section>
+        </div>
+      )}
     </main>
   );
 }

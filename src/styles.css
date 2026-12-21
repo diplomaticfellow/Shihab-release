@@ -2059,3 +2059,39 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .app-confirm-dialog .folder-action-description { margin:16px 0 6px; }
 .app-confirm-dialog .folder-action-footer .danger-button { background:#8e3037; }
 .app-confirm-dialog .folder-action-footer button:disabled { opacity:.55; cursor:wait; }
+
+
+.settings-button {
+  display:inline-flex;
+  width:34px;
+  height:34px;
+  align-items:center;
+  justify-content:center;
+  border:1px solid var(--border);
+  border-radius:8px;
+  background:rgba(234,235,234,.035);
+  color:var(--muted);
+}
+.settings-button:hover { border-color:rgba(216,50,60,.4); color:var(--bright); }
+.shihab-settings-dialog { width:min(560px,100%); max-height:min(82vh,720px); overflow:auto; }
+.settings-dialog-intro { margin:8px 0 0; color:var(--muted); font-size:11px; line-height:1.7; }
+.settings-section { display:grid; gap:10px; padding:18px 0; border-bottom:1px solid var(--border); }
+.settings-section h3 { margin:0; color:var(--bright); font-size:12px; font-weight:650; }
+.settings-storage-row { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
+.settings-storage-copy { display:grid; gap:6px; }
+.settings-storage-copy strong { color:var(--bright); font-size:12px; }
+.settings-storage-copy p, .settings-drive-section p { margin:0; color:var(--muted); font-size:11px; line-height:1.65; }
+.settings-path-block { display:grid; gap:8px; padding:12px; border:1px solid var(--border); border-radius:8px; background:rgba(234,235,234,.025); }
+.settings-path-block code { overflow-wrap:anywhere; color:var(--bright); font-size:10px; line-height:1.6; white-space:normal; }
+.settings-path-block .quiet-button { justify-self:start; display:inline-flex; align-items:center; gap:7px; min-height:32px; }
+.settings-privacy-note { color:var(--muted); font-size:10px; line-height:1.6; }
+.settings-drive-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.app-shell[dir="rtl"] .shihab-settings-dialog,
+.app-shell[dir="rtl"] .settings-section,
+.app-shell[dir="rtl"] .settings-storage-row,
+.app-shell[dir="rtl"] .settings-drive-heading { direction:rtl; text-align:right; }
+.app-shell[dir="rtl"] .settings-path-block .quiet-button { justify-self:end; }
+@media (max-width:600px) {
+  .shihab-settings-dialog { max-height:88vh; padding:15px; }
+  .settings-storage-row { flex-direction:column; }
+}
