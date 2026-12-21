@@ -47,7 +47,7 @@ fn read_root(app: &AppHandle) -> Result<Option<PathBuf>, String> {
 }
 
 fn library_root(app: &AppHandle) -> Result<PathBuf, String> {
-    read_root(app)?.ok_or_else(|| "No Study Lab library folder has been selected yet.".to_string())
+    read_root(app)?.ok_or_else(|| "No Shihab library folder has been selected yet.".to_string())
 }
 
 fn has_pdf_header(bytes: &[u8]) -> bool {
@@ -266,7 +266,7 @@ async fn save_library_document(
     reading_bytes: Vec<u8>,
 ) -> Result<LibraryDocument, String> {
     if !name.to_lowercase().ends_with(".pdf") {
-        return Err("Only PDF documents can be added to the Study Lab library.".to_string());
+        return Err("Only PDF documents can be added to the Shihab library.".to_string());
     }
     if !has_pdf_header(&original_bytes) {
         return Err("The selected source file does not appear to be a valid PDF.".to_string());
@@ -311,7 +311,7 @@ async fn save_library_document(
 #[tauri::command]
 async fn begin_library_document_upload(app: AppHandle, name: String) -> Result<String, String> {
     if !name.to_lowercase().ends_with(".pdf") {
-        return Err("Only PDF documents can be added to the Study Lab library.".to_string());
+        return Err("Only PDF documents can be added to the Shihab library.".to_string());
     }
     tauri::async_runtime::spawn_blocking(move || {
         let root = library_root(&app)?;
@@ -371,7 +371,7 @@ async fn finish_library_document_upload(
 ) -> Result<LibraryDocument, String> {
     let id = safe_id(&id)?.to_string();
     if !name.to_lowercase().ends_with(".pdf") {
-        return Err("Only PDF documents can be added to the Study Lab library.".to_string());
+        return Err("Only PDF documents can be added to the Shihab library.".to_string());
     }
     tauri::async_runtime::spawn_blocking(move || {
         let root = library_root(&app)?;
@@ -576,7 +576,7 @@ async fn save_document_study_data(
     tauri::async_runtime::spawn_blocking(move || {
         let folder = library_root(&app)?.join("documents").join(id);
         if !folder.is_dir() {
-            return Err("This document is not present in the selected Study Lab library.".to_string());
+            return Err("This document is not present in the selected Shihab library.".to_string());
         }
         let data = DocumentStudyData { pins, marks, next_pin_number };
         write_json_safely(&folder.join("study.json"), &data)
@@ -709,7 +709,7 @@ pub fn run() {
             write_study_backup
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Study Lab");
+        .expect("error while running Shihab");
 }
 
 #[cfg(test)]

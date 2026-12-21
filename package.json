@@ -1,5 +1,5 @@
 {
-  "name": "pdf-study-lab",
+  "name": "shihab",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -12,9 +12,10 @@
     "predev": "npm run pdfs:scan && npm run pdfjs:assets",
     "prebuild": "npm run pdfs:scan && npm run pdfjs:assets",
     "tauri": "tauri",
-    "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build",
-    "pdfjs:assets": "node scripts/copy-pdfjs-assets.mjs"
+    "desktop:dev": "npm run icons:generate && tauri dev",
+    "desktop:build": "npm run icons:generate && tauri build",
+    "pdfjs:assets": "node scripts/copy-pdfjs-assets.mjs",
+    "icons:generate": "tauri icon public/favicon/logo.png --output src-tauri/icons"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.0",

@@ -1,12 +1,12 @@
 [package]
-name = "study-lab"
+name = "shihab"
 version = "1.0.0"
 description = "A local-first PDF study workspace"
-authors = ["Study Lab"]
+authors = ["Shihab"]
 edition = "2021"
 
 [lib]
-name = "study_lab_lib"
+name = "shihab_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
