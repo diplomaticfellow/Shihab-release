@@ -17,7 +17,9 @@ A deliberately small PDF study workspace. Read original PDFs, annotate page cont
 - Every imported PDF keeps an untouched original plus a separate, image-based reading copy prepared automatically by Shihab.
 - The original remains available for export and backups. The prepared reading copy is used for viewing and annotations; it does not overwrite or replace the source file.
 - Preparation progress is shown during import. Existing libraries are upgraded automatically the first time an older document is opened.
-- The Windows desktop backend transfers PDF files to and from the library in bounded 512 KiB chunks. Opening the library does not load every document's PDF into memory; the active document is loaded when opened.
+- Library startup reads document metadata only; it does not retrieve every PDF. The browser development build keeps PDF Blobs in IndexedDB and reads requested byte slices from the selected Blob. The Windows desktop reader asks the native backend for only the byte ranges requested by PDF.js, rather than transferring the complete reading copy into JavaScript.
+- The continuous reader virtualizes long documents: it keeps a bounded window of page components around the visible pages and preserves the remaining document height with lightweight spacers. Page canvases and page proxies are created as pages approach the viewport.
+- PDF imports and writes still use bounded transfers. These import-time safeguards are separate from the range-based read path used when opening an already-prepared document.
 - There is no app-defined document page-count or file-size cap. Real limits are available memory, disk space and (in the browser development build) IndexedDB quota. A document larger than available storage or system resources cannot be guaranteed to open.
 - PDF rendering resources remain bundled locally, so reading does not depend on a public CDN.
 
@@ -74,7 +76,7 @@ The selected library folder is remembered in the application's per-user configur
 
 The Library also provides a portable `.studybackup` export and restore workflow. It includes original PDFs, reader copies, per-document study data and standalone notes. Restore adds the archive's documents and notes to the currently selected library; it does not overwrite existing documents.
 
-Metadata and PDF writes use temporary-file replacement. Native PDF upload and reading transfers are chunked; the application does not assemble a whole PDF into a large JavaScript number array. The optional Rebuild reading copy action preserves the original PDF, numbered pins and annotations. The browser development build retains its IndexedDB/localStorage backend; the Windows desktop build uses the native filesystem library. The first release is local-first and does not require an account. Cloud sync, accounts, usage analytics, OCR and spaced-repetition scheduling are outside the initial release scope.
+Metadata and PDF writes use temporary-file replacement. Native PDF imports are written in bounded chunks. Normal reading is range-based: PDF.js requests only the file offsets it needs, which the native backend reads with file seeking; the browser development build uses Blob slices from the selected IndexedDB record. The reader virtualizes page components so a very long book does not create a DOM node for every page. Explicit export/backup operations may still assemble a complete PDF because they need the whole file. The browser development build retains its IndexedDB/localStorage backend; the Windows desktop build uses the native filesystem library. The first release is local-first and does not require an account. Cloud sync, accounts, usage analytics, OCR and spaced-repetition scheduling are outside the initial release scope.
 
 ## Windows desktop application
 
