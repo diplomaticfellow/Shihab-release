@@ -2337,3 +2337,201 @@ button:disabled { cursor: not-allowed; opacity: .42; }
     height: 29px;
   }
 }
+
+
+/* Shihab responsive window containment and popover stacking.
+   These rules are intentionally last: desktop window width, not monitor
+   resolution, determines when the multi-panel workspaces need to reflow. */
+.knowledge-page {
+  container-name: shihab-knowledge;
+  container-type: inline-size;
+}
+
+/* A document card that owns an open menu must paint above every neighbouring
+   card. Hover transforms create stacking contexts, so disable that transform
+   while the menu has focus/open state and raise the card itself. */
+.document-grid {
+  position: relative;
+  overflow: visible;
+  isolation: isolate;
+}
+.document-card:focus-within {
+  z-index: 80;
+  transform: none;
+}
+.document-card:has(.document-card-menu[open]) {
+  z-index: 80;
+  transform: none;
+}
+.document-card-menu {
+  z-index: 90;
+}
+.document-card-menu[open] {
+  z-index: 90;
+}
+.document-card-menu-panel {
+  z-index: 100;
+  background: #151815;
+  opacity: 1;
+  pointer-events: auto;
+  isolation: isolate;
+}
+
+/* Half-screen and compact desktop windows: stop squeezing the notes editor
+   beside its navigation column. Stack them and give both panels the full
+   available width. Container queries catch a resized Tauri window even on
+   2K/ultrawide monitors where viewport media queries miss the threshold. */
+@container shihab-knowledge (max-width: 1400px) {
+  .knowledge-notes-layout {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 14px;
+  }
+  .knowledge-notes-sidebar {
+    width: 100%;
+    max-height: 370px;
+    min-height: 0;
+  }
+  .knowledge-note-list {
+    min-height: 100px;
+  }
+  .knowledge-note-editor {
+    width: 100%;
+    min-height: 500px;
+    padding: 18px;
+  }
+  .knowledge-note-editor-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .knowledge-note-header-actions {
+    width: 100%;
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+  .knowledge-standalone-editor {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .knowledge-standalone-editor .rich-editor-toolbar {
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+  .knowledge-standalone-editor .rich-editor-content {
+    width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Graph and controls use separate rows at this width. The graph keeps its
+     usable drawing area, while colour/filter controls get the full panel
+     width below it instead of being crushed into a narrow side rail. */
+  .knowledge-graph-layout {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    align-items: stretch;
+  }
+  .knowledge-graph-canvas {
+    width: 100%;
+    min-height: 480px;
+  }
+  .knowledge-graph-settings {
+    display: grid;
+    width: 100%;
+    max-height: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    align-items: center;
+    overflow: visible;
+  }
+  .knowledge-graph-settings-heading,
+  .knowledge-graph-settings > strong,
+  .graph-settings-divider,
+  .graph-tag-colour-settings,
+  .graph-reset-colours,
+  .knowledge-graph-legend {
+    grid-column: 1 / -1;
+  }
+  .graph-toggle-row,
+  .graph-colour-row {
+    min-width: 0;
+  }
+  .graph-colour-row span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Very narrow windows: let toolbars and settings become one-column controls
+   instead of forcing tiny buttons or clipped labels. */
+@container shihab-knowledge (max-width: 720px) {
+  .knowledge-page {
+    padding: 16px 12px 22px;
+  }
+  .knowledge-tabs {
+    flex-wrap: wrap;
+  }
+  .knowledge-tab {
+    min-width: 0;
+    flex: 1 1 110px;
+    justify-content: center;
+  }
+  .knowledge-notes-sidebar {
+    max-height: 340px;
+    padding: 12px;
+  }
+  .knowledge-note-editor {
+    min-height: 440px;
+    padding: 13px;
+  }
+  .knowledge-note-editor-heading > div:first-child,
+  .knowledge-note-header-actions {
+    width: 100%;
+    flex-basis: 100%;
+  }
+  .knowledge-note-header-actions > button {
+    min-width: 0;
+    flex: 1 1 125px;
+    justify-content: center;
+  }
+  .knowledge-note-editor-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .knowledge-note-editor-actions > span,
+  .knowledge-note-editor-actions .primary-button {
+    width: 100%;
+  }
+  .knowledge-note-editor-actions .primary-button {
+    justify-content: center;
+  }
+  .knowledge-graph-toolbar {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+  .knowledge-graph-search {
+    width: 100%;
+    max-width: none;
+  }
+  .knowledge-graph-zoom {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .knowledge-graph-settings {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+  .knowledge-graph-settings-heading,
+  .knowledge-graph-settings > strong,
+  .graph-settings-divider,
+  .graph-tag-colour-settings,
+  .graph-reset-colours,
+  .knowledge-graph-legend {
+    grid-column: 1;
+  }
+  .knowledge-graph-canvas,
+  .knowledge-graph-surface {
+    min-height: 400px;
+  }
+}
