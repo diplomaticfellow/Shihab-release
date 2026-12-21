@@ -210,7 +210,7 @@ const messages = {
     noteTitle: "Note title",
     developNote: "Develop an idea, connect sources and link related notes…",
     thisFolder: "this folder",,
-graphTypeTags: "Tags"
+tags: "Tags", notes: "Notes", annotations: "Annotations", occurrencesCount: "{count} occurrence{plural}", graphTypeTags: "Tags"
   },
   ar: {
     languageLabel: "لغة الواجهة",
@@ -418,7 +418,7 @@ graphTypeTags: "Tags"
     noteTitle: "عنوان الملاحظة",
     developNote: "طوّر فكرة واربط المصادر والملاحظات ذات الصلة…",
     thisFolder: "هذا المجلد",,
-graphTypeTags: "وسوم"
+tags: "الوسوم", notes: "الملاحظات", annotations: "التعليقات", occurrencesCount: "{count} مواضع", graphTypeTags: "وسوم"
   }
 } as const;
 
