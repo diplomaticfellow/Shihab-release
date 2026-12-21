@@ -65,6 +65,13 @@ pub fn validate_relative_path(path: &str) -> Result<(), String> {
     if path.contains(':') || path.contains('\\') || path.contains('\0') {
         return Err("The sync path contains an unsupported character or separator.".into());
     }
+    let filename = path.rsplit('/').next().unwrap_or_default();
+    if filename == ".shihab-sync-state.json"
+        || filename.starts_with(".tmp")
+        || filename.ends_with(".uploading")
+    {
+        return Err("The sync path targets a temporary or internal Shihab file.".into());
+    }
     for segment in path.split('/') {
         let windows_stem = segment.split('.').next().unwrap_or_default();
         let reserved_windows_name = ["CON", "PRN", "AUX", "NUL"]
@@ -447,6 +454,14 @@ mod tests {
         assert!(validate_relative_path("/absolute/path").is_err());
         assert!(validate_relative_path("documents//study.json").is_err());
         assert!(validate_relative_path("documents/./study.json").is_err());
+    }
+
+    #[test]
+    fn library_paths_reject_shihab_internal_and_partial_upload_files() {
+        assert!(validate_relative_path(".shihab-sync-state.json").is_err());
+        assert!(validate_relative_path("documents/.tmpabc").is_err());
+        assert!(validate_relative_path("documents/book/original.uploading").is_err());
+        assert!(validate_relative_path("documents/book/original.pdf").is_ok());
     }
 
     #[test]
