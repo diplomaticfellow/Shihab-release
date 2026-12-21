@@ -38,10 +38,12 @@ test("build and tag-release workflows use the committed lockfile and Shihab exec
 test("PDF zoom is scoped to the reader and dedicated pinch handlers are absent", () => {
   const app = read("src/App.tsx");
   const reader = read("src/components/PDFReader.tsx");
+  const native = read("src-tauri/src/lib.rs");
   assert.match(app, /closest<HTMLElement>\("\.reader-scroll"\)/);
   assert.match(app, /blockApplicationZoomShortcuts/);
   assert.match(app, /zoomKeys = \["\+", "=", "-", "_", "0"\]/);
   assert.match(reader, /shihab:ctrl-wheel-zoom/);
+  assert.match(native, /SetIsPinchZoomEnabled\(false\)/);
   assert.doesNotMatch(app + reader, /shihab:trackpad-pinch|isTouchPinching|handleTouchPointerDownCapture/);
 });
 
