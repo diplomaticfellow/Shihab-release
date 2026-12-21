@@ -217,6 +217,7 @@ function resizeMark(mark: PDFMark, handle: Handle, dx: number, dy: number): PDFM
 }
 
 interface PageSurfaceProps {
+  language: AppLanguage;
   document: PDFDocumentProxy;
   onPageSize: (pageNumber: number, size: { width: number; height: number }) => void;
   pageNumber: number;
@@ -246,9 +247,10 @@ interface PageSurfaceProps {
 }
 
 function PageSurface({
-  document, onPageSize, pageNumber, width, height, zoom, scrollRoot, pins, marks, activeTool, activeColor,
+  language, document, onPageSize, pageNumber, width, height, zoom, scrollRoot, pins, marks, activeTool, activeColor,
   starCount, isAddingPin, selectedMarkId, onSelectMark, onTextMarkPlaced, onPlacePin, onOpenPin, onAddMark, onUpdateMark, pinOptions, noteOptions, tagOptions, onOpenTag, onNavigatePinReference, onNavigateNote
 }: PageSurfaceProps) {
+  const t = (key: TranslationKey) => translate(language, key);
   const frameRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const interactionRef = useRef<Interaction | null>(null);
@@ -518,8 +520,8 @@ function PageSurface({
                 textDecoration: mark.underline ? "underline" : "none",
                 textAlign: mark.textAlign || "left"
               }}>
-              <RichTextEditor
-                value={typeof mark.textHtml === "string" ? mark.textHtml : plainTextToRichHtml(mark.text || "")}
+              <RichTextEditor language={language}
+                value={typeof mark.textHtml === "string" ? mark.textHtml : plainTextToRichHtml(mark.text || "")>
                 editable={selected && editingTextMarkId === mark.id && activeTool === "select" && !mark.locked}
                 compact showToolbar={false} placeholder={t("writeYourNote")}
                 pinOptions={pinOptions} noteOptions={noteOptions} tagOptions={tagOptions} onOpenTag={onOpenTag} onNavigatePinReference={onNavigatePinReference} onNavigateNote={onNavigateNote}
@@ -1074,7 +1076,7 @@ export function PDFReader({
                 const currentPage = index + 1;
                 const rendered = renderedPageSizes[index]!;
                 return <div key={currentPage} className="reader-page-slot">
-                  <PageSurface document={pdf} pageNumber={currentPage} onPageSize={updatePageSize}
+                  <PageSurface language={language} document={pdf} pageNumber={currentPage} onPageSize={updatePageSize>
                     width={rendered.width} height={rendered.height} zoom={zoom} scrollRoot={scrollRef.current}
                     pins={pins.filter(pin => pin.page === currentPage)} marks={marks.filter(mark => mark.page === currentPage)}
                     activeTool={activeTool} activeColor={activeColor} starCount={starCount} isAddingPin={isAddingPin}
