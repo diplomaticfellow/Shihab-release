@@ -15,7 +15,7 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 
 - [ ] Import a short PDF with English text and one with Arabic text; confirm Shihab prepares the reading copy automatically and shows page progress without asking the user to choose a conversion.
 - [ ] Export each original PDF and verify that the original file remains unchanged and readable outside Shihab.
-- [ ] Open a document from a pre-preparation library; confirm it is upgraded automatically on first open and keeps its pins and annotations.
+- [ ] Open a legacy document without a prepared reading copy; confirm it opens directly from the original without a page-by-page rasterization pass, and keeps its pins and annotations.
 - [ ] Import a larger PDF; watch memory use and confirm the UI remains responsive while preparation progress advances.
 - [ ] Open a previously prepared 1,400-page PDF after a cold application launch. Record time from clicking Open to the first visible page; target is a few seconds, not a full-file transfer or preparation process.
 - [ ] Navigate away and reopen the same document. Confirm it opens quickly again.
