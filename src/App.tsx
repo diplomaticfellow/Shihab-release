@@ -14,7 +14,7 @@ import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks"
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
-import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection } from "./utils/nativeLibrary";
+import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
@@ -382,6 +382,19 @@ function App() {
     void initialize();
     return () => { cancelled = true; };
   }, []);
+
+  // Keep background Drive sync out of the way while the user is working.
+  // The native sync lock still protects file mutations; this pause avoids
+  // starting a long network pass during reading, editing, uploads or settings.
+  useEffect(() => {
+    if (!isNativeDesktop()) return;
+    const pause = !ready || !libraryRoot || driveBusy || uploading || backupBusy
+      || choosingLibrary || settingsOpen || mode !== "library"
+      || Boolean(selectedFile) || Boolean(selectedNoteId) || folderDialog !== null;
+    void setNativeDriveSyncPaused(pause).catch(error => {
+      console.warn("Could not update background Drive sync scheduling.", error);
+    });
+  }, [backupBusy, choosingLibrary, driveBusy, folderDialog, libraryRoot, mode, ready, selectedFile, selectedNoteId, settingsOpen, uploading]);
 
   const openSettings = async () => {
     if (isNativeDesktop()) {
@@ -2006,10 +2019,11 @@ function App() {
                     <h3>{t("driveStorageTitle")}</h3>
                     <p>{t("driveStorageDescription")}</p>
                   </div>
-                  <button type="button" className="primary-button" onClick={() => void startGoogleDriveSetup()} disabled={driveBusy || choosingLibrary}>
+                  <button type="button" className="primary-button" onClick={() => void startGoogleDriveSetup()} disabled={!nativeStorageSettings?.driveConfigured || driveBusy || choosingLibrary}>
                     <Cloud size={16}/>{driveBusy ? t("driveConnecting") : t("driveStartSetup")}
                   </button>
                   <p className="library-storage-note">{t("driveOfflineCacheSetup")}</p>
+                  {nativeStorageSettings && !nativeStorageSettings.driveConfigured && <p className="library-setup-error" role="status">{t("driveNotReady")}</p>}
                 </article>
               </div>
               <p className="library-setup-privacy">{t("localPrivacy")}</p>
@@ -2387,10 +2401,12 @@ function App() {
             <div className="settings-section settings-drive-section">
               <div className="settings-drive-heading">
                 <h3>{t("settingsDriveHeading")}</h3>
-                <span className="library-storage-status">{nativeStorageSettings?.driveConnected ? t("driveConnectedLabel") : t("driveNotConnected")}</span>
+                <span className="library-storage-status">{!nativeStorageSettings?.driveConfigured ? t("notAvailable") : nativeStorageSettings.driveConnected ? t("driveConnectedLabel") : t("driveNotConnected")}</span>
               </div>
               <p>{t("driveSetupDescription")}</p>
-              {!nativeStorageSettings?.driveConnected ? (
+              {!nativeStorageSettings?.driveConfigured ? (
+                <p className="settings-privacy-note" role="status">{t("driveNotReady")}</p>
+              ) : !nativeStorageSettings.driveConnected ? (
                 <button type="button" className="primary-button" onClick={() => void connectGoogleDrive()} disabled={driveBusy || !ready}>
                   <Cloud size={15}/>{driveBusy ? t("driveConnecting") : t("driveConnectButton")}
                 </button>
@@ -2432,7 +2448,7 @@ function App() {
                   )}
                 </div>
               )}
-              <p className="settings-privacy-note">{t("driveConflictSafety")}</p>
+              {nativeStorageSettings?.driveConfigured && <p className="settings-privacy-note">{t("driveConflictSafety")}</p>}
             </div>
             <footer className="folder-action-footer">
               <button type="button" className="quiet-button" onClick={() => setSettingsOpen(false)}>{t("settingsClose")}</button>

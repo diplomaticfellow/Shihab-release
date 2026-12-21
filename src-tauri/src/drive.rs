@@ -447,6 +447,10 @@ fn clear_refresh_token() -> Result<(), String> {
     }
 }
 
+pub fn is_configured() -> bool {
+    !include_str!("../google-oauth-client-id.txt").trim().is_empty()
+}
+
 pub fn has_refresh_token() -> bool {
     load_refresh_token().ok().flatten().is_some()
 }

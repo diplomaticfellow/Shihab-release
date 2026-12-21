@@ -14,10 +14,15 @@ export interface NativeStorageSettings {
   driveCacheRoot: string | null;
   activeLibraryRoot: string | null;
   driveConnected: boolean;
+  driveConfigured: boolean;
 }
 
 export function getNativeStorageSettings(): Promise<NativeStorageSettings> {
   return invoke<NativeStorageSettings>("get_storage_settings");
+}
+
+export function setNativeDriveSyncPaused(paused: boolean): Promise<void> {
+  return invoke<void>("set_drive_sync_paused", { paused });
 }
 
 export function prepareNativeDriveLibrary(): Promise<NativeStorageSettings> {

@@ -1,88 +1,85 @@
-# Google Drive integration plan and owner setup
+# Google Drive integration and owner setup
 
-**Status: not implemented.** The current Windows build supports local libraries only. The first-run screen shows Google Drive as unavailable and does not upload files. Do not enable a Drive choice until the OAuth flow, sync engine, conflict recovery and physical acceptance tests are complete.
+**Implementation status:** the Windows desktop branch contains the native Google OAuth flow and the two-way synchronization engine. Google Drive remains unavailable in an installer until the publisher configures the public Google Desktop OAuth client ID in `src-tauri/google-oauth-client-id.txt`. The file is intentionally blank in the repository; no credentials or client secrets belong in source control.
 
-## Product contract
+## Product and privacy contract
 
-- Local mode remains account-free. It must never show a login wall.
-- Google sign-in is requested only after a user explicitly chooses Google Drive.
-- A Drive library belongs to the user's Google account. Shihab does not host PDFs, notes, extracted text, annotations or backups.
-- A user can disconnect Drive. The app must explain that disconnecting removes the local authorization tokens, not the user's Drive library.
-- No central Shihab user database, mandatory telemetry, or analytics transmission of library contents.
+- Local mode remains account-free and works without Google sign-in.
+- Google sign-in is requested only when a user explicitly chooses Google Drive.
+- PDFs, notes, annotations, folder state, and backups are stored in the user's own visible Google Drive folder and in the local cache. Shihab does not host library content.
+- The app requests only the `drive.file` scope and manages files it creates for Shihab.
+- Refresh tokens are stored with the Windows credential manager through the OS credential backend. Access tokens remain in memory.
+- Disconnect clears local credentials and attempts to revoke the OAuth grant. It switches the app back to local mode; it does not delete the user's Drive library.
+- No central Shihab account database, mandatory telemetry, or library-content analytics are involved.
 
-## OAuth design
+## Implemented native flow
 
-Use a Google OAuth **Desktop application** client. Start authorization from the Windows app, open the system browser, and receive the response through a loopback redirect on 127.0.0.1. Generate a fresh PKCE verifier and S256 challenge for every authorization attempt; verify the returned state before exchanging the authorization code.
+The Windows app uses an installed-app OAuth flow:
+1. It creates a loopback listener on `127.0.0.1` using an available local port.
+2. It generates a fresh PKCE verifier/challenge and random state for each connection.
+3. It opens the system browser for Google consent, validates the callback state, and exchanges the authorization code with PKCE.
+4. It creates or finds the visible `Shihab Library` folder in the user's Drive.
+5. The refresh token is placed in Windows-protected credential storage; it is not written to the settings JSON or library folder.
 
-A desktop OAuth client is a public client. Its client ID is configuration, not a secret. Never package, request, log or depend on the client secret shown by Google Cloud for a desktop client. Do not use an embedded webview for the Google consent page.
+The public desktop client ID is configuration, not a secret. Never package, request, log, or depend on the client secret shown for a desktop OAuth client.
 
-Request only this Drive scope initially:
+## Drive layout and synchronization
 
-`https://www.googleapis.com/auth/drive.file`
-
-The v1 app should create a visible folder named `Shihab Library` in the user's Drive and manage only the files it creates inside that folder. Do not ask for the broad `drive` scope. If the product later needs users to pick an existing Drive folder, use the Google Picker flow and review the scope and consent implications before implementing it.
-
-Keep access tokens in memory where practical. Store refresh tokens in Windows-protected credential storage (DPAPI / Windows Credential Manager); never in plaintext application settings, the library folder, logs, crash reports or exported backups. Reconnect after revocation or an invalid refresh token. Disconnect must clear the locally stored credentials and revoke the grant where the API supports it.
-
-## Drive library layout
-
-Use a user-visible Drive folder, not Google's hidden `appDataFolder`, because the user is expected to inspect, own, and manage the synced library in Drive.
-
-Suggested structure:
+Shihab stores immutable content objects and immutable revision-event records under the visible Drive library folder:
 
 ```text
 Shihab Library/
-  library.json
-  documents/
-    <document-id>/
-      document.json
-      original.pdf
-      reading.pdf
-      study/
-        <revision-id>.json
-  notes/
-    <note-id>/
-      <revision-id>.json
-  folders/
-    <revision-id>.json
-  events/
-    <device-id>/
-      <event-id>.json
+  _events/
+    event-<revision-id>.json
+  _objects/
+    object-<sha256>
 ```
 
-Treat the local Windows library format as the canonical offline cache. Never make the PDF reader depend on a live Drive connection. Download missing remote objects into a staging file, validate length and checksum, then atomically replace the cache copy. Upload with resumable transfers for large PDFs and retry transient failures with bounded exponential backoff.
+The local library format remains the offline cache and the reader never depends on a live connection. The sync engine:
 
-## Multi-device consistency and conflict handling
+- Scans the local library while excluding internal sync state and partial upload files.
+- Uses SHA-256 content hashes and cached file fingerprints to avoid re-hashing unchanged files.
+- Uploads immutable content objects with resumable 8 MiB chunks and reconciles interrupted transfers against Google's acknowledged upload range.
+- Publishes immutable revision events with parent links, per-device identifiers, tombstones for deletions, and merge parents for explicit conflict resolution.
+- Downloads through staging files, verifies SHA-256, and atomically installs only when the expected local version has not changed.
+- Preserves divergent remote versions under the local `Conflicts` folder rather than silently overwriting user data.
+- Re-checks remote history before publishing explicit local conflict resolutions.
+- Keeps the full history so offline devices can reconcile after reconnecting.
 
-Do not use silent last-write-wins for user notes, annotations, folder state or PDFs.
+Background sync runs periodically while Drive mode is enabled and is paused while the app is not ready, the user is reading/editing, a library operation is active, or settings are open. Manual sync remains available from Settings.
 
-- Give each library entity a stable UUID. Give every content update a new immutable revision UUID and record its parent revision, device UUID and creation time.
-- Upload immutable revision objects and immutable change-event records rather than overwriting a shared mutable file on each save. This avoids concurrent devices destroying each other's just-created content.
-- Each device tracks the revision it last observed. When two new revisions descend from the same parent, preserve both. Surface a conflict in the UI and create recoverable conflict copies; never silently discard either side.
-- Represent deletes as tombstone events. Do not permanently delete an entity while another device may still be offline or hold an unsynced revision.
-- Make uploads idempotent using stable event/revision IDs. Re-scan remote changes after reconnect and after an interrupted upload.
-- Display sync state per library: synced, pending, offline, conflict, or action required. Provide retry and export/recovery actions.
-- Do not claim a sync has completed until every queued object and event has been confirmed remotely.
+## Configure the Google OAuth client
 
-The event-journal approach still needs implementation and tests for concurrent edits, offline edits on two PCs, token expiry, revoked permissions, network interruption during large-file upload, duplicate events, deletes during offline periods and recovery after an app crash.
-
-## Google Cloud project setup (owner-side)
-
-These steps are required before a real Drive sign-in can be tested:
+These are the only remaining publisher-side configuration steps before real Drive sign-in can be tested:
 
 1. Create or select a Google Cloud project owned by the Shihab publisher.
-2. Enable the Google Drive API for that project.
-3. Configure the OAuth consent screen and app branding. For public distribution, configure the audience and verification requirements for an external app.
-4. Declare the `drive.file` scope only for the first release.
-5. Create an OAuth client with application type **Desktop app**.
-6. Keep the generated desktop client ID available for the build configuration. The client ID is not a password. Do not send or commit the generated client secret.
-7. Complete Google's applicable OAuth verification before public release, and ensure the privacy policy and public product website accurately describe the Drive access and storage behavior.
+2. Enable the Google Drive API.
+3. Configure the OAuth consent screen and application branding.
+4. Add only the `https://www.googleapis.com/auth/drive.file` scope.
+5. Create an OAuth client whose application type is **Desktop app**.
+6. Copy the client ID (not the client secret) into `src-tauri/google-oauth-client-id.txt`.
+7. Rebuild and distribute the Windows installer. The app detects an empty client ID and disables the Drive connection controls rather than presenting a nonfunctional option.
+8. Complete Google's applicable OAuth verification before public distribution.
 
-The integration is not wired to a client ID yet. Do not add a fake ID or enable the Drive option in production until the OAuth implementation and project configuration are ready.
+Do not commit a client secret. A desktop application's client ID is public by design; it is not an authentication credential.
+
+## Required acceptance tests
+
+CI verifies frontend build/tests, Rust unit tests, and Windows NSIS/MSI packaging. Before calling Drive production-ready, test with two Windows installations using the same Google account:
+
+- First connection and first upload of a library containing PDFs, reading copies, notes, annotations and folder metadata.
+- Second-device first sync and offline reading from the local cache.
+- Local edit, remote edit, simultaneous edit and explicit conflict resolution.
+- Local deletion, remote deletion, and deletion while another device is offline.
+- Interrupted resumable upload of a large PDF, app restart, token expiry and revoked Google permission.
+- Disconnect/reconnect, switch back to local storage, and confirm the Drive library is not deleted.
+- Verify that no tokens are written to the selected library folder, settings JSON, backups, or logs.
+
+Do not claim these live-account scenarios are verified solely because CI passes.
 
 ## Official Google references
 
-- [OAuth 2.0 for Desktop Apps](https://developers.google.com/identity/protocols/oauth2/native-app) — installed-app flow, system browser, loopback redirect and PKCE.
-- [Choose Google Drive API scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) — scope sensitivity and the narrow `drive.file` permission.
-- [Create and manage files](https://developers.google.com/workspace/drive/api/guides/create-file) — Drive file and upload operations.
-- [Search for files and folders](https://developers.google.com/workspace/drive/api/guides/search-files) — querying the user's visible library folder.
+- [OAuth 2.0 for Desktop Apps](https://developers.google.com/identity/protocols/oauth2/native-app)
+- [Choose Google Drive API scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)
+- [Create and manage files](https://developers.google.com/workspace/drive/api/guides/create-file)
+- [Search for files and folders](https://developers.google.com/workspace/drive/api/guides/search-files)

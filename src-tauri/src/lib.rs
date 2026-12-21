@@ -61,6 +61,7 @@ struct StorageSettingsView {
     drive_folder_id: Option<String>,
     active_library_root: Option<String>,
     drive_connected: bool,
+    drive_configured: bool,
 }
 
 fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -336,6 +337,7 @@ fn storage_settings_view(app: &AppHandle) -> Result<StorageSettingsView, String>
         drive_folder_id: preferences.drive_folder_id,
         active_library_root: active,
         drive_connected: drive::has_refresh_token(),
+        drive_configured: drive::is_configured(),
     })
 }
 
