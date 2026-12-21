@@ -681,6 +681,48 @@ async fn write_study_backup(path: String, bytes: Vec<u8>) -> Result<(), String> 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            #[cfg(target_os = "windows")]
+            {
+                use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings5;
+                use windows::core::Interface;
+
+                // Wry disables zoom-control input by default. Enable it so
+                // Precision Touchpad Ctrl+wheel events reach the DOM, while
+                // keeping WebView2's separate page-scale pinch zoom disabled.
+                // The frontend captures Ctrl+wheel and applies zoom to the PDF.
+                let window = app.get_webview_window("main")
+                    .expect("Shihab main window was not created");
+                window.with_webview(|webview| unsafe {
+                    let core = match webview.controller().CoreWebView2() {
+                        Ok(core) => core,
+                        Err(error) => {
+                            eprintln!("Could not access the WebView2 controller: {error}");
+                            return;
+                        }
+                    };
+                    let settings = match core.Settings() {
+                        Ok(settings) => settings,
+                        Err(error) => {
+                            eprintln!("Could not access WebView2 settings: {error}");
+                            return;
+                        }
+                    };
+                    if let Err(error) = settings.SetIsZoomControlEnabled(true) {
+                        eprintln!("Could not enable WebView2 Ctrl+wheel input: {error}");
+                    }
+                    match settings.cast::<ICoreWebView2Settings5>() {
+                        Ok(pinch_settings) => {
+                            if let Err(error) = pinch_settings.SetIsPinchZoomEnabled(false) {
+                                eprintln!("Could not disable WebView2 page-scale pinch zoom: {error}");
+                            }
+                        }
+                        Err(error) => eprintln!("This WebView2 runtime does not expose pinch settings: {error}"),
+                    }
+                })?;
+            }
+            Ok(())
+        })
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             get_library_root,

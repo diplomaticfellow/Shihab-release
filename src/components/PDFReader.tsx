@@ -773,28 +773,35 @@ export function PDFReader({
     setZoom(next);
   };
 
-  // Register this directly on the scroll element instead of through React's
-  // delegated onWheel event. React's wheel listener may be passive in some
-  // browser versions, which means preventDefault() cannot suppress the
-  // browser-level zoom gesture. Windows Precision Touchpad pinch is delivered
-  // by Chromium/WebView2 as a Ctrl+wheel event.
+  // The app-level capture handler forwards only a pinch that starts over
+  // this PDF scroll surface. It has already prevented browser-level page zoom.
   useEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
-    const handleTrackpadPinch = (event: WheelEvent) => {
-      if ((!event.ctrlKey && !event.metaKey) || !event.cancelable) return;
-      event.preventDefault();
+    const handleTrackpadPinch = (event: Event) => {
+      const detail = (event as CustomEvent<{
+        deltaY: number;
+        deltaMode: number;
+        clientX: number;
+        clientY: number;
+      }>).detail;
+      if (!detail) return;
+
+      const delta = detail.deltaMode === 1
+        ? detail.deltaY * 16
+        : detail.deltaMode === 2
+          ? detail.deltaY * element.clientHeight
+          : detail.deltaY;
       const rect = element.getBoundingClientRect();
-      const delta = event.deltaMode === 1
-        ? event.deltaY * 16
-        : event.deltaMode === 2
-          ? event.deltaY * element.clientHeight
-          : event.deltaY;
-      const factor = Math.exp(-delta * .008);
-      setZoomAt(zoomRef.current * factor, event.clientX - rect.left, event.clientY - rect.top);
+      const factor = Math.exp(-delta * .002);
+      setZoomAt(
+        zoomRef.current * factor,
+        detail.clientX - rect.left,
+        detail.clientY - rect.top
+      );
     };
-    element.addEventListener("wheel", handleTrackpadPinch, { passive: false });
-    return () => element.removeEventListener("wheel", handleTrackpadPinch);
+    element.addEventListener("shihab:trackpad-pinch", handleTrackpadPinch);
+    return () => element.removeEventListener("shihab:trackpad-pinch", handleTrackpadPinch);
   }, []);
 
   const handleTouchPointerDownCapture = (event: React.PointerEvent<HTMLDivElement>) => {

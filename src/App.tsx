@@ -245,6 +245,33 @@ function App() {
   const [draftTitle, setDraftTitle] = useState("");
   const [draftContent, setDraftContent] = useState("");
 
+  // Windows Precision Touchpads normally arrive as Ctrl+wheel messages.
+  // Cancel browser page zoom here, then forward the gesture only to the PDF
+  // reader under the pointer so the rest of Shihab never scales.
+  useEffect(() => {
+    const handleTouchpadPinch = (event: WheelEvent) => {
+      if (!event.ctrlKey || !event.cancelable) return;
+      event.preventDefault();
+      event.stopPropagation();
+
+      const target = event.target instanceof Element ? event.target : null;
+      const reader = target?.closest<HTMLElement>(".reader-scroll");
+      if (!reader) return;
+
+      reader.dispatchEvent(new CustomEvent("shihab:trackpad-pinch", {
+        detail: {
+          deltaY: event.deltaY,
+          deltaMode: event.deltaMode,
+          clientX: event.clientX,
+          clientY: event.clientY
+        }
+      }));
+    };
+
+    document.addEventListener("wheel", handleTouchpadPinch, { capture: true, passive: false });
+    return () => document.removeEventListener("wheel", handleTouchpadPinch, true);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     const initialize = async () => {
