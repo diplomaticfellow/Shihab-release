@@ -419,6 +419,33 @@ async fn finish_library_reading_copy_upload(
 }
 
 #[tauri::command]
+async fn get_library_pdf_size(
+    app: AppHandle,
+    id: String,
+    kind: String,
+) -> Result<u64, String> {
+    let id = safe_id(&id)?.to_string();
+    let filename = match kind.as_str() {
+        "original" => "original.pdf",
+        "reading" => "reading.pdf",
+        _ => return Err("Invalid PDF version requested.".to_string()),
+    };
+    let reading_may_use_original = kind == "reading";
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = library_root(&app)?.join("documents").join(id);
+        let requested = folder.join(filename);
+        let path = if reading_may_use_original && !requested.is_file() {
+            folder.join("original.pdf")
+        } else {
+            requested
+        };
+        fs::metadata(path)
+            .map(|metadata| metadata.len())
+            .map_err(|error| format!("Could not inspect the stored PDF: {error}"))
+    }).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn read_library_pdf_chunk(
     app: AppHandle,
     id: String,
@@ -616,6 +643,7 @@ pub fn run() {
             is_library_reading_copy_current,
             finish_library_reading_copy_upload,
             read_library_pdf_chunk,
+            get_library_pdf_size,
             cancel_library_pdf_upload,
             replace_library_reading_copy,
             read_library_pdf,
