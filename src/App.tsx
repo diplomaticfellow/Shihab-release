@@ -401,35 +401,44 @@ function App() {
       cancelLabel: t("dialogCancel"),
       onConfirm: async () => {
         setChoosingLibrary(true);
+        const previousActiveRoot = nativeStorageSettings?.activeLibraryRoot ?? libraryRoot;
         try {
           await flushNativeLibraryWrites();
           const root = await setNativeLibraryRoot(selected);
-          const [storage, restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
-            getNativeStorageSettings(),
-            hydrateNativeLibrary(),
-            loadNativeNotes(),
-            loadNativeFolderCollection("pdf"),
-            loadNativeFolderCollection("note")
-          ]);
-          setLibraryRoot(root);
-          setNativeStorageSettings(storage);
-          setFiles(restored.files);
-          setPinsByFile(restored.pins);
-          setMarksByFile(restored.marks);
-          setPdfSources({});
-          setNotes(sanitizeStandaloneNotes(storedNotes));
-          setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
-          setNoteFolderState(sanitizeFolderCollection(storedNoteFolders));
-          setSelectedSource("");
-          setSelectedNoteId(null);
-          setSelectedTag(null);
-          setSelectedPdfFolderId(null);
-          setSelectedNoteFolderId(null);
-          setNoteDraftTitle("");
-          setNoteDraftContent("");
-          setMode("library");
-          setUploadStatus(t("libraryFolderChanged"));
-          setReady(true);
+          try {
+            const [storage, restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
+              getNativeStorageSettings(),
+              hydrateNativeLibrary(),
+              loadNativeNotes(),
+              loadNativeFolderCollection("pdf"),
+              loadNativeFolderCollection("note")
+            ]);
+            setLibraryRoot(root);
+            setNativeStorageSettings(storage);
+            setFiles(restored.files);
+            setPinsByFile(restored.pins);
+            setMarksByFile(restored.marks);
+            setPdfSources({});
+            setNotes(sanitizeStandaloneNotes(storedNotes));
+            setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
+            setNoteFolderState(sanitizeFolderCollection(storedNoteFolders));
+            setSelectedSource("");
+            setSelectedNoteId(null);
+            setSelectedTag(null);
+            setSelectedPdfFolderId(null);
+            setSelectedNoteFolderId(null);
+            setNoteDraftTitle("");
+            setNoteDraftContent("");
+            setMode("library");
+            setUploadStatus(t("libraryFolderChanged"));
+            setReady(true);
+          } catch (error) {
+            if (previousActiveRoot) {
+              await setNativeLibraryRoot(previousActiveRoot);
+              setNativeStorageSettings(await getNativeStorageSettings());
+            }
+            throw error;
+          }
         } finally {
           setChoosingLibrary(false);
         }
@@ -2183,7 +2192,7 @@ function App() {
                   <strong>{t("localStorageMode")}</strong>
                   <p>{t("localStorageNoAccount")}</p>
                 </div>
-                <span className="library-storage-status">{t("nativeStorageSettings?.mode === "drive" ? "driveNotConnected" : "localStorageMode"")}</span>
+                <span className="library-storage-status">{nativeStorageSettings?.mode === "drive" ? t("driveNotConnected") : t("localStorageMode")}</span>
               </div>
               <div className="settings-path-block">
                 <span className="note-field-label">{t("currentLibraryFolder")}</span>
