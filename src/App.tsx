@@ -13,7 +13,7 @@ import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks"
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
-import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection } from "./utils/nativeLibrary";
+import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
@@ -391,6 +391,46 @@ function App() {
     setSettingsOpen(true);
   };
 
+  const startGoogleDriveSetup = async () => {
+    if (!isNativeDesktop() || driveBusy || choosingLibrary) return;
+    setDriveBusy(true);
+    setDriveError("");
+    setLibrarySetupError("");
+    try {
+      await connectNativeGoogleDrive();
+      const settings = await prepareNativeDriveLibrary();
+      const root = settings.activeLibraryRoot;
+      if (!root) throw new Error("Shihab could not prepare the local Drive cache.");
+      const [restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
+        hydrateNativeLibrary(), loadNativeNotes(),
+        loadNativeFolderCollection("pdf"), loadNativeFolderCollection("note")
+      ]);
+      setLibraryRoot(root);
+      setNativeStorageSettings(settings);
+      setNotes(sanitizeStandaloneNotes(storedNotes));
+      setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
+      setNoteFolderState(sanitizeFolderCollection(storedNoteFolders));
+      setFiles(restored.files);
+      setPinsByFile(restored.pins);
+      setMarksByFile(restored.marks);
+      try {
+        const summary = await syncNativeGoogleDrive();
+        setDriveSyncSummary(summary);
+        setNativeStorageSettings(await getNativeStorageSettings());
+      } catch (syncError) {
+        setDriveError(syncError instanceof Error ? syncError.message : String(syncError));
+      }
+      setReady(true);
+      setDriveBusy(false);
+    } catch (error) {
+      setDriveError(error instanceof Error ? error.message : String(error));
+      setDriveBusy(false);
+      try {
+        setNativeStorageSettings(await getNativeStorageSettings());
+      } catch { /* Keep the setup error visible if settings cannot be read. */ }
+    }
+  };
+
   const connectGoogleDrive = async () => {
     if (!isNativeDesktop() || driveBusy) return;
     setDriveBusy(true);
@@ -411,6 +451,22 @@ function App() {
     setDriveBusy(true);
     setDriveError("");
     try {
+      const summary = await syncNativeGoogleDrive();
+      setDriveSyncSummary(summary);
+      setNativeStorageSettings(await getNativeStorageSettings());
+    } catch (error) {
+      setDriveError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const resolveDriveConflictsUsingLocal = async () => {
+    if (!isNativeDesktop() || driveBusy) return;
+    setDriveBusy(true);
+    setDriveError("");
+    try {
+      await resolveNativeDriveConflicts();
       const summary = await syncNativeGoogleDrive();
       setDriveSyncSummary(summary);
       setNativeStorageSettings(await getNativeStorageSettings());
@@ -1870,18 +1926,21 @@ function App() {
                     <FolderOpen size={16}/>{choosingLibrary ? t("preparingLibrary") : t("chooseLocalFolder")}
                   </button>
                 </article>
-                <article className="library-storage-choice library-storage-choice-disabled" aria-disabled="true">
+                <article className="library-storage-choice">
                   <div className="library-storage-choice-copy">
                     <Cloud size={28}/>
                     <h3>{t("driveStorageTitle")}</h3>
                     <p>{t("driveStorageDescription")}</p>
                   </div>
-                  <span className="library-storage-status">{t("notAvailable")}</span>
-                  <p className="library-storage-note">{t("driveNotReady")}</p>
+                  <button type="button" className="primary-button" onClick={() => void startGoogleDriveSetup()} disabled={driveBusy || choosingLibrary}>
+                    <Cloud size={16}/>{driveBusy ? t("driveConnecting") : t("driveStartSetup")}
+                  </button>
+                  <p className="library-storage-note">{t("driveOfflineCacheSetup")}</p>
                 </article>
               </div>
               <p className="library-setup-privacy">{t("localPrivacy")}</p>
               {librarySetupError && <p className="library-setup-error" role="alert">{librarySetupError}</p>}
+              {driveError && <p className="library-setup-error" role="alert">{driveError}</p>}
             </section>
           </section>
         ) : (
@@ -2281,6 +2340,14 @@ function App() {
                     <code key={conflict.relativePath}>{conflict.relativePath} · {conflict.reason}</code>
                   ))}
                   {driveSyncSummary.conflicts.length > 4 && <span>{t("driveMoreConflicts").replace("{count}", String(driveSyncSummary.conflicts.length - 4))}</span>}
+                  {driveSyncSummary.conflicts.length > 0 && (
+                    <>
+                      <p>{t("driveResolveExplanation")}</p>
+                      <button type="button" className="quiet-button" onClick={() => void resolveDriveConflictsUsingLocal()} disabled={driveBusy}>
+                        {driveBusy ? t("driveSyncing") : t("driveResolveUsingLocal")}
+                      </button>
+                    </>
+                  )}
                 </div>
               )}
               <p className="settings-privacy-note">{t("driveConflictSafety")}</p>

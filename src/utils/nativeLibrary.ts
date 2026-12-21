@@ -20,6 +20,10 @@ export function getNativeStorageSettings(): Promise<NativeStorageSettings> {
   return invoke<NativeStorageSettings>("get_storage_settings");
 }
 
+export function prepareNativeDriveLibrary(): Promise<NativeStorageSettings> {
+  return invoke<NativeStorageSettings>("prepare_drive_library");
+}
+
 export interface NativeDriveSyncConflict {
   relativePath: string;
   reason: string;
@@ -45,6 +49,10 @@ export function disconnectNativeGoogleDrive(): Promise<NativeStorageSettings> {
 
 export function syncNativeGoogleDrive(): Promise<NativeDriveSyncSummary> {
   return invoke<NativeDriveSyncSummary>("sync_google_drive");
+}
+
+export function resolveNativeDriveConflicts(): Promise<number> {
+  return invoke<number>("resolve_google_drive_conflicts");
 }
 
 export interface NativeStudyData {

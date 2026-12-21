@@ -284,6 +284,31 @@ fn get_library_root(app: AppHandle) -> Result<Option<String>, String> {
     Ok(read_root(&app)?.map(|path| path.to_string_lossy().to_string()))
 }
 
+#[tauri::command]
+fn prepare_drive_library(app: AppHandle) -> Result<StorageSettingsView, String> {
+    let root = match read_root(&app)? {
+        Some(root) => root,
+        None => {
+            let app_data = app.path().app_data_dir().map_err(|error| error.to_string())?;
+            let root = app_data.join("DriveCache");
+            fs::create_dir_all(root.join("documents"))
+                .map_err(|error| format!("Could not create the local Google Drive cache: {error}"))?;
+            let root = root.canonicalize().map_err(|error| error.to_string())?;
+            write_json_safely(&config_path(&app)?, &serde_json::json!({ "root": root.to_string_lossy() }))?;
+            root
+        }
+    };
+    fs::create_dir_all(root.join("documents")).map_err(|error| error.to_string())?;
+    if !index_path(&root).exists() {
+        write_json_safely(&index_path(&root), &Vec::<LibraryDocument>::new())?;
+    }
+    let mut preferences = read_storage_preferences(&app)?;
+    preferences.local_library_root = Some(root.to_string_lossy().to_string());
+    preferences.drive_cache_root = Some(root.to_string_lossy().to_string());
+    write_storage_preferences(&app, &preferences)?;
+    storage_settings_view(&app)
+}
+
 fn storage_settings_view(app: &AppHandle) -> Result<StorageSettingsView, String> {
     let preferences = read_storage_preferences(app)?;
     let active = read_root(app)?.map(|path| path.to_string_lossy().to_string());
@@ -310,6 +335,8 @@ async fn connect_google_drive(app: AppHandle) -> Result<StorageSettingsView, Str
     }
 
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
         let connection = drive::connect(&client_id)?;
         let mut preferences = read_storage_preferences(&app)?;
         preferences.drive_folder_id = Some(connection.folder_id);
@@ -326,6 +353,8 @@ async fn connect_google_drive(app: AppHandle) -> Result<StorageSettingsView, Str
 #[tauri::command]
 async fn disconnect_google_drive(app: AppHandle) -> Result<StorageSettingsView, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
         drive::disconnect()?;
         let mut preferences = read_storage_preferences(&app)?;
         preferences.mode = "local".to_string();
@@ -360,6 +389,24 @@ async fn sync_google_drive(app: AppHandle) -> Result<drive_sync::DriveSyncSummar
         preferences.drive_cache_root = Some(root.to_string_lossy().to_string());
         write_storage_preferences(&app, &preferences)?;
         Ok(summary)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn resolve_google_drive_conflicts(app: AppHandle) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
+        if !drive::has_refresh_token() {
+            return Err("Connect a Google account before resolving Drive conflicts.".to_string());
+        }
+        let preferences = read_storage_preferences(&app)?;
+        let folder_id = preferences.drive_folder_id
+            .ok_or_else(|| "The Shihab Library Drive folder has not been created. Connect Google Drive again.".to_string())?;
+        let root = library_root(&app)?;
+        drive_sync::resolve_conflicts_using_local(&root, &folder_id)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -909,9 +956,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_library_root,
             get_storage_settings,
+            prepare_drive_library,
             connect_google_drive,
             disconnect_google_drive,
             sync_google_drive,
+            resolve_google_drive_conflicts,
             set_library_root,
             list_library_documents,
             delete_library_document,

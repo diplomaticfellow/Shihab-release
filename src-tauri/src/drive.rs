@@ -251,6 +251,7 @@ impl DriveSession {
         file_id: &str,
         destination: &std::path::Path,
         expected_sha256: &str,
+        expected_current_sha256: Option<&str>,
     ) -> Result<(), String> {
         let parent = destination.parent().ok_or_else(|| "Invalid download destination.".to_string())?;
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
@@ -269,6 +270,19 @@ impl DriveSession {
         let actual = hash_path(temp.path())?;
         if actual != expected_sha256 {
             return Err("The downloaded file failed its SHA-256 integrity check. The existing local copy was left untouched.".into());
+        }
+        // A save may have happened while the network request was in flight.
+        // Refuse to replace a changed or newly-created local file.
+        match expected_current_sha256 {
+            Some(expected) => {
+                if !destination.is_file() || hash_path(destination)? != expected {
+                    return Err("This file changed locally while Drive was syncing it. The newer local copy was kept; sync again to reconcile both versions.".into());
+                }
+            }
+            None if destination.exists() => {
+                return Err("A local file appeared while Drive was syncing. The new local copy was kept; sync again to reconcile it.".into());
+            }
+            None => {}
         }
         temp.persist(destination).map_err(|error| error.error.to_string())?;
         Ok(())
