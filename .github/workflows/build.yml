@@ -10,19 +10,36 @@ on:
 jobs:
   web-build-and-tests:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: npm install
-      - name: Preserve generated dependency lockfile
-        uses: actions/upload-artifact@v4
-        with:
-          name: npm-dependency-lock
-          path: package-lock.json
-          if-no-files-found: error
-          retention-days: 7
+      - name: Commit the generated lockfile on the Shihab release branch
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/windows-tauri-desktop' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          git fetch origin feature/windows-tauri-desktop
+          git checkout -B feature/windows-tauri-desktop FETCH_HEAD
+          if git cat-file -e HEAD:package-lock.json 2>/dev/null; then
+            echo "The dependency lockfile is already committed."
+            exit 0
+          fi
+          git add package-lock.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Add reproducible npm dependency lockfile"
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $AUTH"
+          git push origin HEAD:refs/heads/feature/windows-tauri-desktop
+      - run: npm ci
       - run: npm run build
       - run: npm test
 
