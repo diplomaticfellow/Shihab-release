@@ -67,14 +67,18 @@ function documentCanvas():HTMLCanvasElement {
  */
 export async function rasterizePdfForLibrary(
  file:File,
- onProgress?:RasterizeProgress
+ onProgress?:RasterizeProgress,
+ preloadedSourceBytes?:Uint8Array
 ):Promise<Blob>{
  if(typeof document==="undefined")throw new Error("PDF rasterization requires a browser.");
  if(!file.size)throw new Error("The selected PDF is empty.");
 
  const pdfjs=await import("pdfjs-dist/legacy/build/pdf.mjs");
  pdfjs.GlobalWorkerOptions.workerSrc=pdfWorkerUrl;
- const sourceBytes=new Uint8Array(await file.arrayBuffer());
+ const sourceBytes=preloadedSourceBytes ?? new Uint8Array(await file.arrayBuffer());
+ if(sourceBytes.byteLength!==file.size){
+  throw new Error("The selected PDF could not be read completely. Select the file again and retry.");
+ }
  const loadingTask=pdfjs.getDocument({
   data:sourceBytes,
   ...getLocalPDFJSAssetUrls(),
