@@ -5,6 +5,8 @@ This directory is a plain static website. It is separate from the Tauri applicat
 ## Pages
 - `index.html`: product overview and feature summary.
 - `privacy.html`: current local-library privacy statement.
+- `404.html`: branded not-found page.
+- `robots.txt`: basic crawler access policy.
 - `styles.css`: responsive dark/crimson design.
 - `assets/shihab-logo.png`: existing Shihab logo reused from the app.
 
