@@ -2050,3 +2050,12 @@ button:disabled { cursor: not-allowed; opacity: .42; }
   .app-shell[dir="rtl"] .knowledge-tabs { overflow-x:auto; }
   .app-shell[dir="rtl"] .reader-toolbar { flex-wrap:wrap; }
 }
+
+
+.app-confirm-dialog { width:min(480px,100%); }
+.app-dialog-message { white-space:pre-line; line-height:1.75; }
+.app-dialog-error { margin:10px 0 0; color:#f7768e; font-size:11px; line-height:1.6; }
+.app-confirm-dialog .folder-action-header { align-items:center; }
+.app-confirm-dialog .folder-action-description { margin:16px 0 6px; }
+.app-confirm-dialog .folder-action-footer .danger-button { background:#8e3037; }
+.app-confirm-dialog .folder-action-footer button:disabled { opacity:.55; cursor:wait; }

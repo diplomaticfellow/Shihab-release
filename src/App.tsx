@@ -17,6 +17,7 @@ import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, 
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
+import { AppDialog, type AppDialogConfig } from "./components/AppDialog";
 
 interface PDFEntry {
   id: string;
@@ -101,7 +102,7 @@ function sanitizeStandaloneNotes(value: unknown): StudyNote[] {
     const now = Date.now();
     return [{
       id: note.id,
-      title: typeof note.title === "string" ? note.title : t("untitledNote"),
+      title: typeof note.title === "string" ? note.title : "",
       content: typeof note.content === "string" ? note.content : "<p></p>",
       createdAt: Number(note.createdAt) || now,
       updatedAt: Number(note.updatedAt) || now
@@ -254,6 +255,7 @@ function App() {
   const [sourceError, setSourceError] = useState("");
   const [dialog, setDialog] = useState<PinDialog | null>(null);
   const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null);
+  const [appDialog, setAppDialog] = useState<AppDialogConfig | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
   const [draftContent, setDraftContent] = useState("");
 
@@ -777,41 +779,48 @@ function App() {
     }
   };
 
-  const removePDF = async (file: PDFEntry) => {
+  const removePDF = (file: PDFEntry) => {
     const canDelete = file.id.startsWith("native:") || file.id.startsWith("local:");
     if (!canDelete) {
       setUploadStatus(t("bundledPdfCannotDelete"));
       return;
     }
-    const confirmed = window.confirm(t("removePdfConfirm").replace("{name}", file.name));
-    if (!confirmed) return;
-    try {
-      if (file.id.startsWith("native:")) {
-        await deleteNativeDocument(file.id.slice("native:".length));
-      } else {
-        await deleteLocalPDF(file.id.slice("local:".length));
-        localStorage.removeItem(pinStorageKey(file.path));
-        localStorage.removeItem(pinCounterKey(file.path));
-        localStorage.removeItem(markStorageKey(file.path));
-        localStorage.removeItem(legacyAnnotationKey(file.path));
+    setAppDialog({
+      title: t("deletePdfTitle"),
+      message: t("removePdfConfirm").replace("{name}", file.name),
+      confirmLabel: t("removeFromLibrary"),
+      cancelLabel: t("dialogCancel"),
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          if (file.id.startsWith("native:")) {
+            await deleteNativeDocument(file.id.slice("native:".length));
+          } else {
+            await deleteLocalPDF(file.id.slice("local:".length));
+            localStorage.removeItem(pinStorageKey(file.path));
+            localStorage.removeItem(pinCounterKey(file.path));
+            localStorage.removeItem(markStorageKey(file.path));
+            localStorage.removeItem(legacyAnnotationKey(file.path));
+          }
+          setPdfSources(current => { const next = { ...current }; delete next[file.id]; return next; });
+          setPinsByFile(current => { const next = { ...current }; delete next[file.id]; return next; });
+          setMarksByFile(current => { const next = { ...current }; delete next[file.id]; return next; });
+          setFiles(current => current.filter(item => item.id !== file.id));
+          setPdfFolderState(current => {
+            const assignments = { ...current.assignments };
+            delete assignments[file.id];
+            return { ...current, assignments };
+          });
+          if (selectedSource === file.id) {
+            setSelectedSource("");
+            setMode("library");
+          }
+          setUploadStatus(t("removedPdfAndStudyData").replace("{name}", file.name));
+        } catch (error) {
+          setUploadStatus(error instanceof Error ? error.message : t("couldNotRemovePdf"));
+        }
       }
-      setPdfSources(current => { const next = { ...current }; delete next[file.id]; return next; });
-      setPinsByFile(current => { const next = { ...current }; delete next[file.id]; return next; });
-      setMarksByFile(current => { const next = { ...current }; delete next[file.id]; return next; });
-      setFiles(current => current.filter(item => item.id !== file.id));
-      setPdfFolderState(current => {
-        const assignments = { ...current.assignments };
-        delete assignments[file.id];
-        return { ...current, assignments };
-      });
-      if (selectedSource === file.id) {
-        setSelectedSource("");
-        setMode("library");
-      }
-      setUploadStatus(t("removedPdfAndStudyData").replace("{name}", file.name));
-    } catch (error) {
-      setUploadStatus(error instanceof Error ? error.message : t("couldNotRemovePdf"));
-    }
+    });
   };
 
   const openPinView = (fileId: string, pin: StudyPin) => {
@@ -1387,16 +1396,24 @@ function App() {
 
   const deleteStandaloneNote = () => {
     if (!selectedNoteId) return;
-    if (!window.confirm(t("deleteStandaloneConfirm"))) return;
-    saveStandaloneNotes(notes.filter(note => note.id !== selectedNoteId));
-    setNoteFolderState(current => {
-      const assignments = { ...current.assignments };
-      delete assignments[selectedNoteId];
-      return { ...current, assignments };
+    setAppDialog({
+      title: t("deleteNoteTitle"),
+      message: t("deleteStandaloneConfirm"),
+      confirmLabel: t("delete"),
+      cancelLabel: t("dialogCancel"),
+      destructive: true,
+      onConfirm: () => {
+        saveStandaloneNotes(notes.filter(note => note.id !== selectedNoteId));
+        setNoteFolderState(current => {
+          const assignments = { ...current.assignments };
+          delete assignments[selectedNoteId];
+          return { ...current, assignments };
+        });
+        setSelectedNoteId(null);
+        setNoteDraftTitle("");
+        setNoteDraftContent("");
+      }
     });
-    setSelectedNoteId(null);
-    setNoteDraftTitle("");
-    setNoteDraftContent("");
   };
 
   const renameSelectedTag = () => {
@@ -2076,6 +2093,7 @@ function App() {
           </section>
         </div>
       )}
+      {appDialog && <AppDialog {...appDialog} closeLabel={t("dialogClose")} onClose={() => setAppDialog(null)}/>}
     </main>
   );
 }

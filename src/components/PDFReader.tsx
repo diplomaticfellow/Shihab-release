@@ -16,6 +16,7 @@ import { clampMarkPoint } from "../utils/pdfMarks";
 import { getLocalPDFJSAssetUrls } from "../utils/pdfjsAssets";
 import { readPDFRangeSourceBlob, type PDFRangeSource } from "../utils/pdfRangeSource";
 import { RichTextEditor } from "./RichTextEditor";
+import { AppDialog, type AppDialogConfig } from "./AppDialog";
 import { plainTextToRichHtml, richHtmlToPlainText } from "./knowledgeMarks";
 import type { PinReferenceOption, TagSummary } from "../utils/knowledge";
 import type { NoteReferenceOption } from "../utils/standaloneNotes";
@@ -466,12 +467,12 @@ function PageSurface({
       ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
     return <>
       {mark.type === "text" && <button type="button" data-reader-marker data-text-drag-handle
-        className="reader-text-drag-handle" aria-label="Move text annotation" title="Drag to move this text box"
+        className="reader-text-drag-handle" aria-label={t("moveTextAnnotation")} title={t("dragToMoveText")}
         onPointerDown={event => { event.stopPropagation(); beginMarkInteraction(event as unknown as React.PointerEvent<HTMLDivElement>, mark); }}>
         <Grip size={12}/>
       </button>}
       {handles.map(handle => <button key={handle} type="button" data-reader-marker data-resize-handle={handle}
-        className={"reader-resize-handle handle-" + handle} aria-label={"Resize " + markLabel(mark)} title="Drag to resize"
+        className={"reader-resize-handle handle-" + handle} aria-label={t("resizeAnnotation") + ": " + markLabel(mark, t)} title={t("dragToResize")}
         onPointerDown={event => { event.stopPropagation(); beginMarkInteraction(event as unknown as React.PointerEvent<HTMLDivElement>, mark); }}/>)}
     </>;
   };
@@ -587,6 +588,7 @@ export function PDFReader({
   const [revisionFilter, setRevisionFilter] = useState<RevisionFilter>("tick");
   const [exporting, setExporting] = useState(false);
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
+  const [appDialog, setAppDialog] = useState<AppDialogConfig | null>(null);
   const updatePageSize = useCallback((targetPage: number, size: { width: number; height: number }) => {
     setPageSizes(current => {
       const index = targetPage - 1;
@@ -904,7 +906,7 @@ export function PDFReader({
         URL.revokeObjectURL(url);
       }
     } catch (cause) {
-      window.alert(cause instanceof Error ? cause.message : "Could not export this annotated PDF.");
+      setAppDialog({ title: t("exportErrorTitle"), message: cause instanceof Error ? cause.message : t("couldNotExportAnnotatedPdf"), confirmLabel: t("dialogClose") });
     } finally { setExporting(false); }
   };
 
@@ -913,30 +915,37 @@ export function PDFReader({
     event.currentTarget.value = "";
     if (!file) return;
     try {
-      if (file.size > 8 * 1024 * 1024) throw new Error("Choose an image under 8 MB.");
+      if (file.size > 8 * 1024 * 1024) throw new Error(t("imageTooLarge"));
       const bitmap = await createImageBitmap(file);
       const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round(bitmap.width * scale));
       canvas.height = Math.max(1, Math.round(bitmap.height * scale));
       const context = canvas.getContext("2d");
-      if (!context) throw new Error("Image processing is unavailable.");
+      if (!context) throw new Error(t("imageProcessingUnavailable"));
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       bitmap.close();
       const src = canvas.toDataURL("image/jpeg", .82);
       const ratio = canvas.height / canvas.width;
       onAddMark({ type: "image", page: pageNumber, color: activeColor, x: .08, y: .08, w: .3, h: Math.min(.48, .3 * ratio), src, alt: file.name });
     } catch (cause) {
-      window.alert(cause instanceof Error ? cause.message : "Could not add this image.");
+      setAppDialog({ title: t("imageErrorTitle"), message: cause instanceof Error ? cause.message : t("couldNotAddImage"), confirmLabel: t("dialogClose") });
     }
   };
 
   const deleteAll = () => {
     if (!marks.length) return;
-    const confirmed = window.confirm(t("confirmDeleteAnnotations").replace("{count}", String(marks.length)));
-    if (!confirmed) return;
-    onDeleteAllMarks();
-    setSelectedMarkId(null);
+    setAppDialog({
+      title: t("deleteAnnotationsTitle"),
+      message: t("confirmDeleteAnnotations").replace("{count}", String(marks.length)),
+      confirmLabel: t("deleteAllAnnotationsButton"),
+      cancelLabel: t("dialogCancel"),
+      destructive: true,
+      onConfirm: () => {
+        onDeleteAllMarks();
+        setSelectedMarkId(null);
+      }
+    });
   };
 
   return (
@@ -1107,6 +1116,7 @@ export function PDFReader({
           </div>
         </section>
       )}
+      {appDialog && <AppDialog {...appDialog} closeLabel={t("dialogClose")} onClose={() => setAppDialog(null)}/>}
     </section>
   );
 }
