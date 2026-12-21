@@ -35,7 +35,8 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [ ] Complete English/Arabic localization, settings and right-to-left layout.
 - [ ] Complete first-run onboarding for local storage and optional Drive storage without adding friction to local-only users.
 - [ ] Validate the Windows product icon/installer metadata against the supplied brand artwork.
-- [ ] Website with product overview, screenshots, system requirements, privacy/support details and GitHub downloads.
+- [x] Draft static product website, privacy page, deployment notes and security headers in `website/`.
+- [ ] Publish website via Cloudflare Pages, connect the final domain and add a verified support contact.
 - [ ] Release notes and final licence.
 
 ## Physical Windows acceptance
