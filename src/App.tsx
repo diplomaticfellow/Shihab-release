@@ -266,8 +266,21 @@ function App() {
       }));
     };
 
+    const blockApplicationZoomShortcuts = (event: KeyboardEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      const zoomKeys = ["+", "=", "-", "_", "0"];
+      const zoomCodes = ["Equal", "Minus", "NumpadAdd", "NumpadSubtract", "Digit0", "Numpad0"];
+      if (!zoomKeys.includes(event.key) && !zoomCodes.includes(event.code)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+
     document.addEventListener("wheel", handleCtrlWheelZoom, { capture: true, passive: false });
-    return () => document.removeEventListener("wheel", handleCtrlWheelZoom, true);
+    document.addEventListener("keydown", blockApplicationZoomShortcuts, true);
+    return () => {
+      document.removeEventListener("wheel", handleCtrlWheelZoom, true);
+      document.removeEventListener("keydown", blockApplicationZoomShortcuts, true);
+    };
   }, []);
 
   useEffect(() => {
