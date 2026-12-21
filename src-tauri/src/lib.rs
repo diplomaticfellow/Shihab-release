@@ -684,13 +684,8 @@ pub fn run() {
         .setup(|app| {
             #[cfg(target_os = "windows")]
             {
-                use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings5;
-                use windows::core::Interface;
-
-                // Wry disables zoom-control input by default. Enable it so
-                // Precision Touchpad Ctrl+wheel events reach the DOM, while
-                // keeping WebView2's separate page-scale pinch zoom disabled.
-                // The frontend captures Ctrl+wheel and applies zoom to the PDF.
+                // Wry disables WebView2 zoom-control input by default.
+                // Enable Ctrl+wheel so the frontend can route it to the PDF reader.
                 let window = app.get_webview_window("main")
                     .expect("Shihab main window was not created");
                 window.with_webview(|webview| unsafe {
@@ -710,14 +705,6 @@ pub fn run() {
                     };
                     if let Err(error) = settings.SetIsZoomControlEnabled(true) {
                         eprintln!("Could not enable WebView2 Ctrl+wheel input: {error}");
-                    }
-                    match settings.cast::<ICoreWebView2Settings5>() {
-                        Ok(pinch_settings) => {
-                            if let Err(error) = pinch_settings.SetIsPinchZoomEnabled(false) {
-                                eprintln!("Could not disable WebView2 page-scale pinch zoom: {error}");
-                            }
-                        }
-                        Err(error) => eprintln!("This WebView2 runtime does not expose pinch settings: {error}"),
                     }
                 })?;
             }
