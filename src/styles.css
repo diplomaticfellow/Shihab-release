@@ -2095,3 +2095,15 @@ button:disabled { cursor: not-allowed; opacity: .42; }
   .shihab-settings-dialog { max-height:88vh; padding:15px; }
   .settings-storage-row { flex-direction:column; }
 }
+
+
+.settings-drive-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.settings-drive-actions button,
+.settings-drive-section > .primary-button { display:inline-flex; align-items:center; gap:8px; min-height:34px; }
+.settings-drive-section button:disabled { opacity:.55; cursor:wait; }
+.settings-drive-error { padding:10px 12px; border:1px solid rgba(247,118,142,.3); border-radius:7px; color:#f4a0ae !important; background:rgba(247,118,142,.06); overflow-wrap:anywhere; }
+.settings-drive-result { display:grid; gap:7px; padding:12px; border:1px solid var(--border); border-radius:8px; background:rgba(234,235,234,.025); }
+.settings-drive-result p { color:var(--bright); }
+.settings-drive-result code { display:block; color:var(--muted); font-size:10px; white-space:normal; overflow-wrap:anywhere; }
+.settings-drive-result span { color:var(--muted); font-size:10px; }
+.app-shell[dir="rtl"] .settings-drive-actions { flex-direction:row-reverse; justify-content:flex-start; }

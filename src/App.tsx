@@ -13,7 +13,7 @@ import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks"
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
-import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, flushNativeLibraryWrites, type NativeStorageSettings, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection } from "./utils/nativeLibrary";
+import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
@@ -224,6 +224,9 @@ function App() {
   const [libraryRoot, setLibraryRoot] = useState<string | null>(null);
   const [nativeStorageSettings, setNativeStorageSettings] = useState<NativeStorageSettings | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveError, setDriveError] = useState("");
+  const [driveSyncSummary, setDriveSyncSummary] = useState<NativeDriveSyncSummary | null>(null);
   const [librarySetupError, setLibrarySetupError] = useState("");
   const [choosingLibrary, setChoosingLibrary] = useState(false);
   const [selectedSource, setSelectedSource] = useState("");
@@ -386,6 +389,51 @@ function App() {
       }
     }
     setSettingsOpen(true);
+  };
+
+  const connectGoogleDrive = async () => {
+    if (!isNativeDesktop() || driveBusy) return;
+    setDriveBusy(true);
+    setDriveError("");
+    try {
+      const settings = await connectNativeGoogleDrive();
+      setNativeStorageSettings(settings);
+      setDriveSyncSummary(null);
+    } catch (error) {
+      setDriveError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const syncGoogleDrive = async () => {
+    if (!isNativeDesktop() || driveBusy) return;
+    setDriveBusy(true);
+    setDriveError("");
+    try {
+      const summary = await syncNativeGoogleDrive();
+      setDriveSyncSummary(summary);
+      setNativeStorageSettings(await getNativeStorageSettings());
+    } catch (error) {
+      setDriveError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const disconnectGoogleDrive = async () => {
+    if (!isNativeDesktop() || driveBusy) return;
+    setDriveBusy(true);
+    setDriveError("");
+    try {
+      const settings = await disconnectNativeGoogleDrive();
+      setNativeStorageSettings(settings);
+      setDriveSyncSummary(null);
+    } catch (error) {
+      setDriveError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setDriveBusy(false);
+    }
   };
 
   const changeLocalLibraryFolder = async () => {
@@ -2206,9 +2254,35 @@ function App() {
             <div className="settings-section settings-drive-section">
               <div className="settings-drive-heading">
                 <h3>{t("settingsDriveHeading")}</h3>
-                <span className="library-storage-status">{t("settingsDriveStatus")}</span>
+                <span className="library-storage-status">{nativeStorageSettings?.driveConnected ? t("driveConnectedLabel") : t("driveNotConnected")}</span>
               </div>
-              <p>{t("driveComingSoon")}</p>
+              <p>{t("driveSetupDescription")}</p>
+              {!nativeStorageSettings?.driveConnected ? (
+                <button type="button" className="primary-button" onClick={() => void connectGoogleDrive()} disabled={driveBusy || !ready}>
+                  <Cloud size={15}/>{driveBusy ? t("driveConnecting") : t("driveConnectButton")}
+                </button>
+              ) : (
+                <div className="settings-drive-actions">
+                  <button type="button" className="primary-button" onClick={() => void syncGoogleDrive()} disabled={driveBusy || !ready}>
+                    <Cloud size={15}/>{driveBusy ? t("driveSyncing") : nativeStorageSettings.mode === "drive" ? t("driveSyncNow") : t("driveSyncAndEnable")}
+                  </button>
+                  <button type="button" className="quiet-button" onClick={() => void disconnectGoogleDrive()} disabled={driveBusy}>
+                    {t("driveDisconnect")}
+                  </button>
+                </div>
+              )}
+              {driveError && <p className="settings-drive-error" role="alert">{driveError}</p>}
+              {driveSyncSummary && (
+                <div className="settings-drive-result" role="status" aria-live="polite">
+                  <p>{t("driveSyncFinished")}</p>
+                  <p>{t("driveSyncUploaded")}: {driveSyncSummary.uploadedFiles} · {t("driveSyncDownloaded")}: {driveSyncSummary.downloadedFiles} · {t("driveSyncDeleted")}: {driveSyncSummary.deletedFiles}</p>
+                  <p>{t("driveConflicts")}: {driveSyncSummary.conflicts.length}</p>
+                  {driveSyncSummary.conflicts.slice(0, 4).map(conflict => (
+                    <code key={conflict.relativePath}>{conflict.relativePath} · {conflict.reason}</code>
+                  ))}
+                  {driveSyncSummary.conflicts.length > 4 && <span>{t("driveMoreConflicts").replace("{count}", String(driveSyncSummary.conflicts.length - 4))}</span>}
+                </div>
+              )}
               <p className="settings-privacy-note">{t("driveConflictSafety")}</p>
             </div>
             <footer className="folder-action-footer">

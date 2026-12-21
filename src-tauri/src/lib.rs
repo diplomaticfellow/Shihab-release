@@ -7,9 +7,13 @@ use std::{
     fs::{self, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    sync::Mutex,
+    thread,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::{ipc::{InvokeBody, Request, Response}, AppHandle, Manager};
+
+static DRIVE_SYNC_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -333,17 +337,25 @@ async fn disconnect_google_drive(app: AppHandle) -> Result<StorageSettingsView, 
     .map_err(|error| error.to_string())?
 }
 
+fn perform_drive_sync(app: &AppHandle) -> Result<drive_sync::DriveSyncSummary, String> {
+    let _guard = DRIVE_SYNC_LOCK.lock()
+        .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
+    if !drive::has_refresh_token() {
+        return Err("Connect a Google account before syncing this library.".to_string());
+    }
+    let preferences = read_storage_preferences(app)?;
+    let folder_id = preferences.drive_folder_id
+        .ok_or_else(|| "The Shihab Library Drive folder has not been created. Connect Google Drive again.".to_string())?;
+    let root = library_root(app)?;
+    drive_sync::sync_library(&root, &folder_id)
+}
+
 #[tauri::command]
 async fn sync_google_drive(app: AppHandle) -> Result<drive_sync::DriveSyncSummary, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let summary = perform_drive_sync(&app)?;
         let mut preferences = read_storage_preferences(&app)?;
-        if !drive::has_refresh_token() {
-            return Err("Connect a Google account before syncing this library.".to_string());
-        }
-        let folder_id = preferences.drive_folder_id.clone()
-            .ok_or_else(|| "The Shihab Library Drive folder has not been created. Connect Google Drive again.".to_string())?;
         let root = library_root(&app)?;
-        let summary = drive_sync::sync_library(&root, &folder_id)?;
         preferences.mode = "drive".to_string();
         preferences.drive_cache_root = Some(root.to_string_lossy().to_string());
         write_storage_preferences(&app, &preferences)?;
@@ -829,6 +841,31 @@ async fn write_study_backup(path: String, bytes: Vec<u8>) -> Result<(), String> 
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+            // Drive mode keeps the full library available locally. This worker
+            // periodically reconciles it with Drive; failures simply leave the
+            // offline cache untouched and are retried with bounded backoff.
+            let background_app = app.handle().clone();
+            thread::spawn(move || {
+                let mut retry_delay = Duration::from_secs(60);
+                loop {
+                    thread::sleep(retry_delay);
+                    let should_sync = read_storage_preferences(&background_app)
+                        .map(|preferences| preferences.mode == "drive")
+                        .unwrap_or(false);
+                    if !should_sync {
+                        retry_delay = Duration::from_secs(60);
+                        continue;
+                    }
+                    match perform_drive_sync(&background_app) {
+                        Ok(_) => retry_delay = Duration::from_secs(60),
+                        Err(error) => {
+                            eprintln!("Background Google Drive sync was deferred: {error}");
+                            retry_delay = (retry_delay * 2).min(Duration::from_secs(900));
+                        }
+                    }
+                }
+            });
+
             #[cfg(target_os = "windows")]
             {
                 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings5;
