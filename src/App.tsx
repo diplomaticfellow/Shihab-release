@@ -2192,7 +2192,7 @@ function App() {
                   <strong>{t("localStorageMode")}</strong>
                   <p>{t("localStorageNoAccount")}</p>
                 </div>
-                <span className="library-storage-status">{nativeStorageSettings?.mode === "drive" ? t("driveNotConnected") : t("localStorageMode")}</span>
+                <span className="library-storage-status">{nativeStorageSettings?.mode === "drive" ? t("driveModeLabel") : t("driveLocalModeLabel")}</span>
               </div>
               <div className="settings-path-block">
                 <span className="note-field-label">{t("currentLibraryFolder")}</span>
