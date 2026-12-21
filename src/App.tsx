@@ -1992,9 +1992,13 @@ function App() {
         isNativeDesktop() && !libraryRoot ? (
           <section className="library-page library-setup-page">
             <header className="library-header">
-              <div className="brand-mark"><img src="/favicon/logo.png" alt="" /></div>
-              <div className="brand-copy"><h1>Shihab</h1><p>{t("setupTagline")}</p></div>
-              <LanguageSwitcher language={language} onChange={setLanguage}/>
+              <div className="library-brand">
+                <div className="brand-mark"><img src="/favicon/logo.png" alt="" /></div>
+                <div className="brand-copy"><h1>{language === "ar" ? "شهاب" : "Shihab"}</h1><p>{t("setupTagline")}</p></div>
+              </div>
+              <div className="library-header-actions">
+                <LanguageSwitcher language={language} onChange={setLanguage}/>
+              </div>
             </header>
             <section className="library-setup-card library-setup-card-wide">
               <div className="library-setup-intro">
@@ -2034,10 +2038,12 @@ function App() {
         ) : (
         <section className="library-page">
           <header className="library-header">
-            <div className="brand-mark"><img src="/favicon/logo.png" alt="" /></div>
-            <div className="brand-copy">
-              <h1>Shihab</h1>
-              <p>{t("dashboardTagline")}</p>
+            <div className="library-brand">
+              <div className="brand-mark"><img src="/favicon/logo.png" alt="" /></div>
+              <div className="brand-copy">
+                <h1>{language === "ar" ? "شهاب" : "Shihab"}</h1>
+                <p>{t("dashboardTagline")}</p>
+              </div>
             </div>
             <div className="library-header-actions">
               <LanguageSwitcher language={language} onChange={setLanguage}/>

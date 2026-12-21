@@ -2107,3 +2107,233 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .settings-drive-result code { display:block; color:var(--muted); font-size:10px; white-space:normal; overflow-wrap:anywhere; }
 .settings-drive-result span { color:var(--muted); font-size:10px; }
 .app-shell[dir="rtl"] .settings-drive-actions { flex-direction:row-reverse; justify-content:flex-start; }
+
+
+/* Responsive desktop-window layout corrections. Keep these overrides last so
+   the workspace remains stable when the Tauri window is resized. */
+.library-header {
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.library-brand {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 300px;
+  align-items: center;
+  gap: 12px;
+}
+.library-brand .brand-mark {
+  flex: 0 0 48px;
+}
+.library-brand .brand-copy {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.library-brand .brand-copy h1 {
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+.library-brand .brand-copy p {
+  display: block;
+  max-width: 54ch;
+  margin: 4px 0 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.library-header-actions {
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+.library-header-actions > * {
+  min-width: 0;
+}
+.knowledge-notes-layout {
+  min-width: 0;
+  grid-template-columns: minmax(210px, .85fr) minmax(0, 1.8fr);
+  align-items: stretch;
+}
+.knowledge-notes-sidebar,
+.knowledge-note-editor,
+.knowledge-note-editor > *,
+.knowledge-note-editor-heading,
+.knowledge-note-header-actions,
+.knowledge-note-editor-actions,
+.knowledge-standalone-editor,
+.rich-editor {
+  min-width: 0;
+  max-width: 100%;
+}
+.knowledge-notes-sidebar-heading {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.knowledge-notes-sidebar-heading > div {
+  min-width: 0;
+  flex: 1 1 150px;
+}
+.knowledge-notes-sidebar-heading .primary-button {
+  flex: 0 1 auto;
+}
+.knowledge-note-list-item {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.knowledge-note-editor-heading {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.knowledge-note-editor-heading > div:first-child {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.knowledge-note-header-actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.knowledge-note-header-actions > button {
+  min-width: 0;
+}
+.knowledge-note-title-input {
+  min-width: 0;
+  max-width: 100%;
+}
+.knowledge-standalone-editor {
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 0;
+}
+.knowledge-standalone-editor .rich-editor-toolbar {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.knowledge-standalone-editor .rich-editor-content {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.knowledge-note-editor-actions {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.knowledge-note-editor-actions > span {
+  min-width: 0;
+  flex: 1 1 180px;
+  overflow-wrap: anywhere;
+}
+.knowledge-note-editor-actions .primary-button {
+  flex: 0 1 auto;
+}
+.note-folder-browser,
+.note-folder-browser .folder-navigation,
+.note-folder-browser .folder-card-grid {
+  min-width: 0;
+  max-width: 100%;
+}
+.note-folder-browser .folder-navigation {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+/* At laptop/half-screen widths, put the editor below its index rather than
+   squeezing two complete work surfaces into narrow columns. */
+@media (max-width: 1080px) {
+  .library-header {
+    align-items: flex-start;
+  }
+  .library-brand {
+    flex: 1 1 100%;
+  }
+  .library-header-actions {
+    width: 100%;
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    margin: 0;
+  }
+  .knowledge-notes-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .knowledge-notes-sidebar {
+    max-height: min(360px, 42vh);
+  }
+  .knowledge-note-list {
+    min-height: 90px;
+  }
+  .knowledge-note-editor {
+    min-height: 460px;
+    padding: 16px;
+  }
+}
+
+@media (max-width: 720px) {
+  .knowledge-page {
+    padding: 18px 14px 24px;
+  }
+  .knowledge-tabs {
+    flex-wrap: wrap;
+  }
+  .knowledge-tab {
+    min-width: 0;
+    flex: 1 1 110px;
+  }
+  .knowledge-note-editor-heading > div:first-child,
+  .knowledge-note-header-actions {
+    flex-basis: 100%;
+    width: 100%;
+  }
+  .knowledge-note-header-actions > button {
+    flex: 1 1 120px;
+  }
+  .knowledge-note-editor-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .knowledge-note-editor-actions > span,
+  .knowledge-note-editor-actions .primary-button {
+    width: 100%;
+  }
+  .knowledge-note-editor-actions .primary-button {
+    justify-content: center;
+  }
+}
+
+@media (max-width: 460px) {
+  .library-page {
+    padding: 20px 13px 24px;
+  }
+  .library-brand {
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .library-brand .brand-mark {
+    width: 42px;
+    height: 42px;
+    flex-basis: 42px;
+  }
+  .library-brand .brand-copy h1 {
+    font-size: 22px;
+  }
+  .library-brand .brand-copy p {
+    font-size: 10px;
+  }
+  .library-header-actions {
+    gap: 6px;
+  }
+  .knowledge-note-editor {
+    min-height: 420px;
+    padding: 12px;
+  }
+  .knowledge-standalone-editor .rich-editor-toolbar {
+    gap: 3px;
+    padding: 6px;
+  }
+  .knowledge-standalone-editor .rich-editor-tool {
+    min-width: 29px;
+    height: 29px;
+  }
+}
