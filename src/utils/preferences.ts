@@ -362,7 +362,6 @@ const messages = {
     folderDeleteWarningSuffix: "? Its items and subfolders will be moved to the parent folder. No PDFs or note content will be deleted.",
     openDocument: "Open {name}",
     moreActionsFor: "More actions for {name}",
-    page: "Page",
     pageLabel: "Page {page}",
     pinsAnnotationsCount: "{pins} pins · {marks} annotations",
     graphTypeTags: "Tags"
@@ -725,7 +724,6 @@ const messages = {
     folderDeleteWarningSuffix: "؟ ستُنقل عناصره ومجلداته الفرعية إلى المجلد الأب. لن تُحذف ملفات PDF أو محتويات الملاحظات.",
     openDocument: "فتح {name}",
     moreActionsFor: "مزيد من الإجراءات لـ {name}",
-    page: "صفحة",
     pageLabel: "الصفحة {page}",
     pinsAnnotationsCount: "{pins} علامات · {marks} تعليقات",
     graphTypeTags: "وسوم"
