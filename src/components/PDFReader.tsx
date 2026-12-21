@@ -773,14 +773,29 @@ export function PDFReader({
     setZoom(next);
   };
 
-  const handleWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-    // Precision touchpads expose pinch gestures as Ctrl+wheel in Chromium/WebView2.
-    if (!event.ctrlKey && !event.metaKey) return;
-    event.preventDefault();
-    const rect = event.currentTarget.getBoundingClientRect();
-    const factor = Math.exp(-event.deltaY * .008);
-    setZoomAt(zoomRef.current * factor, event.clientX - rect.left, event.clientY - rect.top);
-  };
+  // Register this directly on the scroll element instead of through React's
+  // delegated onWheel event. React's wheel listener may be passive in some
+  // browser versions, which means preventDefault() cannot suppress the
+  // browser-level zoom gesture. Windows Precision Touchpad pinch is delivered
+  // by Chromium/WebView2 as a Ctrl+wheel event.
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const handleTrackpadPinch = (event: WheelEvent) => {
+      if ((!event.ctrlKey && !event.metaKey) || !event.cancelable) return;
+      event.preventDefault();
+      const rect = element.getBoundingClientRect();
+      const delta = event.deltaMode === 1
+        ? event.deltaY * 16
+        : event.deltaMode === 2
+          ? event.deltaY * element.clientHeight
+          : event.deltaY;
+      const factor = Math.exp(-delta * .008);
+      setZoomAt(zoomRef.current * factor, event.clientX - rect.left, event.clientY - rect.top);
+    };
+    element.addEventListener("wheel", handleTrackpadPinch, { passive: false });
+    return () => element.removeEventListener("wheel", handleTrackpadPinch);
+  }, []);
 
   const handleTouchPointerDownCapture = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "touch") return;
@@ -1128,7 +1143,7 @@ export function PDFReader({
         )}
 
         <div ref={scrollRef} className={(isAddingPin || activeTool !== "select") ? "reader-scroll placing-pin" : "reader-scroll"}
-          onScroll={handleScroll} onWheel={handleWheel}
+          onScroll={handleScroll}
           onPointerDownCapture={handleTouchPointerDownCapture}
           onPointerMoveCapture={handleTouchPointerMoveCapture}
           onPointerUpCapture={handleTouchPointerEndCapture}
@@ -1160,7 +1175,7 @@ export function PDFReader({
 
       <footer className="reader-footer">
         <span>{pins.length} pins · {marks.length} annotations</span>
-        <span>{isAddingPin ? "Click a page to place a numbered note pin." : activeTool === "select" ? "Scroll continuously through the PDF. Select an annotation to move or resize it." : activeTool === "text" ? "Click the current page to add a text annotation." : "Draw or click on a page to add " + (activeTool === "area" ? "an area marker" : activeTool) + "."}</span>
+        <span>{isAddingPin ? "Click a page to place a numbered note pin." : activeTool === "select" ? "Scroll continuously through the PDF. Pinch with two fingers on your touchpad (or use Ctrl+scroll) to zoom. Select an annotation to move or resize it." : activeTool === "text" ? "Click the current page to add a text annotation." : "Draw or click on a page to add " + (activeTool === "area" ? "an area marker" : activeTool) + "."}</span>
       </footer>
 
       {pageMarks.length > 0 && (
