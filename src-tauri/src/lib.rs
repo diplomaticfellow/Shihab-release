@@ -684,8 +684,11 @@ pub fn run() {
         .setup(|app| {
             #[cfg(target_os = "windows")]
             {
-                // Enable Ctrl+wheel so the frontend can route it to the PDF.
-                // Dedicated pinch gestures are intentionally not implemented.
+                use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings5;
+                use windows::core::Interface;
+
+                // Let Ctrl+wheel reach the frontend, where it is scoped to the PDF.
+                // Disable native page-scale pinch so gestures cannot zoom the whole app.
                 let window = app.get_webview_window("main")
                     .expect("Shihab main window was not created");
                 window.with_webview(|webview| unsafe {
@@ -705,6 +708,14 @@ pub fn run() {
                     };
                     if let Err(error) = settings.SetIsZoomControlEnabled(true) {
                         eprintln!("Could not enable WebView2 Ctrl+wheel input: {error}");
+                    }
+                    match settings.cast::<ICoreWebView2Settings5>() {
+                        Ok(pinch_settings) => {
+                            if let Err(error) = pinch_settings.SetIsPinchZoomEnabled(false) {
+                                eprintln!("Could not disable native WebView2 page-scale pinch: {error}");
+                            }
+                        }
+                        Err(error) => eprintln!("This WebView2 runtime does not expose page-scale pinch settings: {error}"),
                     }
                 })?;
             }
