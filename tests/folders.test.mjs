@@ -31,7 +31,11 @@ test("folder sanitizer drops invalid IDs, missing parents, and cycles", () => {
     assignments: { "book": "one", "other": "missing" }
   });
   assert.equal(state.folders.length, 3);
-  assert.ok(state.folders.every(folder => folder.parentId === null));
+  const byId = new Map(state.folders.map(folder => [folder.id, folder]));
+  assert.equal(byId.get("one")?.parentId, null);
+  assert.equal(byId.get("two")?.parentId, "one");
+  assert.equal(byId.get("orphan")?.parentId, null);
+  assert.deepEqual(getFolderPath(state.folders, "two").map(folder => folder.id), ["one", "two"]);
   assert.deepEqual(state.assignments, { book: "one" });
 });
 
