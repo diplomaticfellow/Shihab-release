@@ -636,44 +636,88 @@ function App() {
   };
 
   const uploadPDFs = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const picked = Array.from(event.target.files ?? []).filter(file =>
+    const input = event.currentTarget;
+    const picked = Array.from(input.files ?? []).filter(file =>
       file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
     );
-    event.currentTarget.value = "";
-    if (!picked.length) return;
+    if (!picked.length) {
+      input.value = "";
+      return;
+    }
 
     setUploading(true);
     setUploadStatus("");
     const additions: PDFEntry[] = [];
     const emptyPins: Record<string, StudyPin[]> = {};
     const emptyMarks: Record<string, PDFMark[]> = {};
+    let currentFileName = "";
+    let currentStage = "reading the selected file";
+
     try {
       for (let index = 0; index < picked.length; index++) {
-        const file = picked[index]!;
-        setUploadStatus("Checking " + file.name + " · document " + (index + 1) + " of " + picked.length);
-        const header = new TextDecoder().decode(await file.slice(0, 1024).arrayBuffer());
-        if (!header.includes("%PDF-")) throw new Error(file.name + " does not appear to be a valid PDF.");
-        setUploadStatus("Preparing " + file.name + " for reading…");
-        const readingCopy = await rasterizePdfForLibrary(file, (page, total) => {
-          setUploadStatus("Preparing " + file.name + " · page " + page + " of " + total);
+        const selectedFile = picked[index]!;
+        currentFileName = selectedFile.name;
+        currentStage = "reading the selected file";
+
+        setUploadStatus("Reading " + selectedFile.name + " · document " + (index + 1) + " of " + picked.length);
+
+        // Snapshot the user's selection immediately. A File obtained from the
+        // picker may still be backed by a path on disk; later reads during
+        // rasterization or chunked saving must not depend on that path staying
+        // available. Keep the input selection alive until this batch finishes.
+        let sourceBuffer: ArrayBuffer;
+        try {
+          sourceBuffer = await selectedFile.arrayBuffer();
+        } catch (cause) {
+          const detail = cause instanceof Error ? cause.message : String(cause);
+          throw new Error(
+            "The selected file could not be read from its original location. " +
+            "Make sure it is available locally (not an offline cloud placeholder), has not been moved, and try again. " + detail
+          );
+        }
+        if (sourceBuffer.byteLength !== selectedFile.size) {
+          throw new Error("The selected file could not be read completely. Select it again and retry.");
+        }
+
+        const sourceBytes = new Uint8Array(sourceBuffer);
+        const header = new TextDecoder().decode(sourceBytes.subarray(0, 1024));
+        if (!header.includes("%PDF-")) {
+          throw new Error(selectedFile.name + " does not appear to be a valid PDF.");
+        }
+
+        // Use a memory-backed File for all later work. This avoids reopening the
+        // original picker-backed file separately for rasterization and saving.
+        const stableOriginal = new File([sourceBytes], selectedFile.name, {
+          type: selectedFile.type || "application/pdf",
+          lastModified: selectedFile.lastModified
         });
-        setUploadStatus("Saving " + file.name + " to your library…");
+
+        currentStage = "rasterizing the reading copy";
+        setUploadStatus("Preparing " + selectedFile.name + " for reading…");
+        const readingCopy = await rasterizePdfForLibrary(stableOriginal, (page, total) => {
+          setUploadStatus("Preparing " + selectedFile.name + " · page " + page + " of " + total);
+        }, sourceBytes);
+
+        currentStage = "saving the original and prepared reading copy";
+        setUploadStatus("Saving " + selectedFile.name + " to your library…");
         let entryId: string;
         if (isNativeDesktop()) {
-          const saved = await saveNativeDocument(file.name, file, readingCopy);
+          const saved = await saveNativeDocument(selectedFile.name, stableOriginal, readingCopy);
           entryId = "native:" + saved.id;
         } else {
           const id = uid();
           entryId = "local:" + id;
           await saveLocalPDF({
-            id, name: file.name, blob: readingCopy, originalBlob: file,
+            id, name: selectedFile.name, blob: readingCopy, originalBlob: stableOriginal,
             readingCopyVersion: 1, addedAt: Date.now()
           });
         }
-        additions.push({ id: entryId, path: entryId, name: file.name });
+
+        additions.push({ id: entryId, path: entryId, name: selectedFile.name });
         emptyPins[entryId] = [];
         emptyMarks[entryId] = [];
       }
+
       setFiles(current => [...current, ...additions]);
       setPinsByFile(current => ({ ...current, ...emptyPins }));
       setMarksByFile(current => ({ ...current, ...emptyMarks }));
@@ -682,14 +726,20 @@ function App() {
     } catch (error) {
       if (additions.length) {
         setFiles(current => [...current, ...additions]);
-          setPinsByFile(current => ({ ...current, ...emptyPins }));
+        setPinsByFile(current => ({ ...current, ...emptyPins }));
         setMarksByFile(current => ({ ...current, ...emptyMarks }));
       }
       const message = error instanceof Error ? error.message : "PDF import failed. Check the file and available storage.";
+      const failure = "Failed while " + currentStage +
+        (currentFileName ? " for “" + currentFileName + "”" : "") + ": " + message;
       setUploadStatus(additions.length
-        ? "Imported " + additions.length + " PDF" + (additions.length === 1 ? "" : "s") + ". The next PDF could not be prepared: " + message
-        : "The PDF was not added because Shihab could not prepare it for reading. " + message);
+        ? "Imported " + additions.length + " PDF" + (additions.length === 1 ? "" : "s") + ". The next PDF could not be added. " + failure
+        : "The PDF was not added. " + failure);
     } finally {
+      // Do not invalidate the picker-backed File handles before the app has
+      // read and saved the selected documents. Clearing here still permits
+      // selecting the same file again after the operation completes.
+      input.value = "";
       setUploading(false);
     }
   };
