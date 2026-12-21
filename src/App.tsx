@@ -1731,7 +1731,7 @@ function App() {
                 </div>
                 <div className="search-field knowledge-search">
                   <Search size={15}/>
-                  <input value={knowledgeQuery} onChange={event => setKnowledgeQuery(event.target.value)} placeholder="Search standalone notes…"/>
+                  <input value={knowledgeQuery} onChange={event => setKnowledgeQuery(event.target.value)} placeholder={t("searchStandaloneNotes")}/>
                   {knowledgeQuery && <button type="button" onClick={() => setKnowledgeQuery("")} aria-label={t("clearNoteSearch")}><X size={14}/></button>}
                 </div>
                 <div className="knowledge-note-list">
@@ -1943,8 +1943,8 @@ function App() {
                       <details className="folder-card-actions">
                         <summary aria-label={t("folderActions") + ": " + folder.name} title={t("folderActions")}><MoreVertical size={15}/></summary>
                         <div className="folder-card-menu">
-                          <button type="button" onClick={() => renamePdfFolder(folder)}><Pencil size={13}/> Rename</button>
-                          <button type="button" className="document-card-menu-danger" onClick={() => deletePdfFolder(folder)}><Trash2 size={13}/> Delete folder</button>
+                          <button type="button" onClick={() => renamePdfFolder(folder)}><Pencil size={13}/> {t("rename")}</button>
+                          <button type="button" className="document-card-menu-danger" onClick={() => deletePdfFolder(folder)}><Trash2 size={13}/> {t("deleteFolder")}</button>
                         </div>
                       </details>
                     </article>
@@ -2064,9 +2064,9 @@ function App() {
 
       {mode === "study" && selectedFile && (
         preparingSource ? (
-          <div className="reader-preparing"><div className="spinner"/><strong>Preparing document</strong><span>{preparingMessage}</span></div>
+          <div className="reader-preparing"><div className="spinner"/><strong>{t("prepareDocument")}</strong><span>{preparingMessage}</span></div>
         ) : sourceError ? (
-          <div className="reader-preparing reader-preparing-error"><strong>Could not open this PDF</strong><span>{sourceError}</span><button type="button" onClick={() => setMode("library")}>Back to library</button></div>
+          <div className="reader-preparing reader-preparing-error"><strong>{t("couldNotOpenPdf")}</strong><span>{sourceError}</span><button type="button" onClick={() => setMode("library")}>{t("readerBackToLibrary")}</button></div>
         ) : pdfSources[selectedFile.id] ? (
           <PDFReader
             language={language}
@@ -2089,12 +2089,12 @@ function App() {
             pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference} onNavigateNote={openStandaloneNote} tagOptions={knowledgeIndex.tags}
           />
         ) : (
-          <div className="reader-preparing"><div className="spinner"/><strong>Loading document</strong><span>Preparing the PDF for reading…</span></div>
+          <div className="reader-preparing"><div className="spinner"/><strong>{t("loadingDocument")}</strong><span>{t("preparingPdf")}</span></div>
         )
       )}
 
       {mode === "study" && !selectedFile && (
-        <div className="reader-preparing"><strong>No PDF selected</strong><button type="button" onClick={() => setMode("library")}>Back to library</button></div>
+        <div className="reader-preparing"><strong>{t("noPdfSelected")}</strong><button type="button" onClick={() => setMode("library")}>Back to library</button></div>
       )}
 
       {folderDialog && (
@@ -2121,7 +2121,7 @@ function App() {
             <footer className="folder-action-footer">
               <button type="button" className="quiet-button" onClick={() => setFolderDialog(null)}>{t("cancel")}</button>
               <button type="submit" className={folderDialog.action === "delete" ? "danger-button" : "primary-button"}>
-                {folderDialog.action === "delete" ? <><Trash2 size={14}/> Delete folder</> : folderDialog.action === "rename" ? <><Save size={14}/> {t("saveChanges")}</> : <><Plus size={14}/> Create folder</>}
+                {folderDialog.action === "delete" ? <><Trash2 size={14}/> {t("deleteFolder")}</> : folderDialog.action === "rename" ? <><Save size={14}/> {t("saveChanges")}</> : <><Plus size={14}/> {t("createFolder")}</>}
               </button>
             </footer>
           </form>
