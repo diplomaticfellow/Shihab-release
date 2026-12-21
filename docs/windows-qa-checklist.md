@@ -17,6 +17,10 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 - [ ] Export each original PDF and verify that the original file remains unchanged and readable outside Shihab.
 - [ ] Open a document from a pre-preparation library; confirm it is upgraded automatically on first open and keeps its pins and annotations.
 - [ ] Import a larger PDF; watch memory use and confirm the UI remains responsive while preparation progress advances.
+- [ ] Open a previously prepared 1,400-page PDF after a cold application launch. Record time from clicking Open to the first visible page; target is a few seconds, not a full-file transfer or preparation process.
+- [ ] Navigate away and reopen the same document. Confirm it opens quickly again.
+- [ ] Scroll through the long document and jump to a distant page. Confirm only nearby pages are mounted/rendered and page positions remain stable.
+- [ ] Repeat with a browser development library and a Windows native library where applicable; confirm startup does not load every PDF Blob.
 - [ ] Confirm page layout, zoom, continuous scrolling and page navigation.
 - [ ] Add a highlight, underline, bracket, text annotation and at least two numbered pins.
 - [ ] Save a formatted pin note; close the reader, reopen it and confirm the note persists.
