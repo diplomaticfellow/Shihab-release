@@ -474,10 +474,17 @@ function App() {
 
   const deletePdfFolder = (folder: StudyFolder) => {
     if (!window.confirm("Delete the folder “" + folder.name + "”? PDFs and subfolders will be moved to its parent folder; no PDF files will be deleted.")) return;
-    setPdfFolderState(current => ({
-      folders: current.folders.filter(item => item.id !== folder.id).map(item => item.parentId === folder.id ? { ...item, parentId: folder.parentId } : item),
-      assignments: Object.fromEntries(Object.entries(current.assignments).map(([id, parent]) => [id, parent === folder.id ? folder.parentId : parent]).filter(([, parent]) => typeof parent === "string"))
-    }));
+    setPdfFolderState(current => {
+      const assignments: Record<string, string> = {};
+      for (const [itemId, assignedFolder] of Object.entries(current.assignments)) {
+        const destination = assignedFolder === folder.id ? folder.parentId : assignedFolder;
+        if (destination) assignments[itemId] = destination;
+      }
+      return {
+        folders: current.folders.filter(item => item.id !== folder.id).map(item => item.parentId === folder.id ? { ...item, parentId: folder.parentId } : item),
+        assignments
+      };
+    });
     if (selectedPdfFolderId === folder.id) setSelectedPdfFolderId(folder.parentId);
   };
 
@@ -516,10 +523,17 @@ function App() {
 
   const deleteNoteFolder = (folder: StudyFolder) => {
     if (!window.confirm("Delete the folder “" + folder.name + "”? Notes and subfolders will be moved to its parent folder; no note content will be deleted.")) return;
-    setNoteFolderState(current => ({
-      folders: current.folders.filter(item => item.id !== folder.id).map(item => item.parentId === folder.id ? { ...item, parentId: folder.parentId } : item),
-      assignments: Object.fromEntries(Object.entries(current.assignments).map(([id, parent]) => [id, parent === folder.id ? folder.parentId : parent]).filter(([, parent]) => typeof parent === "string"))
-    }));
+    setNoteFolderState(current => {
+      const assignments: Record<string, string> = {};
+      for (const [itemId, assignedFolder] of Object.entries(current.assignments)) {
+        const destination = assignedFolder === folder.id ? folder.parentId : assignedFolder;
+        if (destination) assignments[itemId] = destination;
+      }
+      return {
+        folders: current.folders.filter(item => item.id !== folder.id).map(item => item.parentId === folder.id ? { ...item, parentId: folder.parentId } : item),
+        assignments
+      };
+    });
     if (selectedNoteFolderId === folder.id) setSelectedNoteFolderId(folder.parentId);
   };
 
@@ -966,11 +980,13 @@ function App() {
           marks,
           nextPinNumber: nextNumber
         }, null, 2));
-        manifestDocuments.push({ folder, name: file.name, addedAt: Date.now() });
+        manifestDocuments.push({ folder, id: file.id, name: file.name, addedAt: Date.now() });
         setUploadStatus("Adding " + file.name + " to backup · " + (index + 1) + " of " + files.length);
       }
 
       archive.file("knowledge-notes.json", JSON.stringify(notes, null, 2));
+      archive.file("pdf-folders.json", JSON.stringify(pdfFolderState, null, 2));
+      archive.file("note-folders.json", JSON.stringify(noteFolderState, null, 2));
       archive.file("README.txt", [
         "STUDY LAB BACKUP",
         "",
@@ -984,6 +1000,7 @@ function App() {
         "- documents/0001/reading.pdf: the PDF copy used by the reader.",
         "- documents/0001/study.json: numbered pins, pin notes, PDF annotations and next pin number.",
         "- knowledge-notes.json: standalone knowledge notes.",
+        "- pdf-folders.json and note-folders.json: nested folders and item assignments.",
         "",
         "The documents folder repeats this structure for each PDF. Keep the complete archive together when restoring."
       ].join("\\n"));
@@ -1042,7 +1059,7 @@ function App() {
       const manifest = JSON.parse(await manifestFile.async("string")) as {
         format?: string;
         version?: number;
-        documents?: { folder?: string; name?: string; addedAt?: number }[];
+        documents?: { folder?: string; id?: string; name?: string; addedAt?: number }[];
       };
       if (manifest.format !== "study-lab-backup" || manifest.version !== 1 || !Array.isArray(manifest.documents)) {
         throw new Error("Unsupported or invalid Shihab backup format.");
@@ -1051,8 +1068,30 @@ function App() {
       const backupNotes = notesFile
         ? sanitizeStandaloneNotes(JSON.parse(await notesFile.async("string")))
         : [];
+      const pdfFoldersFile = archive.file("pdf-folders.json");
+      const noteFoldersFile = archive.file("note-folders.json");
+      const backupPdfFolders = sanitizeFolderCollection(pdfFoldersFile ? JSON.parse(await pdfFoldersFile.async("string")) : null);
+      const backupNoteFolders = sanitizeFolderCollection(noteFoldersFile ? JSON.parse(await noteFoldersFile.async("string")) : null);
       if (!manifest.documents.length && !backupNotes.length) throw new Error("The backup contains no documents or standalone notes.");
       const noteIdMap = new Map(backupNotes.map(note => [note.id, uid()]));
+      const pdfFolderIdMap = new Map(backupPdfFolders.folders.map(folder => [folder.id, uid()]));
+      const noteFolderIdMap = new Map(backupNoteFolders.folders.map(folder => [folder.id, uid()]));
+      const remappedPdfFolders: FolderCollection = {
+        folders: backupPdfFolders.folders.map(folder => ({
+          ...folder,
+          id: pdfFolderIdMap.get(folder.id)!,
+          parentId: folder.parentId ? (pdfFolderIdMap.get(folder.parentId) ?? null) : null
+        })),
+        assignments: {}
+      };
+      const remappedNoteFolders: FolderCollection = {
+        folders: backupNoteFolders.folders.map(folder => ({
+          ...folder,
+          id: noteFolderIdMap.get(folder.id)!,
+          parentId: folder.parentId ? (noteFolderIdMap.get(folder.parentId) ?? null) : null
+        })),
+        assignments: {}
+      };
       const remapNoteReferences = (html: string) => {
         let next = html || "";
         for (const [oldId, newId] of noteIdMap) {
@@ -1118,6 +1157,9 @@ function App() {
         }
         localStorage.setItem(pinCounterKey(entryId), String(nextNumber));
         importedFiles.push({ id: entryId, path: entryId, name: item.name });
+        const oldFolderId = item.id ? backupPdfFolders.assignments[item.id] : undefined;
+        const mappedFolderId = oldFolderId ? pdfFolderIdMap.get(oldFolderId) : undefined;
+        if (mappedFolderId) remappedPdfFolders.assignments[entryId] = mappedFolderId;
         importedPins[entryId] = pins;
         importedMarks[entryId] = marks;
         setUploadStatus("Restoring " + item.name + " · " + (index + 1) + " of " + manifest.documents.length);
@@ -1128,7 +1170,19 @@ function App() {
         id: noteIdMap.get(note.id) || uid(),
         content: remapNoteReferences(note.content)
       }));
+      for (const note of backupNotes) {
+        const oldFolderId = backupNoteFolders.assignments[note.id];
+        const mappedFolderId = oldFolderId ? noteFolderIdMap.get(oldFolderId) : undefined;
+        const mappedNoteId = noteIdMap.get(note.id);
+        if (mappedFolderId && mappedNoteId) remappedNoteFolders.assignments[mappedNoteId] = mappedFolderId;
+      }
       if (restoredNotes.length) saveStandaloneNotes([...notes, ...restoredNotes]);
+      if (remappedPdfFolders.folders.length || Object.keys(remappedPdfFolders.assignments).length) {
+        setPdfFolderState(current => mergeFolderCollections(current, remappedPdfFolders));
+      }
+      if (remappedNoteFolders.folders.length || Object.keys(remappedNoteFolders.assignments).length) {
+        setNoteFolderState(current => mergeFolderCollections(current, remappedNoteFolders));
+      }
       setUploadStatus("Restored " + importedFiles.length + " documents and " + restoredNotes.length + " standalone notes, including PDFs, pins, annotations and note links.");
       setDocumentQuery("");
     } catch (error) {
