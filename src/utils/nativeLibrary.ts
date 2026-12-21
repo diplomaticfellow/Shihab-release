@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { PDFRangeSource } from "./pdfRangeSource";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
 export interface NativeLibraryDocument {
@@ -93,6 +94,39 @@ export async function saveNativeDocument(
       (error instanceof Error ? error.message : String(error)));
   }
   return saved;
+}
+
+/**
+ * Open a native library PDF as a seekable byte-range source. The reader asks
+ * for only the sections PDF.js needs instead of copying the complete file
+ * across the Tauri IPC boundary.
+ */
+export async function getNativePdfRangeSource(
+  id: string,
+  kind: "original" | "reading" = "reading"
+): Promise<PDFRangeSource> {
+  const length = await invoke<number>("get_library_pdf_size", { id, kind });
+  if (!Number.isSafeInteger(length) || length <= 0) {
+    throw new Error("The stored PDF has an invalid file length.");
+  }
+  return {
+    length,
+    async readRange(begin, end) {
+      if (!Number.isSafeInteger(begin) || !Number.isSafeInteger(end) || begin < 0 || end <= begin || end > length) {
+        throw new RangeError("The requested PDF byte range is invalid.");
+      }
+      const bytes = await invoke<number[]>("read_library_pdf_chunk", {
+        id,
+        kind,
+        offset: begin,
+        length: end - begin
+      });
+      if (bytes.length !== end - begin) {
+        throw new Error("The library returned an incomplete PDF byte range.");
+      }
+      return new Uint8Array(bytes);
+    }
+  };
 }
 
 export async function readNativeDocumentPdf(
