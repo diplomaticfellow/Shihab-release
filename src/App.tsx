@@ -936,7 +936,7 @@ function App() {
     try {
       const archive = new JSZip();
       const browserPDFs = isNativeDesktop() ? [] : await loadLocalPDFs();
-      const manifestDocuments: { folder: string; name: string; addedAt: number }[] = [];
+      const manifestDocuments: { folder: string; id: string; name: string; addedAt: number }[] = [];
 
       for (let index = 0; index < files.length; index++) {
         const file = files[index]!;
@@ -1051,6 +1051,7 @@ function App() {
     const importedFiles: PDFEntry[] = [];
     const importedPins: Record<string, StudyPin[]> = {};
     const importedMarks: Record<string, PDFMark[]> = {};
+    let importedPdfFolders: FolderCollection | null = null;
 
     try {
       const archive = await JSZip.loadAsync(backupFile);
@@ -1076,7 +1077,7 @@ function App() {
       const noteIdMap = new Map(backupNotes.map(note => [note.id, uid()]));
       const pdfFolderIdMap = new Map(backupPdfFolders.folders.map(folder => [folder.id, uid()]));
       const noteFolderIdMap = new Map(backupNoteFolders.folders.map(folder => [folder.id, uid()]));
-      const remappedPdfFolders: FolderCollection = {
+      importedPdfFolders = {
         folders: backupPdfFolders.folders.map(folder => ({
           ...folder,
           id: pdfFolderIdMap.get(folder.id)!,
@@ -1159,7 +1160,7 @@ function App() {
         importedFiles.push({ id: entryId, path: entryId, name: item.name });
         const oldFolderId = item.id ? backupPdfFolders.assignments[item.id] : undefined;
         const mappedFolderId = oldFolderId ? pdfFolderIdMap.get(oldFolderId) : undefined;
-        if (mappedFolderId) remappedPdfFolders.assignments[entryId] = mappedFolderId;
+        if (mappedFolderId && importedPdfFolders) importedPdfFolders.assignments[entryId] = mappedFolderId;
         importedPins[entryId] = pins;
         importedMarks[entryId] = marks;
         setUploadStatus("Restoring " + item.name + " · " + (index + 1) + " of " + manifest.documents.length);
@@ -1177,9 +1178,6 @@ function App() {
         if (mappedFolderId && mappedNoteId) remappedNoteFolders.assignments[mappedNoteId] = mappedFolderId;
       }
       if (restoredNotes.length) saveStandaloneNotes([...notes, ...restoredNotes]);
-      if (remappedPdfFolders.folders.length || Object.keys(remappedPdfFolders.assignments).length) {
-        setPdfFolderState(current => mergeFolderCollections(current, remappedPdfFolders));
-      }
       if (remappedNoteFolders.folders.length || Object.keys(remappedNoteFolders.assignments).length) {
         setNoteFolderState(current => mergeFolderCollections(current, remappedNoteFolders));
       }
@@ -1195,6 +1193,9 @@ function App() {
         setFiles(current => [...current, ...importedFiles]);
         setPinsByFile(current => ({ ...current, ...importedPins }));
         setMarksByFile(current => ({ ...current, ...importedMarks }));
+      }
+      if (importedPdfFolders && (importedPdfFolders.folders.length || Object.keys(importedPdfFolders.assignments).length)) {
+        setPdfFolderState(current => mergeFolderCollections(current, importedPdfFolders!));
       }
       setBackupBusy(false);
     }
