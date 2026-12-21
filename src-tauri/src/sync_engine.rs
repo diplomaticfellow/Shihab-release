@@ -7,6 +7,8 @@ pub struct RemoteRevisionEvent {
     pub relative_path: String,
     pub revision_id: String,
     pub parent_revision_id: Option<String>,
+    #[serde(default)]
+    pub merge_parent_revision_ids: Vec<String>,
     pub sha256: Option<String>,
     pub object_id: Option<String>,
     pub deleted: bool,
@@ -74,9 +76,15 @@ pub fn validate_relative_path(path: &str) -> Result<(), String> {
 }
 
 pub fn revision_heads(events: &[RemoteRevisionEvent]) -> Vec<RemoteRevisionEvent> {
-    let parents: HashSet<&str> = events.iter()
-        .filter_map(|event| event.parent_revision_id.as_deref())
-        .collect();
+    let mut parents: HashSet<&str> = HashSet::new();
+    for event in events {
+        if let Some(parent) = event.parent_revision_id.as_deref() {
+            parents.insert(parent);
+        }
+        for parent in &event.merge_parent_revision_ids {
+            parents.insert(parent.as_str());
+        }
+    }
     let mut heads: Vec<_> = events.iter()
         .filter(|event| !parents.contains(event.revision_id.as_str()))
         .cloned()
@@ -115,18 +123,24 @@ fn has_complete_content(event: &RemoteRevisionEvent) -> bool {
 }
 
 fn descends_from(head: &str, baseline: &str, events: &[RemoteRevisionEvent]) -> bool {
-    if head == baseline { return true; }
-    let parents: HashMap<&str, Option<&str>> = events.iter()
-        .map(|event| (event.revision_id.as_str(), event.parent_revision_id.as_deref()))
-        .collect();
-    let mut current = head;
+    let parents: HashMap<&str, Vec<&str>> = events.iter().map(|event| {
+        let mut values = Vec::new();
+        if let Some(parent) = event.parent_revision_id.as_deref() {
+            values.push(parent);
+        }
+        values.extend(event.merge_parent_revision_ids.iter().map(String::as_str));
+        (event.revision_id.as_str(), values)
+    }).collect();
+    let mut pending = vec![head];
     let mut visited = HashSet::new();
-    loop {
-        if !visited.insert(current.to_string()) { return false; }
-        let Some(Some(parent)) = parents.get(current) else { return false; };
-        if *parent == baseline { return true; }
-        current = parent;
+    while let Some(current) = pending.pop() {
+        if current == baseline { return true; }
+        if !visited.insert(current.to_string()) { continue; }
+        if let Some(ancestors) = parents.get(current) {
+            pending.extend(ancestors.iter().copied());
+        }
     }
+    false
 }
 
 fn conflict(
@@ -268,6 +282,7 @@ mod tests {
             relative_path: "documents/doc-1/study.json".into(),
             revision_id: rev.into(),
             parent_revision_id: parent.map(str::to_string),
+            merge_parent_revision_ids: Vec::new(),
             sha256: hash.map(str::to_string),
             object_id: if deleted { None } else { Some(format!("object-{rev}")) },
             deleted,
