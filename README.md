@@ -5,7 +5,7 @@ A deliberately small PDF study workspace. Read original PDFs, annotate page cont
 ## The workflow
 
 1. Upload a PDF. Shihab preserves the original file unchanged and automatically prepares a separate, image-based reading copy so documents with different fonts and encodings display consistently. This happens during import; users do not need to choose a conversion option.
-2. Open a PDF in the continuous vertical reader. Scroll through pages naturally, use the zoom controls, or pinch on a supported desktop trackpad to zoom (50%–400%).
+2. Open a PDF in the continuous vertical reader. Scroll through pages naturally, use the zoom controls, or hold Ctrl while scrolling with a mouse wheel or two fingers on a trackpad to zoom (50%–400%).
 3. Use the annotation toolbar for highlights, underlines, brackets, revision symbols, inline text, images and area markers. Select any annotation to move or resize it. Optional locks are available for text, image, highlight, bracket and area annotations.
 4. Select the **Text** tool and click the page to place text directly on the PDF. Type in place; double-click an existing text object to edit it. Formatting controls appear only while a text object is selected.
 5. Choose **Add numbered pin** and click a page location to create a numbered study-note pin. Shihab assigns the next number and opens that pin's note editor.
@@ -33,7 +33,7 @@ PDF annotations are independent from numbered pins. They do not create notes and
 Available page annotations:
 - Highlights, underlines, brackets and area markers. An area marker is a dashed outline around a region; it does not crop or remove page content.
 - Revision symbols: must-revise tick, important square, read-passage arrow, optional arrow, graded stars and memorise marker.
-- Continuous page scrolling, zoom controls and desktop trackpad pinch zoom. Every annotation type can be moved and resized. Optional locks are available for highlights, brackets, area markers, text and images.
+- Continuous page scrolling and zoom controls. Hold Ctrl while scrolling to zoom the PDF without scaling the application. Every annotation type can be moved and resized. Optional locks are available for highlights, brackets, area markers, text and images.
 - PDF text annotations are clicked to edit, with formatting controls for size, bold, italic, underline, quote styling and alignment. A dedicated grip moves the text box and resize handles change its size. Only numbered pins open the separate note dialog.
 - Underline marks always stay horizontal (0°), including after moving, resizing, migration and PDF export.
 - PDF.js CMaps, standard fonts, WebAssembly image decoders and ICC colour profiles are bundled locally. Import and normal reading do not depend on fetching PDF rendering assets from a public CDN, so the native app can render supported Arabic/encoded PDFs while offline. Every newly imported document receives its image-based reading copy during import. Opening an existing library document never triggers rasterization; legacy documents without a prepared copy open directly from their stored original. There is no manual rebuild control.
