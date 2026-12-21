@@ -647,7 +647,7 @@ function App() {
       setReady(true);
     } catch (error) {
       setLibraryRoot(null);
-      setLibrarySetupError(error instanceof Error ? error.message : "Could not create the Shihab library.");
+      setLibrarySetupError(error instanceof Error ? error.message : t("couldNotCreateLibrary"));
     } finally { setChoosingLibrary(false); }
   };
 
@@ -657,7 +657,7 @@ function App() {
     const nextPin = Number(localStorage.getItem(pinCounterKey(fileId))) || nextPinNumber(pins);
     void saveNativeStudyData(documentId, pins, marks, nextPin).catch(error => {
       console.error("Could not save the Shihab document metadata.", error);
-      setUploadStatus("A study-data save failed. Keep the application open and check the library folder is writable.");
+      setUploadStatus(t("studyDataSaveFailed"));
     });
   };
 
@@ -678,13 +678,13 @@ function App() {
     if (isNativeDesktop()) {
       void saveNativeNotes(nextNotes).catch(error => {
         console.error("Could not save standalone notes.", error);
-        setUploadStatus("A standalone note could not be saved. Check that the library folder is writable.");
+        setUploadStatus(t("standaloneNoteSaveFailed"));
       });
     } else {
       try { localStorage.setItem(STANDALONE_NOTES_KEY, JSON.stringify(nextNotes)); }
       catch (error) {
         console.error("Could not save standalone notes.", error);
-        setUploadStatus("A standalone note could not be saved because browser storage is unavailable.");
+        setUploadStatus(t("standaloneNoteStorageUnavailable"));
       }
     }
   };
@@ -695,13 +695,13 @@ function App() {
       if (!libraryRoot) return;
       void saveNativeFolderCollection("pdf", pdfFolderState).catch(error => {
         console.error("Could not save PDF folder organization.", error);
-        setUploadStatus("PDF folder changes could not be saved. Check that the library folder is writable.");
+        setUploadStatus(t("pdfFolderSaveFailed"));
       });
     } else {
       try { localStorage.setItem(PDF_FOLDER_STORAGE_KEY, JSON.stringify(pdfFolderState)); }
       catch (error) {
         console.error("Could not save PDF folder organization.", error);
-        setUploadStatus("PDF folder changes could not be saved because browser storage is unavailable.");
+        setUploadStatus(t("pdfFolderStorageUnavailable"));
       }
     }
   }, [ready, libraryRoot, pdfFolderState]);
@@ -712,13 +712,13 @@ function App() {
       if (!libraryRoot) return;
       void saveNativeFolderCollection("note", noteFolderState).catch(error => {
         console.error("Could not save note folder organization.", error);
-        setUploadStatus("Note folder changes could not be saved. Check that the library folder is writable.");
+        setUploadStatus(t("noteFolderSaveFailed"));
       });
     } else {
       try { localStorage.setItem(NOTE_FOLDER_STORAGE_KEY, JSON.stringify(noteFolderState)); }
       catch (error) {
         console.error("Could not save note folder organization.", error);
-        setUploadStatus("Note folder changes could not be saved because browser storage is unavailable.");
+        setUploadStatus(t("noteFolderStorageUnavailable"));
       }
     }
   }, [ready, libraryRoot, noteFolderState]);
@@ -802,7 +802,7 @@ function App() {
 
     if (action !== "delete") {
       if (!cleanName) {
-        setUploadStatus("Enter a folder name.");
+        setUploadStatus(t("folderNameRequired"));
         return;
       }
       if (collection.folders.some(item =>
@@ -810,7 +810,7 @@ function App() {
         item.parentId === parentId &&
         item.name.toLocaleLowerCase() === cleanName.toLocaleLowerCase()
       )) {
-        setUploadStatus("A folder with that name already exists at this level.");
+        setUploadStatus(t("folderAlreadyExists"));
         return;
       }
     }
@@ -1261,11 +1261,11 @@ function App() {
 
   const exportLibraryBackup = async () => {
     if (!files.length && !notes.length) {
-      setUploadStatus("Your library is empty. Import a PDF or create a standalone note before creating a backup.");
+      setUploadStatus(t("emptyBackupLibrary"));
       return;
     }
     setBackupBusy(true);
-    setUploadStatus("Preparing a backup of your complete Shihab library…");
+    setUploadStatus(t("preparingLibraryBackup"));
     try {
       const archive = new JSZip();
       const browserPDFs = isNativeDesktop() ? [] : await loadLocalPDFs();
@@ -1379,7 +1379,7 @@ function App() {
     event.currentTarget.value = "";
     if (!backupFile) return;
     setBackupBusy(true);
-    setUploadStatus("Reading Shihab backup…");
+    setUploadStatus(t("readingLibraryBackup"));
 
     const importedFiles: PDFEntry[] = [];
     const importedPins: Record<string, StudyPin[]> = {};
@@ -1813,7 +1813,7 @@ function App() {
             <section className="knowledge-browser">
               <div className="search-field knowledge-search">
                 <Search size={16}/>
-                <input value={knowledgeQuery} onChange={event => setKnowledgeQuery(event.target.value)} placeholder="Search a tag, concept or topic…"/>
+                <input value={knowledgeQuery} onChange={event => setKnowledgeQuery(event.target.value)} placeholder={t("searchTagConcept")}/>
                 {knowledgeQuery && <button type="button" onClick={() => setKnowledgeQuery("")} aria-label={t("clearSearch")}><X size={14}/></button>}
               </div>
               {selectedTag ? (
@@ -1822,7 +1822,7 @@ function App() {
                     <button type="button" className="quiet-button" onClick={() => setSelectedTag(null)}><ArrowLeft size={14}/> {t("allTags")}</button>
                     <div className="knowledge-tag-heading-copy"><span className="knowledge-eyebrow">{t("tagMatches").replace("{count}", String(selectedTagOccurrences.length))}</span><h2>#{knowledgeIndex.tags.find(item => item.normalized === selectedTag)?.tag || selectedTag}</h2></div>
                     <div className="knowledge-tag-rename">
-                      <input aria-label="Rename tag" value={tagRenameDraft} onChange={event => setTagRenameDraft(event.target.value)} onKeyDown={event => { if (event.key === "Enter") renameSelectedTag(); }} placeholder="New tag name"/>
+                      <input aria-label={t("renameTagLabel")} value={tagRenameDraft} onChange={event => setTagRenameDraft(event.target.value)} onKeyDown={event => { if (event.key === "Enter") renameSelectedTag(); }} placeholder={t("newTagName")}/>
                       <button type="button" className="quiet-button" onClick={renameSelectedTag}>{t("renameMerge")}</button>
                     </div>
                   </div>
@@ -2041,7 +2041,7 @@ function App() {
               </label>
             </div>
           </header>
-          <section className="dashboard-hero" aria-label="Shihab overview">
+          <section className="dashboard-hero" aria-label={t("shihabOverview")}>
             <div className="dashboard-hero-copy">
               <span className="dashboard-eyebrow">{t("yourStudyWorkspace")}</span>
               <h2>{t("heroTitle")}<br/><span>{t("heroSecondLine")}</span></h2>
@@ -2074,7 +2074,7 @@ function App() {
               <span className="dashboard-visual-caption">{t("readAnnotateConnect")}</span>
             </div>
           </section>
-          <section className="dashboard-metrics" aria-label="Library overview">
+          <section className="dashboard-metrics" aria-label={t("libraryOverview")}>
             <div><strong>{files.length}</strong><span>{t("sources")}</span></div>
             <div><strong>{Object.values(pinsByFile).reduce((total, items) => total + items.length, 0)}</strong><span>{t("numberedPins")}</span></div>
             <div><strong>{Object.values(marksByFile).reduce((total, items) => total + items.length, 0)}</strong><span>{t("annotations")}</span></div>
@@ -2096,7 +2096,7 @@ function App() {
             <div className="section-heading">
               <div><h2>{t("yourPdfs")}</h2><p>{t("documentCount").replace("{count}", String(files.length)).replace("{plural}", files.length === 1 ? "" : "s")}</p></div>
             </div>
-            <div className="folder-browser" aria-label="PDF folders">
+            <div className="folder-browser" aria-label={t("pdfFoldersLabel")}>
               <div className="folder-browser-toolbar">
                 <div><strong>{t("folders")}</strong><small>{t("organiseBooks")}</small></div>
                 <button type="button" className="quiet-button" onClick={createPdfFolder}><Plus size={14}/> {t("newFolder")}</button>
@@ -2275,7 +2275,7 @@ function App() {
       )}
 
       {mode === "study" && !selectedFile && (
-        <div className="reader-preparing"><strong>{t("noPdfSelected")}</strong><button type="button" onClick={() => setMode("library")}>Back to library</button></div>
+        <div className="reader-preparing"><strong>{t("noPdfSelected")}</strong><button type="button" onClick={() => setMode("library")}>{t("readerBackToLibrary")}</button></div>
       )}
 
       {folderDialog && (
