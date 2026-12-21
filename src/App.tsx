@@ -1180,6 +1180,9 @@ function App() {
       updatedAt: now
     };
     saveStandaloneNotes([...notes, note]);
+    if (selectedNoteFolderId && selectedNoteFolderId !== UNFILED_FOLDER_ID) {
+      setNoteFolderState(current => ({ ...current, assignments: { ...current.assignments, [note.id]: selectedNoteFolderId } }));
+    }
     setSelectedNoteId(note.id);
     setNoteDraftTitle(note.title);
     setNoteDraftContent(note.content);
@@ -1258,6 +1261,11 @@ function App() {
     if (!selectedNoteId) return;
     if (!window.confirm("Delete this standalone note? Links to it will become unresolved.")) return;
     saveStandaloneNotes(notes.filter(note => note.id !== selectedNoteId));
+    setNoteFolderState(current => {
+      const assignments = { ...current.assignments };
+      delete assignments[selectedNoteId];
+      return { ...current, assignments };
+    });
     setSelectedNoteId(null);
     setNoteDraftTitle("");
     setNoteDraftContent("");
@@ -1465,25 +1473,72 @@ function App() {
                   <div><h2>Standalone notes</h2><p>Independent notes linked to your books and ideas.</p></div>
                   <button type="button" className="primary-button" onClick={createStandaloneNote}><Plus size={14}/> New note</button>
                 </div>
+                                <div className="folder-browser note-folder-browser" aria-label="Standalone note folders">
+                  <div className="folder-browser-toolbar">
+                    <div><strong>Folders</strong><small>Keep independent notes organised.</small></div>
+                    <button type="button" className="quiet-button" onClick={createNoteFolder}><Plus size={13}/> New</button>
+                  </div>
+                  <div className="folder-navigation">
+                    <button type="button" className={selectedNoteFolderId === null ? "active" : ""} onClick={() => { setSelectedNoteFolderId(null); setSelectedNoteId(null); }}>All notes</button>
+                    {selectedNoteFolderId === UNFILED_FOLDER_ID && <button type="button" className="active" onClick={() => { setSelectedNoteFolderId(UNFILED_FOLDER_ID); setSelectedNoteId(null); }}>Unfiled</button>}
+                    {getFolderPath(noteFolderState.folders, selectedNoteFolderId === UNFILED_FOLDER_ID ? null : selectedNoteFolderId).map(folder => (
+                      <React.Fragment key={folder.id}><span>/</span><button type="button" className={selectedNoteFolderId === folder.id ? "active" : ""} onClick={() => { setSelectedNoteFolderId(folder.id); setSelectedNoteId(null); }}>{folder.name}</button></React.Fragment>
+                    ))}
+                    <button type="button" className="folder-unfiled-link" onClick={() => { setSelectedNoteFolderId(UNFILED_FOLDER_ID); setSelectedNoteId(null); }}>
+                      Unfiled ({notes.filter(note => !noteFolderState.assignments[note.id]).length})
+                    </button>
+                  </div>
+                  {visibleNoteFolders.length > 0 && (
+                    <div className="folder-card-grid note-folder-card-grid">
+                      {visibleNoteFolders.map(folder => (
+                        <article key={folder.id} className="folder-card">
+                          <button type="button" className="folder-card-open" onClick={() => { setSelectedNoteFolderId(folder.id); setSelectedNoteId(null); }}>
+                            <FolderOpen size={16}/><strong>{folder.name}</strong>
+                            <small>{notes.filter(note => noteFolderState.assignments[note.id] === folder.id).length} notes · {noteFolderState.folders.filter(item => item.parentId === folder.id).length} subfolders</small>
+                          </button>
+                          <details className="folder-card-actions">
+                            <summary aria-label={"Actions for " + folder.name} title="Folder actions"><MoreVertical size={14}/></summary>
+                            <div className="folder-card-menu">
+                              <button type="button" onClick={() => renameNoteFolder(folder)}><Pencil size={12}/> Rename</button>
+                              <button type="button" className="document-card-menu-danger" onClick={() => deleteNoteFolder(folder)}><Trash2 size={12}/> Delete folder</button>
+                            </div>
+                          </details>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <div className="search-field knowledge-search">
                   <Search size={15}/>
                   <input value={knowledgeQuery} onChange={event => setKnowledgeQuery(event.target.value)} placeholder="Search standalone notes…"/>
                   {knowledgeQuery && <button type="button" onClick={() => setKnowledgeQuery("")} aria-label="Clear note search"><X size={14}/></button>}
                 </div>
                 <div className="knowledge-note-list">
-                  {notes.filter(note => {
-                    const query = normalizeSearchText(knowledgeQuery);
-                    return !query || normalizeSearchText(note.title + " " + legacyHtmlToText(note.content)).includes(query);
-                  }).sort((a,b)=>b.updatedAt-a.updatedAt).map(note => (
-                    <button type="button" key={note.id}
-                      className={selectedNoteId === note.id ? "knowledge-note-list-item active" : "knowledge-note-list-item"}
-                      onClick={() => openStandaloneNote(note.id)}>
-                      <strong>{note.title || "Untitled note"}</strong>
-                      <span>{legacyHtmlToText(note.content).slice(0, 110) || "No content yet"}</span>
-                      <small>Updated {new Date(note.updatedAt).toLocaleDateString()}</small>
-                    </button>
+                  {filteredStandaloneNotes.map(note => (
+                    <div className="knowledge-note-row" key={note.id}>
+                      <button type="button"
+                        className={selectedNoteId === note.id ? "knowledge-note-list-item active" : "knowledge-note-list-item"}
+                        onClick={() => openStandaloneNote(note.id)}>
+                        <strong>{note.title || "Untitled note"}</strong>
+                        <span>{legacyHtmlToText(note.content).slice(0, 110) || "No content yet"}</span>
+                        <small>Updated {new Date(note.updatedAt).toLocaleDateString()}</small>
+                      </button>
+                      <details className="knowledge-note-menu">
+                        <summary aria-label={"More actions for " + note.title} title="Note actions"><MoreVertical size={14}/></summary>
+                        <div className="folder-card-menu">
+                          <button type="button" onClick={createNoteFolder}><FolderOpen size={12}/> New folder here</button>
+                          <label className="document-card-menu-folder"><span>Move to folder</span>
+                            <select aria-label={"Move " + note.title + " to folder"} value={noteFolderState.assignments[note.id] || ""}
+                              onChange={event => moveNoteToFolder(note.id, event.target.value)}>
+                              <option value="">Unfiled</option>
+                              {noteFolderOptions.map(option => <option key={option.folder.id} value={option.folder.id}>{option.path.join(" / ")}</option>)}
+                            </select>
+                          </label>
+                        </div>
+                      </details>
+                    </div>
                   ))}
-                  {!notes.length && <div className="empty-state compact">No standalone notes yet. Create one to begin building your Zettelkasten.</div>}
+                  {!filteredStandaloneNotes.length && <div className="empty-state compact">{notes.length ? "No notes in this folder match your search." : "No standalone notes yet. Create one to begin building your Zettelkasten."}</div>}
                 </div>
               </aside>
               <main className="knowledge-note-editor">
@@ -1615,6 +1670,43 @@ function App() {
             <div className="section-heading">
               <div><h2>Your PDFs</h2><p>{files.length} {files.length === 1 ? "document" : "documents"}</p></div>
             </div>
+            <div className="folder-browser" aria-label="PDF folders">
+              <div className="folder-browser-toolbar">
+                <div><strong>Folders</strong><small>Organise books into nested folders.</small></div>
+                <button type="button" className="quiet-button" onClick={createPdfFolder}><Plus size={14}/> New folder</button>
+              </div>
+              <div className="folder-navigation">
+                <button type="button" className={selectedPdfFolderId === null ? "active" : ""} onClick={() => setSelectedPdfFolderId(null)}>All PDFs</button>
+                {selectedPdfFolderId === UNFILED_FOLDER_ID && <button type="button" className="active" onClick={() => setSelectedPdfFolderId(UNFILED_FOLDER_ID)}>Unfiled</button>}
+                {getFolderPath(pdfFolderState.folders, selectedPdfFolderId === UNFILED_FOLDER_ID ? null : selectedPdfFolderId).map(folder => (
+                  <React.Fragment key={folder.id}><span>/</span><button type="button" className={selectedPdfFolderId === folder.id ? "active" : ""} onClick={() => setSelectedPdfFolderId(folder.id)}>{folder.name}</button></React.Fragment>
+                ))}
+                <button type="button" className={selectedPdfFolderId === UNFILED_FOLDER_ID ? "active folder-unfiled-link" : "folder-unfiled-link"}
+                  onClick={() => setSelectedPdfFolderId(UNFILED_FOLDER_ID)}>
+                  Unfiled ({files.filter(file => !pdfFolderState.assignments[file.id]).length})
+                </button>
+              </div>
+              {visiblePdfFolders.length > 0 && (
+                <div className="folder-card-grid">
+                  {visiblePdfFolders.map(folder => (
+                    <article key={folder.id} className="folder-card">
+                      <button type="button" className="folder-card-open" onClick={() => setSelectedPdfFolderId(folder.id)}>
+                        <FolderOpen size={18}/>
+                        <strong>{folder.name}</strong>
+                        <small>{files.filter(file => pdfFolderState.assignments[file.id] === folder.id).length} PDFs · {pdfFolderState.folders.filter(item => item.parentId === folder.id).length} subfolders</small>
+                      </button>
+                      <details className="folder-card-actions">
+                        <summary aria-label={"Actions for " + folder.name} title="Folder actions"><MoreVertical size={15}/></summary>
+                        <div className="folder-card-menu">
+                          <button type="button" onClick={() => renamePdfFolder(folder)}><Pencil size={13}/> Rename</button>
+                          <button type="button" className="document-card-menu-danger" onClick={() => deletePdfFolder(folder)}><Trash2 size={13}/> Delete folder</button>
+                        </div>
+                      </details>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
             <div className="search-field document-search">
               <Search size={17}/>
               <input value={documentQuery} onChange={event => setDocumentQuery(event.target.value)} placeholder="Find a PDF by filename…"/>
@@ -1635,6 +1727,14 @@ function App() {
                         <div className="document-card-menu-panel">
                           <button type="button" onClick={() => openDocument(file)}><BookOpen size={14}/> Open</button>
                           <button type="button" onClick={() => void exportOriginalPDF(file)}><Download size={14}/> Export original PDF</button>
+                          <button type="button" onClick={createPdfFolder}><FolderOpen size={14}/> New folder here</button>
+                          <label className="document-card-menu-folder"><span>Move to folder</span>
+                            <select aria-label={"Move " + file.name + " to folder"} value={pdfFolderState.assignments[file.id] || ""}
+                              onChange={event => movePdfToFolder(file.id, event.target.value)}>
+                              <option value="">Unfiled</option>
+                              {pdfFolderOptions.map(option => <option key={option.folder.id} value={option.folder.id}>{option.path.join(" / ")}</option>)}
+                            </select>
+                          </label>
                           {(file.id.startsWith("native:") || file.id.startsWith("local:")) &&
                             <button type="button" className="document-card-menu-danger" onClick={() => void removePDF(file)}><Trash2 size={14}/> Remove from library</button>}
                         </div>
