@@ -262,3 +262,24 @@ export async function writeNativeMarkdownExport(fileName: string, content: strin
   await invoke<void>("write_markdown_export", { path, content });
   return true;
 }
+
+
+export type NativeFolderKind = "pdf" | "note";
+
+export function loadNativeFolderCollection(kind: NativeFolderKind): Promise<unknown> {
+  return invoke<unknown>("load_library_folder_state", { kind });
+}
+
+const pendingFolderWrites = new Map<NativeFolderKind, Promise<void>>();
+
+export function saveNativeFolderCollection(kind: NativeFolderKind, state: unknown): Promise<void> {
+  const previous = pendingFolderWrites.get(kind) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(() =>
+    invoke<void>("save_library_folder_state", { kind, state })
+  );
+  pendingFolderWrites.set(kind, next);
+  void next.finally(() => {
+    if (pendingFolderWrites.get(kind) === next) pendingFolderWrites.delete(kind);
+  }).catch(() => undefined);
+  return next;
+}

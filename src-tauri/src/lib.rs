@@ -602,6 +602,44 @@ async fn save_library_notes(app: AppHandle, notes: Vec<Value>) -> Result<(), Str
 }
 
 
+fn folder_state_path(root: &Path, kind: &str) -> Result<PathBuf, String> {
+    match kind {
+        "pdf" => Ok(root.join("pdf-folders.json")),
+        "note" => Ok(root.join("note-folders.json")),
+        _ => Err("Invalid folder collection.".to_string()),
+    }
+}
+
+#[tauri::command]
+async fn load_library_folder_state(app: AppHandle, kind: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = library_root(&app)?;
+        let path = folder_state_path(&root, &kind)?;
+        if !path.exists() {
+            return Ok(serde_json::json!({ "folders": [], "assignments": {} }));
+        }
+        let raw = fs::read_to_string(path).map_err(|error| error.to_string())?;
+        serde_json::from_str(&raw).map_err(|error| format!("Could not read folder data: {error}"))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn save_library_folder_state(app: AppHandle, kind: String, state: Value) -> Result<(), String> {
+    if !state.get("folders").is_some_and(Value::is_array)
+        || !state.get("assignments").is_some_and(Value::is_object) {
+        return Err("The folder data is invalid.".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = library_root(&app)?;
+        let path = folder_state_path(&root, &kind)?;
+        write_json_safely(&path, &state)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 async fn write_markdown_export(path: String, content: String) -> Result<(), String> {
     let output = PathBuf::from(path);
@@ -655,6 +693,8 @@ pub fn run() {
             save_document_study_data,
             load_library_notes,
             save_library_notes,
+            load_library_folder_state,
+            save_library_folder_state,
             write_markdown_export,
             write_study_backup
         ])
