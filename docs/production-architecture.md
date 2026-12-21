@@ -76,3 +76,9 @@ This document records the agreed first-release decisions. It is the source of tr
 - Operations that genuinely require all original bytes (backup/export and one-time migration) may read the complete PDF. The ordinary open-and-read path must not.
 - Preserve the existing original PDF, reading-copy version marker, pin/annotation data, and current IndexedDB/native folder formats. Storage migrations must be additive and rollback-safe.
 - Performance acceptance: on a representative machine, a previously prepared, local 1,400-page book should show its first page within a few seconds after a cold application launch. Record document size, storage backend, first-page time, and page-navigation/scroll behaviour. This is a target that must be verified on physical hardware, not a claimed benchmark.
+
+
+## Google Drive implementation boundary
+- Google Drive sync is not implemented in the current build. The first-run screen must continue to label it unavailable and must not initiate uploads or request Google sign-in until the full integration is ready.
+- The intended implementation and owner-side Google Cloud setup are documented in [google-drive-setup.md](google-drive-setup.md).
+- The Drive integration must use a user-visible `Shihab Library` folder, narrow `drive.file` authorization, system-browser OAuth with PKCE, secure local refresh-token storage, offline local caching and recoverable immutable revision events. Never resolve concurrent edits with silent last-write-wins.

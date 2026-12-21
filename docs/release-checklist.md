@@ -33,8 +33,11 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [x] Tag-triggered GitHub release workflow creates a draft release with installers attached.
 - [x] Add and commit a reproducible npm dependency lockfile; CI installs from it with `npm ci`.
 - [ ] Implement optional Google Drive OAuth, user-owned Drive folder storage, reconnect/disconnect and error recovery.
-- [ ] Complete English/Arabic localization, settings and right-to-left layout.
-- [ ] Complete first-run onboarding for local storage and optional Drive storage without adding friction to local-only users.
+- [x] Add a first-run storage comparison that keeps local mode account-free and clearly labels Drive as unavailable until its integration is complete.
+- [x] Add a persistent English/Arabic language preference, language switcher on primary navigation screens, and document-level RTL direction support.
+- [ ] Translate every application-owned string and finish/test the complete Arabic RTL layout across dialogs, tooltips, reader controls, accessibility labels and error states.
+- [x] First-run screen explains local storage and planned Drive storage; local-only users can continue without an account or sign-in.
+- [ ] Finish the remaining onboarding flow once Google Drive OAuth and sync are implemented.
 - [x] Desktop development and release builds regenerate the full application icon set from the existing Shihab logo.
 - [ ] Verify the rendered icon in the installer, Start menu shortcut, taskbar and executable properties on Windows.
 - [x] Draft static product website, privacy page, deployment notes and security headers in `website/`.
