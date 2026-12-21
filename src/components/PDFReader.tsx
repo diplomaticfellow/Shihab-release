@@ -649,7 +649,7 @@ export function PDFReader({
         const rangeTransport = new StoredPDFRangeTransport(pdfSource.length, new Uint8Array(0));
         loadingTask = pdfjs.getDocument({
           range: rangeTransport,
-          rangeChunkSize: 64 * 1024,
+          rangeChunkSize: 256 * 1024,
           disableAutoFetch: true,
           disableStream: true,
           ...getLocalPDFJSAssetUrls(),
