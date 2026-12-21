@@ -396,6 +396,22 @@ function App() {
     });
   }, [backupBusy, choosingLibrary, driveBusy, folderDialog, libraryRoot, mode, ready, selectedSource, selectedNoteId, settingsOpen, uploading]);
 
+  // Keep only the PDF menu under the pointer open. This also provides the
+  // outside-click behaviour expected from a normal application popover.
+  useEffect(() => {
+    const closeOtherPdfMenus = (event: PointerEvent) => {
+      const target = event.target;
+      const activeMenu = target instanceof Element
+        ? target.closest<HTMLDetailsElement>("details.document-card-menu")
+        : null;
+      document.querySelectorAll<HTMLDetailsElement>("details.document-card-menu[open]").forEach(menu => {
+        if (menu !== activeMenu) menu.removeAttribute("open");
+      });
+    };
+    document.addEventListener("pointerdown", closeOtherPdfMenus, true);
+    return () => document.removeEventListener("pointerdown", closeOtherPdfMenus, true);
+  }, []);
+
   const openSettings = async () => {
     if (isNativeDesktop()) {
       try {
@@ -2168,7 +2184,7 @@ function App() {
                         <strong>{file.name}</strong>
                         <span>{t("pinAndAnnotationCounts").replace("{pins}", String((pinsByFile[file.id] ?? []).length)).replace("{marks}", String((marksByFile[file.id] ?? []).length))}</span>
                       </button>
-                      <details className="document-card-menu">
+                      <details className="document-card-menu" name="pdf-card-actions">
                         <summary aria-label={"More actions for " + file.name} title={t("moreActions")}><MoreVertical size={17}/></summary>
                         <div className="document-card-menu-panel">
                           <button type="button" onClick={() => openDocument(file)}><BookOpen size={14}/> {t("open")}</button>

@@ -2535,3 +2535,153 @@ button:disabled { cursor: not-allowed; opacity: .42; }
     min-height: 400px;
   }
 }
+
+
+/* Final compact-window corrections, based on actual desktop QA feedback. */
+@media (max-width: 1400px) {
+  /* Use normal block flow rather than a one-column grid. This prevents the
+     empty editor panel from sharing the sidebar's vertical space in narrow
+     Tauri windows. The page itself owns scrolling. */
+  .knowledge-notes-layout {
+    display: flex !important;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    height: auto;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+  .knowledge-notes-layout > .knowledge-notes-sidebar,
+  .knowledge-notes-layout > .knowledge-note-editor {
+    position: relative;
+    inset: auto;
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex: 0 0 auto;
+    align-self: stretch;
+    margin: 0;
+    transform: none;
+  }
+  .knowledge-notes-layout > .knowledge-notes-sidebar {
+    max-height: none !important;
+    min-height: 0;
+    flex-direction: column;
+    overflow: visible;
+  }
+  .knowledge-notes-layout .knowledge-note-list {
+    min-height: 0;
+    max-height: 230px;
+    flex: 0 1 auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .knowledge-notes-layout > .knowledge-note-editor {
+    min-height: 0;
+    height: auto;
+    flex-direction: column;
+    overflow: visible;
+  }
+  .knowledge-note-empty {
+    position: relative;
+    inset: auto;
+    display: flex;
+    width: 100%;
+    max-width: 100%;
+    min-height: 210px;
+    flex: 0 0 auto;
+    margin: 0;
+  }
+  .knowledge-standalone-editor {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .knowledge-standalone-editor .rich-editor-toolbar {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .knowledge-standalone-editor .rich-editor-content {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* A true exclusive PDF popover: no hovered-card transform/stacking context,
+   and a fully opaque panel that intercepts all pointer interaction. */
+.document-grid {
+  position: relative;
+  overflow: visible;
+  isolation: isolate;
+}
+.document-card,
+.document-card:hover,
+.document-card:focus-within {
+  transform: none !important;
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.document-card:focus-within {
+  position: relative;
+  z-index: 200;
+}
+.document-card-menu {
+  z-index: 210;
+}
+.document-card-menu[open] {
+  z-index: 220;
+}
+.document-card-menu-panel {
+  position: absolute;
+  z-index: 230;
+  opacity: 1;
+  pointer-events: auto;
+  background: #0c0e0c !important;
+  border-color: rgba(234,235,234,.25);
+  isolation: isolate;
+  box-shadow: 0 16px 38px rgba(0,0,0,.72);
+}
+.document-card-menu-panel::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: #0c0e0c;
+}
+.document-card-menu-panel button {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+}
+
+/* Keep the graph canvas as the wheel/zoom surface, with a clear footer line
+   and enough bottom breathing room for the page scrollbar. */
+.knowledge-page {
+  padding-bottom: 52px;
+}
+.knowledge-graph-panel {
+  min-width: 0;
+  padding-bottom: 28px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid rgba(0,0,0,.82);
+  box-shadow: 0 1px 0 rgba(234,235,234,.045);
+}
+@media (max-width: 720px) {
+  .knowledge-page {
+    padding-bottom: 44px;
+  }
+  .knowledge-notes-layout > .knowledge-note-editor {
+    padding: 13px;
+  }
+  .knowledge-note-empty {
+    min-height: 180px;
+    padding: 18px 12px;
+  }
+}

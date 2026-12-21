@@ -391,12 +391,29 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
     return () => observer.disconnect();
   }, []);
 
-  const handleWheel = (event: React.WheelEvent<HTMLCanvasElement>) => {
-    event.preventDefault();
-    const rect = event.currentTarget.getBoundingClientRect();
-    const multiplier = Math.exp(-event.deltaY * (event.deltaMode === 1 ? .04 : .0014));
-    zoomAt(event.clientX - rect.left, event.clientY - rect.top, multiplier);
-  };
+  const zoomAtRef = useRef(zoomAt);
+  zoomAtRef.current = zoomAt;
+
+  // Use a native non-passive listener: React's delegated wheel listener may be
+  // passive in some WebView versions, allowing the page to scroll underneath.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const handleWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const rect = canvas.getBoundingClientRect();
+      const deltaY = event.deltaMode === 1
+        ? event.deltaY * 16
+        : event.deltaMode === 2
+          ? event.deltaY * rect.height
+          : event.deltaY;
+      const multiplier = Math.exp(-deltaY * .0014);
+      zoomAtRef.current(event.clientX - rect.left, event.clientY - rect.top, multiplier);
+    };
+    canvas.addEventListener("wheel", handleWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", handleWheel);
+  }, []);
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (event.button !== 0) return;
     const rect = event.currentTarget.getBoundingClientRect();
@@ -521,7 +538,6 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
             role="img"
             aria-label={t("graphAccessible")}
             tabIndex={0}
-            onWheel={handleWheel}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
