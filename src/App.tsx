@@ -390,11 +390,11 @@ function App() {
     if (!isNativeDesktop()) return;
     const pause = !ready || !libraryRoot || driveBusy || uploading || backupBusy
       || choosingLibrary || settingsOpen || mode !== "library"
-      || Boolean(selectedFile) || Boolean(selectedNoteId) || folderDialog !== null;
+      || Boolean(selectedSource) || Boolean(selectedNoteId) || folderDialog !== null;
     void setNativeDriveSyncPaused(pause).catch(error => {
       console.warn("Could not update background Drive sync scheduling.", error);
     });
-  }, [backupBusy, choosingLibrary, driveBusy, folderDialog, libraryRoot, mode, ready, selectedFile, selectedNoteId, settingsOpen, uploading]);
+  }, [backupBusy, choosingLibrary, driveBusy, folderDialog, libraryRoot, mode, ready, selectedSource, selectedNoteId, settingsOpen, uploading]);
 
   const openSettings = async () => {
     if (isNativeDesktop()) {
