@@ -31,6 +31,6 @@ This file describes work required to turn the current Windows-first local PDF st
 
 ## First-release scope
 
-The first release remains local-first and focused on PDF reading, annotations, numbered pins, standalone notes, tags, cross-references, the knowledge graph and portable backup/restore.
+The first release remains local-first and focused on PDF reading, annotations, numbered pins, standalone notes, nested PDF and note folders, tags, cross-references, the knowledge graph and portable backup/restore.
 
 OCR, spaced repetition, cloud synchronisation, accounts, analytics and expanded book/EPUB import workflows are outside this release.

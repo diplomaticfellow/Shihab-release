@@ -28,6 +28,13 @@ This document records the agreed first-release decisions. It is the source of tr
 - Arabic requires correct RTL layout, direction-aware spacing, suitable fonts and mixed Arabic/Latin text handling.
 - PDF content remains in its source language and is not translated by the interface localization system.
 
+## Folder organisation
+- PDF documents and standalone knowledge notes have separate folder trees.
+- Folders may be nested. Each PDF or standalone note belongs to at most one folder; unassigned items remain in Unfiled.
+- Moving an item changes only its folder assignment. It must not move or rewrite the underlying PDF, note content, annotations, pins or cross-reference IDs.
+- Deleting a folder reassigns its direct contents and child folders to its parent (or Unfiled for a root folder). It never deletes the items inside it.
+- Folder trees and assignments are stored with the user's selected library and included in portable backups. Older backups without folder data remain restorable.
+
 ## Website and repository hosting
 - GitHub remains the source-code repository, issue tracker, CI system and release asset host.
 - Cloudflare Pages (or Cloudflare's recommended static-assets deployment path) is the preferred public website host, connected to the GitHub repository.
