@@ -270,6 +270,7 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .revision-empty { padding: 12px 7px; color: var(--muted); font-size: 10px; line-height: 1.5; }
 .reader-scroll { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: center; justify-content: flex-start; overflow: auto; padding: 24px 22px 38px; }
 .reader-page-slot { width: max-content; max-width: none; flex: 0 0 auto; margin: 0 auto 20px; }
+.reader-virtual-spacer { width: 100%; flex: 0 0 auto; pointer-events: none; }
 .reader-page-frame { margin: 0; touch-action: none; }
 .reader-page-placeholder { background: #0c0e0c; box-shadow: 0 8px 32px rgba(12,14,12,0.467); }
 .reader-canvas { display: block; max-width: none; }
