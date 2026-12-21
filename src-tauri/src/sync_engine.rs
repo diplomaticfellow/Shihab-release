@@ -1,0 +1,405 @@
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteRevisionEvent {
+    pub relative_path: String,
+    pub revision_id: String,
+    pub parent_revision_id: Option<String>,
+    pub sha256: Option<String>,
+    pub object_id: Option<String>,
+    pub deleted: bool,
+    pub device_id: String,
+    pub created_at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LocalFileSnapshot {
+    Missing,
+    Present { sha256: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalSyncBaseline {
+    pub revision_id: String,
+    pub sha256: Option<String>,
+    pub deleted: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SyncConflictReason {
+    MultipleRemoteHeads,
+    SimultaneousEdits,
+    IndependentInitialCopies,
+    RemoteHistoryMissing,
+    DivergedFromBaseline,
+    InvalidRemoteHistory,
+    IncompleteRemoteContent,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SyncDecision {
+    NoChange { revision_id: Option<String> },
+    UploadLocal { parent_revision_id: Option<String>, sha256: String },
+    UploadDelete { parent_revision_id: String },
+    DownloadRemote { revision_id: String, object_id: String, sha256: String },
+    DeleteLocal { revision_id: String },
+    AdoptRemote { revision_id: String, sha256: Option<String>, deleted: bool },
+    Conflict {
+        reason: SyncConflictReason,
+        local_sha256: Option<String>,
+        remote_revision_ids: Vec<String>,
+    },
+}
+
+pub fn validate_relative_path(path: &str) -> Result<(), String> {
+    if path.is_empty() || path.len() > 1024 || path.starts_with('/') || path.starts_with('\\') {
+        return Err("The sync path must be a non-empty relative library path.".into());
+    }
+    if path.contains(':') || path.contains('\0') {
+        return Err("The sync path contains an unsupported character.".into());
+    }
+    for segment in path.split('/') {
+        if segment.is_empty() || segment == "." || segment == ".."
+            || segment.chars().any(char::is_control)
+        {
+            return Err("The sync path contains an invalid folder segment.".into());
+        }
+    }
+    Ok(())
+}
+
+pub fn revision_heads(events: &[RemoteRevisionEvent]) -> Vec<RemoteRevisionEvent> {
+    let parents: HashSet<&str> = events.iter()
+        .filter_map(|event| event.parent_revision_id.as_deref())
+        .collect();
+    let mut heads: Vec<_> = events.iter()
+        .filter(|event| !parents.contains(event.revision_id.as_str()))
+        .cloned()
+        .collect();
+    heads.sort_by(|a, b| a.revision_id.cmp(&b.revision_id));
+    heads
+}
+
+fn local_hash(local: &LocalFileSnapshot) -> Option<String> {
+    match local {
+        LocalFileSnapshot::Missing => None,
+        LocalFileSnapshot::Present { sha256 } => Some(sha256.clone()),
+    }
+}
+
+fn matches_baseline(local: &LocalFileSnapshot, baseline: &LocalSyncBaseline) -> bool {
+    if baseline.deleted {
+        matches!(local, LocalFileSnapshot::Missing)
+    } else {
+        matches!((local, baseline.sha256.as_deref()),
+            (LocalFileSnapshot::Present { sha256 }, Some(previous)) if sha256 == previous)
+    }
+}
+
+fn matches_remote(local: &LocalFileSnapshot, remote: &RemoteRevisionEvent) -> bool {
+    if remote.deleted {
+        matches!(local, LocalFileSnapshot::Missing)
+    } else {
+        matches!((local, remote.sha256.as_deref()),
+            (LocalFileSnapshot::Present { sha256 }, Some(remote_hash)) if sha256 == remote_hash)
+    }
+}
+
+fn has_complete_content(event: &RemoteRevisionEvent) -> bool {
+    event.deleted || (event.sha256.is_some() && event.object_id.is_some())
+}
+
+fn descends_from(head: &str, baseline: &str, events: &[RemoteRevisionEvent]) -> bool {
+    if head == baseline { return true; }
+    let parents: HashMap<&str, Option<&str>> = events.iter()
+        .map(|event| (event.revision_id.as_str(), event.parent_revision_id.as_deref()))
+        .collect();
+    let mut current = head;
+    let mut visited = HashSet::new();
+    loop {
+        if !visited.insert(current.to_string()) { return false; }
+        let Some(Some(parent)) = parents.get(current) else { return false; };
+        if *parent == baseline { return true; }
+        current = parent;
+    }
+}
+
+fn conflict(
+    reason: SyncConflictReason,
+    local: &LocalFileSnapshot,
+    heads: &[RemoteRevisionEvent],
+) -> SyncDecision {
+    SyncDecision::Conflict {
+        reason,
+        local_sha256: local_hash(local),
+        remote_revision_ids: heads.iter().map(|event| event.revision_id.clone()).collect(),
+    }
+}
+
+/// Plans one path's sync operation. The caller must execute the returned
+/// action atomically. This planner never overwrites data or resolves a branch
+/// conflict implicitly; immutable remote revisions remain available for repair.
+pub fn plan_file_sync(
+    relative_path: &str,
+    local: &LocalFileSnapshot,
+    baseline: Option<&LocalSyncBaseline>,
+    remote_events: &[RemoteRevisionEvent],
+) -> Result<SyncDecision, String> {
+    validate_relative_path(relative_path)?;
+    let events: Vec<_> = remote_events.iter()
+        .filter(|event| event.relative_path == relative_path)
+        .cloned()
+        .collect();
+
+    let mut ids = HashSet::new();
+    for event in &events {
+        if event.revision_id.is_empty() || !ids.insert(event.revision_id.clone()) {
+            return Ok(conflict(SyncConflictReason::InvalidRemoteHistory, local, &[]));
+        }
+        if !has_complete_content(event) {
+            return Ok(conflict(SyncConflictReason::IncompleteRemoteContent, local, &[]));
+        }
+    }
+
+    if events.is_empty() {
+        return Ok(match baseline {
+            Some(_) => conflict(SyncConflictReason::RemoteHistoryMissing, local, &[]),
+            None => match local {
+                LocalFileSnapshot::Missing => SyncDecision::NoChange { revision_id: None },
+                LocalFileSnapshot::Present { sha256 } => SyncDecision::UploadLocal {
+                    parent_revision_id: None,
+                    sha256: sha256.clone(),
+                },
+            },
+        });
+    }
+
+    let heads = revision_heads(&events);
+    if heads.is_empty() {
+        return Ok(conflict(SyncConflictReason::InvalidRemoteHistory, local, &[]));
+    }
+    if heads.len() > 1 {
+        return Ok(conflict(SyncConflictReason::MultipleRemoteHeads, local, &heads));
+    }
+    let head = &heads[0];
+
+    let Some(base) = baseline else {
+        if matches_remote(local, head) {
+            return Ok(SyncDecision::AdoptRemote {
+                revision_id: head.revision_id.clone(),
+                sha256: head.sha256.clone(),
+                deleted: head.deleted,
+            });
+        }
+        if matches!(local, LocalFileSnapshot::Missing) && !head.deleted {
+            return Ok(SyncDecision::DownloadRemote {
+                revision_id: head.revision_id.clone(),
+                object_id: head.object_id.clone().expect("validated remote object"),
+                sha256: head.sha256.clone().expect("validated remote checksum"),
+            });
+        }
+        if matches!(local, LocalFileSnapshot::Missing) && head.deleted {
+            return Ok(SyncDecision::AdoptRemote {
+                revision_id: head.revision_id.clone(),
+                sha256: None,
+                deleted: true,
+            });
+        }
+        return Ok(conflict(SyncConflictReason::IndependentInitialCopies, local, &heads));
+    };
+
+    if head.revision_id == base.revision_id {
+        if matches_baseline(local, base) {
+            return Ok(SyncDecision::NoChange {
+                revision_id: Some(head.revision_id.clone()),
+            });
+        }
+        return Ok(match local {
+            LocalFileSnapshot::Present { sha256 } => SyncDecision::UploadLocal {
+                parent_revision_id: Some(head.revision_id.clone()),
+                sha256: sha256.clone(),
+            },
+            LocalFileSnapshot::Missing if !base.deleted => SyncDecision::UploadDelete {
+                parent_revision_id: head.revision_id.clone(),
+            },
+            LocalFileSnapshot::Missing => SyncDecision::NoChange {
+                revision_id: Some(head.revision_id.clone()),
+            },
+        });
+    }
+
+    if !descends_from(&head.revision_id, &base.revision_id, &events) {
+        return Ok(conflict(SyncConflictReason::DivergedFromBaseline, local, &heads));
+    }
+
+    if !matches_baseline(local, base) {
+        if matches_remote(local, head) {
+            return Ok(SyncDecision::AdoptRemote {
+                revision_id: head.revision_id.clone(),
+                sha256: head.sha256.clone(),
+                deleted: head.deleted,
+            });
+        }
+        return Ok(conflict(SyncConflictReason::SimultaneousEdits, local, &heads));
+    }
+
+    if head.deleted {
+        Ok(SyncDecision::DeleteLocal { revision_id: head.revision_id.clone() })
+    } else {
+        Ok(SyncDecision::DownloadRemote {
+            revision_id: head.revision_id.clone(),
+            object_id: head.object_id.clone().expect("validated remote object"),
+            sha256: head.sha256.clone().expect("validated remote checksum"),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(rev: &str, parent: Option<&str>, hash: Option<&str>, deleted: bool) -> RemoteRevisionEvent {
+        RemoteRevisionEvent {
+            relative_path: "documents/doc-1/study.json".into(),
+            revision_id: rev.into(),
+            parent_revision_id: parent.map(str::to_string),
+            sha256: hash.map(str::to_string),
+            object_id: if deleted { None } else { Some(format!("object-{rev}")) },
+            deleted,
+            device_id: "device-1".into(),
+            created_at: 1,
+        }
+    }
+
+    fn baseline(rev: &str, hash: &str) -> LocalSyncBaseline {
+        LocalSyncBaseline { revision_id: rev.into(), sha256: Some(hash.into()), deleted: false }
+    }
+
+    #[test]
+    fn new_local_file_is_uploaded_as_a_root_revision() {
+        assert_eq!(plan_file_sync(
+            "documents/doc-1/original.pdf",
+            &LocalFileSnapshot::Present { sha256: "local".into() }, None, &[]
+        ).unwrap(), SyncDecision::UploadLocal {
+            parent_revision_id: None, sha256: "local".into()
+        });
+    }
+
+    #[test]
+    fn remote_file_on_a_new_device_is_downloaded() {
+        let events = vec![event("r1", None, Some("remote"), false)];
+        assert_eq!(plan_file_sync(
+            "documents/doc-1/study.json", &LocalFileSnapshot::Missing, None, &events
+        ).unwrap(), SyncDecision::DownloadRemote {
+            revision_id: "r1".into(), object_id: "object-r1".into(), sha256: "remote".into()
+        });
+    }
+
+    #[test]
+    fn unchanged_copy_is_not_rewritten() {
+        let events = vec![event("r1", None, Some("same"), false)];
+        assert_eq!(plan_file_sync(
+            "documents/doc-1/study.json",
+            &LocalFileSnapshot::Present { sha256: "same".into() },
+            Some(&baseline("r1", "same")), &events
+        ).unwrap(), SyncDecision::NoChange { revision_id: Some("r1".into()) });
+    }
+
+    #[test]
+    fn a_local_only_edit_uploads_on_the_known_head() {
+        let events = vec![event("r1", None, Some("old"), false)];
+        assert_eq!(plan_file_sync(
+            "documents/doc-1/study.json",
+            &LocalFileSnapshot::Present { sha256: "new".into() },
+            Some(&baseline("r1", "old")), &events
+        ).unwrap(), SyncDecision::UploadLocal {
+            parent_revision_id: Some("r1".into()), sha256: "new".into()
+        });
+    }
+
+    #[test]
+    fn a_remote_only_edit_downloads_when_local_is_unchanged() {
+        let events = vec![event("r1", None, Some("old"), false), event("r2", Some("r1"), Some("new"), false)];
+        assert_eq!(plan_file_sync(
+            "documents/doc-1/study.json",
+            &LocalFileSnapshot::Present { sha256: "old".into() },
+            Some(&baseline("r1", "old")), &events
+        ).unwrap(), SyncDecision::DownloadRemote {
+            revision_id: "r2".into(), object_id: "object-r2".into(), sha256: "new".into()
+        });
+    }
+
+    #[test]
+    fn identical_concurrent_edits_converge() {
+        let events = vec![event("r1", None, Some("old"), false), event("r2", Some("r1"), Some("new"), false)];
+        assert_eq!(plan_file_sync(
+            "documents/doc-1/study.json",
+            &LocalFileSnapshot::Present { sha256: "new".into() },
+            Some(&baseline("r1", "old")), &events
+        ).unwrap(), SyncDecision::AdoptRemote {
+            revision_id: "r2".into(), sha256: Some("new".into()), deleted: false
+        });
+    }
+
+    #[test]
+    fn different_concurrent_edits_are_preserved_as_a_conflict() {
+        let events = vec![event("r1", None, Some("old"), false), event("r2", Some("r1"), Some("remote-edit"), false)];
+        assert!(matches!(plan_file_sync(
+            "documents/doc-1/study.json",
+            &LocalFileSnapshot::Present { sha256: "local-edit".into() },
+            Some(&baseline("r1", "old")), &events
+        ).unwrap(), SyncDecision::Conflict { reason: SyncConflictReason::SimultaneousEdits, .. }));
+    }
+
+    #[test]
+    fn concurrent_branches_are_never_silently_merged() {
+        let events = vec![event("r2", Some("r1"), Some("a"), false), event("r3", Some("r1"), Some("b"), false)];
+        assert!(matches!(plan_file_sync(
+            "documents/doc-1/study.json",
+            &LocalFileSnapshot::Present { sha256: "old".into() },
+            Some(&baseline("r1", "old")), &events
+        ).unwrap(), SyncDecision::Conflict { reason: SyncConflictReason::MultipleRemoteHeads, .. }));
+    }
+
+    #[test]
+    fn local_deletion_becomes_a_tombstone() {
+        let events = vec![event("r1", None, Some("old"), false)];
+        assert_eq!(plan_file_sync(
+            "documents/doc-1/study.json", &LocalFileSnapshot::Missing,
+            Some(&baseline("r1", "old")), &events
+        ).unwrap(), SyncDecision::UploadDelete { parent_revision_id: "r1".into() });
+    }
+
+    #[test]
+    fn remote_deletion_is_applied_when_local_is_unchanged() {
+        let events = vec![event("r1", None, Some("old"), false), event("r2", Some("r1"), None, true)];
+        assert_eq!(plan_file_sync(
+            "documents/doc-1/study.json",
+            &LocalFileSnapshot::Present { sha256: "old".into() },
+            Some(&baseline("r1", "old")), &events
+        ).unwrap(), SyncDecision::DeleteLocal { revision_id: "r2".into() });
+    }
+
+    #[test]
+    fn remote_history_missing_is_a_conflict_not_an_upload() {
+        assert!(matches!(plan_file_sync(
+            "documents/doc-1/study.json",
+            &LocalFileSnapshot::Present { sha256: "edited".into() },
+            Some(&baseline("r1", "old")), &[]
+        ).unwrap(), SyncDecision::Conflict { reason: SyncConflictReason::RemoteHistoryMissing, .. }));
+    }
+
+    #[test]
+    fn library_paths_reject_absolute_and_traversal_paths() {
+        assert!(validate_relative_path("documents/doc-1/study.json").is_ok());
+        assert!(validate_relative_path("../outside").is_err());
+        assert!(validate_relative_path("/absolute/path").is_err());
+        assert!(validate_relative_path("documents//study.json").is_err());
+        assert!(validate_relative_path("documents/./study.json").is_err());
+    }
+}
