@@ -37,6 +37,17 @@ test("the privacy page describes current storage accurately", () => {
   assert.match(privacy, /GitHub issue tracker/);
 });
 
+
+test("Cloudflare Pages instructions target only the static website folder", () => {
+  const deployment = readWebsiteFile("DEPLOYMENT.md");
+  const readme = readWebsiteFile("README.md");
+  assert.match(deployment, /Build command[\s\S]*\| `exit 0`/);
+  assert.match(deployment, /Build output directory[\s\S]*\| `website`/);
+  assert.match(deployment, /Root directory[\s\S]*repository root/);
+  assert.match(deployment, /not deployed/i);
+  assert.match(readme, /DEPLOYMENT\.md/);
+});
+
 test("the static site has no remote font or script dependency", () => {
   const css = readWebsiteFile("styles.css");
   const headers = readWebsiteFile("_headers");
