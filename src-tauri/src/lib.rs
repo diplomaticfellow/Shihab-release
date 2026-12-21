@@ -32,7 +32,7 @@ struct DocumentStudyData {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 struct StoragePreferences {
     mode: String,
     local_library_root: Option<String>,
@@ -267,7 +267,7 @@ fn read_index(root: &Path) -> Result<Vec<LibraryDocument>, String> {
     merged.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.id.cmp(&b.id)));
     // Keep a brand-new empty library physically empty. This lets a first
     // Drive sync distinguish an untouched cache from a real local index.
-    if (!path.exists() && !merged.is_empty()) {
+    if !path.exists() && !merged.is_empty() {
         write_json_safely(&path, &merged)?;
     } else if path.exists() && indexed_snapshot_differs(&path, &merged) {
         write_json_safely(&path, &merged)?;
@@ -1059,6 +1059,21 @@ mod tests {
         assert_eq!(restored, preferences);
         assert_eq!(restored.local_library_root.as_deref(), Some("C:\\Study\\Shihab"));
         assert_eq!(restored.mode, "drive");
+    }
+
+    #[test]
+    fn storage_preferences_migrate_when_drive_folder_id_was_not_saved_yet() {
+        let previous_build = serde_json::json!({
+            "mode": "drive",
+            "localLibraryRoot": "C:/Study/Shihab",
+            "driveCacheRoot": "C:/Study/Shihab"
+        });
+        let migrated: StoragePreferences = serde_json::from_value(previous_build)
+            .expect("older storage preferences remain readable");
+        assert_eq!(migrated.mode, "drive");
+        assert_eq!(migrated.local_library_root.as_deref(), Some("C:/Study/Shihab"));
+        assert_eq!(migrated.drive_cache_root.as_deref(), Some("C:/Study/Shihab"));
+        assert_eq!(migrated.drive_folder_id, None);
     }
 
     #[test]
