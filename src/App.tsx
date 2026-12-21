@@ -101,7 +101,7 @@ function sanitizeStandaloneNotes(value: unknown): StudyNote[] {
     const now = Date.now();
     return [{
       id: note.id,
-      title: typeof note.title === "string" ? note.title : "Untitled note",
+      title: typeof note.title === "string" ? note.title : t("untitledNote"),
       content: typeof note.content === "string" ? note.content : "<p></p>",
       createdAt: Number(note.createdAt) || now,
       updatedAt: Number(note.updatedAt) || now
@@ -707,14 +707,14 @@ function App() {
           const item = await loadLocalPDF(storedId);
 
           if (selectedFile.id.startsWith("local:") && !item) {
-            throw new Error("This PDF could not be found in the local library.");
+            throw new Error(t("pdfNotFound"));
           }
 
           if (item) {
             // Existing documents are opened from their stored bytes regardless
             // of legacy version metadata. The marker must not trigger re-rasterization.
             const storedBlob = item.blob?.size ? item.blob : item.originalBlob;
-            if (!storedBlob?.size) throw new Error("The stored PDF is empty or unavailable.");
+            if (!storedBlob?.size) throw new Error(t("storedPdfUnavailable"));
             source = createBlobPDFRangeSource(storedBlob);
           } else {
             // Bundled samples can be read directly. Rasterization is reserved
@@ -771,21 +771,19 @@ function App() {
       anchor.download = file.name;
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-      setUploadStatus("Exported the original PDF: " + file.name);
+      setUploadStatus(t("exportedOriginalPdf").replace("{name}", file.name));
     } catch (error) {
-      setUploadStatus(error instanceof Error ? error.message : "Could not export the original PDF.");
+      setUploadStatus(error instanceof Error ? error.message : t("couldNotExportOriginalPdf"));
     }
   };
 
   const removePDF = async (file: PDFEntry) => {
     const canDelete = file.id.startsWith("native:") || file.id.startsWith("local:");
     if (!canDelete) {
-      setUploadStatus("Bundled sample PDFs cannot be deleted from the application files.");
+      setUploadStatus(t("bundledPdfCannotDelete"));
       return;
     }
-    const confirmed = window.confirm(
-      "Remove “" + file.name + "” from this Shihab library? Its PDF, pins, annotations and document-linked notes will be deleted. This cannot be undone. Export a backup first if you may need it later."
-    );
+    const confirmed = window.confirm(t("removePdfConfirm").replace("{name}", file.name));
     if (!confirmed) return;
     try {
       if (file.id.startsWith("native:")) {
@@ -810,9 +808,9 @@ function App() {
         setSelectedSource("");
         setMode("library");
       }
-      setUploadStatus("Removed " + file.name + " and its document-linked study data from this library.");
+      setUploadStatus(t("removedPdfAndStudyData").replace("{name}", file.name));
     } catch (error) {
-      setUploadStatus(error instanceof Error ? error.message : "Could not remove this PDF from the library.");
+      setUploadStatus(error instanceof Error ? error.message : t("couldNotRemovePdf"));
     }
   };
 
@@ -1304,7 +1302,7 @@ function App() {
     const now = Date.now();
     const note: StudyNote = {
       id: uid(),
-      title: "Untitled note",
+      title: t("untitledNote"),
       content: "<p></p>",
       createdAt: now,
       updatedAt: now
@@ -1329,7 +1327,7 @@ function App() {
     try {
       if (isNativeDesktop()) {
         const saved = await writeNativeMarkdownExport(fileName, markdown);
-        setUploadStatus(saved ? "Exported " + fileName + "." : "Markdown export cancelled.");
+        setUploadStatus(saved ? t("markdownExported").replace("{name}", fileName) : t("markdownExportCancelled"));
       } else {
         const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
         const url = URL.createObjectURL(blob);
@@ -1340,18 +1338,18 @@ function App() {
         anchor.click();
         anchor.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-        setUploadStatus("Exported " + fileName + ".");
+        setUploadStatus(t("markdownExported").replace("{name}", fileName));
       }
     } catch (error) {
-      setUploadStatus(error instanceof Error ? "Markdown export failed: " + error.message : "Markdown export failed.");
+      setUploadStatus(error instanceof Error ? "Markdown export failed: " + error.message : t("couldNotExportMarkdown"));
     }
   };
 
   const saveStandaloneNote = () => {
     if (!selectedNoteId) return;
     const now = Date.now();
-    const previousTitle = notes.find(note => note.id === selectedNoteId)?.title || "Untitled note";
-    const nextTitle = noteDraftTitle.trim() || "Untitled note";
+    const previousTitle = notes.find(note => note.id === selectedNoteId)?.title || t("untitledNote");
+    const nextTitle = noteDraftTitle.trim() || t("untitledNote");
     let next = notes.map(note => note.id === selectedNoteId
       ? { ...note, title: nextTitle, content: noteDraftContent, updatedAt: now }
       : note);
@@ -1389,7 +1387,7 @@ function App() {
 
   const deleteStandaloneNote = () => {
     if (!selectedNoteId) return;
-    if (!window.confirm("Delete this standalone note? Links to it will become unresolved.")) return;
+    if (!window.confirm(t("deleteStandaloneConfirm"))) return;
     saveStandaloneNotes(notes.filter(note => note.id !== selectedNoteId));
     setNoteFolderState(current => {
       const assignments = { ...current.assignments };
@@ -1405,7 +1403,7 @@ function App() {
     if (!selectedTag) return;
     const nextTag = tagRenameDraft.trim().replace(/^#+/, "");
     if (!/^[\p{L}\p{N}][\p{L}\p{N}\p{M}_/-]*$/u.test(nextTag)) {
-      setUploadStatus("Tag names must start with a letter or number and contain no spaces.");
+      setUploadStatus(t("tagValidation"));
       return;
     }
     const currentLabel = knowledgeIndex.tags.find(item => item.normalized === selectedTag)?.tag || selectedTag;
@@ -1451,8 +1449,8 @@ function App() {
     setTagRenameDraft(nextTag);
     setUploadStatus(
       nextNormalized === selectedTag
-        ? "Updated the display spelling of #" + currentLabel + " to #" + nextTag + " in " + changedSources + " sources."
-        : "Renamed #" + currentLabel + " to #" + nextTag + " across " + changedSources + " sources. Existing uses of #" + nextTag + " were merged."
+        ? t("updatedTagDisplay").replace("{old}", currentLabel).replace("{next}", nextTag).replace("{count}", String(changedSources))
+        : t("renamedTagAndMerged").replace("{old}", currentLabel).replace("{next}", nextTag).replace("{count}", String(changedSources))
     );
   };
 
@@ -1514,31 +1512,31 @@ function App() {
         <section className="knowledge-page">
           <header className="knowledge-header">
             <button type="button" className="knowledge-back-button" onClick={() => { setMode("library"); setSelectedTag(null); }}>
-              <ArrowLeft size={16}/> Library
+              <ArrowLeft size={16}/> {t("library")}
             </button>
             <div className="knowledge-heading-copy">
-              <span>YOUR LIBRARY · CONNECTED KNOWLEDGE</span>
-              <h1>Knowledge network</h1>
-              <p>Find every mention of an idea and follow links between your notes and books.</p>
+              <span>{t("knowledgeEyebrow")}</span>
+              <h1>{t("knowledgeTitle")}</h1>
+              <p>{t("knowledgeDescription")}</p>
             </div>
             <div className="knowledge-header-stats">
-              <div><strong>{knowledgeIndex.tags.length}</strong><span>Tags</span></div>
-              <div><strong>{knowledgeIndex.sources.length}</strong><span>Notes &amp; snippets</span></div>
-              <div><strong>{knowledgeGraph.edges.length}</strong><span>Connections</span></div>
+              <div><strong>{knowledgeIndex.tags.length}</strong><span>{t("tags")}</span></div>
+              <div><strong>{knowledgeIndex.sources.length}</strong><span>{t("notesAndSnippets")}</span></div>
+              <div><strong>{knowledgeGraph.edges.length}</strong><span>{t("connections")}</span></div>
             </div>
             <LanguageSwitcher language={language} onChange={setLanguage}/>
           </header>
 
-          <div className="knowledge-tabs" role="tablist" aria-label="Knowledge views">
+          <div className="knowledge-tabs" role="tablist" aria-label={t("knowledgeViews")}>
             <button type="button" role="tab" aria-selected={knowledgeTab === "tags"}
               className={knowledgeTab === "tags" ? "knowledge-tab active" : "knowledge-tab"}
-              onClick={() => setKnowledgeTab("tags")}><Tags size={15}/> Tags &amp; backlinks</button>
+              onClick={() => setKnowledgeTab("tags")}><Tags size={15}/> {t("tagsAndBacklinks")}</button>
             <button type="button" role="tab" aria-selected={knowledgeTab === "graph"}
               className={knowledgeTab === "graph" ? "knowledge-tab active" : "knowledge-tab"}
-              onClick={() => setKnowledgeTab("graph")}><Network size={15}/> Graph view</button>
+              onClick={() => setKnowledgeTab("graph")}><Network size={15}/> {t("graphView")}</button>
             <button type="button" role="tab" aria-selected={knowledgeTab === "notes"}
               className={knowledgeTab === "notes" ? "knowledge-tab active" : "knowledge-tab"}
-              onClick={() => setKnowledgeTab("notes")}><BookOpen size={15}/> Notes <span>{notes.length}</span></button>
+              onClick={() => setKnowledgeTab("notes")}><BookOpen size={15}/> {t("notes")} <span>{notes.length}</span></button>
           </div>
 
           {knowledgeTab === "tags" ? (
@@ -1546,16 +1544,16 @@ function App() {
               <div className="search-field knowledge-search">
                 <Search size={16}/>
                 <input value={knowledgeQuery} onChange={event => setKnowledgeQuery(event.target.value)} placeholder="Search a tag, concept or topic…"/>
-                {knowledgeQuery && <button type="button" onClick={() => setKnowledgeQuery("")} aria-label="Clear search"><X size={14}/></button>}
+                {knowledgeQuery && <button type="button" onClick={() => setKnowledgeQuery("")} aria-label={t("clearSearch")}><X size={14}/></button>}
               </div>
               {selectedTag ? (
                 <div className="knowledge-tag-detail">
                   <div className="knowledge-detail-heading">
-                    <button type="button" className="quiet-button" onClick={() => setSelectedTag(null)}><ArrowLeft size={14}/> All tags</button>
-                    <div className="knowledge-tag-heading-copy"><span className="knowledge-eyebrow">TAG · {selectedTagOccurrences.length} MATCHES</span><h2>#{knowledgeIndex.tags.find(item => item.normalized === selectedTag)?.tag || selectedTag}</h2></div>
+                    <button type="button" className="quiet-button" onClick={() => setSelectedTag(null)}><ArrowLeft size={14}/> {t("allTags")}</button>
+                    <div className="knowledge-tag-heading-copy"><span className="knowledge-eyebrow">{t("tagMatches").replace("{count}", String(selectedTagOccurrences.length))}</span><h2>#{knowledgeIndex.tags.find(item => item.normalized === selectedTag)?.tag || selectedTag}</h2></div>
                     <div className="knowledge-tag-rename">
                       <input aria-label="Rename tag" value={tagRenameDraft} onChange={event => setTagRenameDraft(event.target.value)} onKeyDown={event => { if (event.key === "Enter") renameSelectedTag(); }} placeholder="New tag name"/>
-                      <button type="button" className="quiet-button" onClick={renameSelectedTag}>Rename / merge</button>
+                      <button type="button" className="quiet-button" onClick={renameSelectedTag}>{t("renameMerge")}</button>
                     </div>
                   </div>
                   {selectedTagOccurrences.length ? (
@@ -1567,31 +1565,31 @@ function App() {
                           </span>
                           <span className="knowledge-occurrence-copy">
                             <strong>{occurrence.title}</strong>
-                            <small>{occurrence.type === "note" ? "Standalone note" : occurrence.fileName + " · page " + occurrence.page + " · " + (occurrence.type === "pin" ? "Numbered pin" : "PDF text snippet")}</small>
+                            <small>{occurrence.type === "note" ? t("standaloneNote") : occurrence.fileName + " · " + t("page") + " " + occurrence.page + " · " + (occurrence.type === "pin" ? t("numberedPin") : t("pdfTextSnippet"))}</small>
                             <span>{occurrence.snippet}</span>
                           </span>
                           <ArrowRight size={16}/>
                         </button>
                       ))}
                     </div>
-                  ) : <div className="empty-state">No notes or snippets currently use this tag.</div>}
+                  ) : <div className="empty-state">{t("noTagSources")}</div>}
                 </div>
               ) : (
                 <>
                   <div className="knowledge-section-heading">
-                    <div><h2>Tags in your library</h2><p>Every hashtag in a pin note, PDF text snippet or standalone note is indexed here.</p></div>
-                    <span>{filteredKnowledgeTags.length} shown</span>
+                    <div><h2>{t("tagsInLibrary")}</h2><p>{t("hashtagIndexDescription")}</p></div>
+                    <span>{t("shownCount").replace("{count}", String(filteredKnowledgeTags.length))}</span>
                   </div>
                   {filteredKnowledgeTags.length ? (
                     <div className="knowledge-tag-grid">
                       {filteredKnowledgeTags.map(item => (
                         <button type="button" key={item.normalized} className="knowledge-tag-card" onClick={() => setSelectedTag(item.normalized)}>
                           <span className="knowledge-tag-card-name">#{item.tag}</span>
-                          <span>{item.count} mention{item.count === 1 ? "" : "s"}</span>
+                          <span>{t("mentionCount").replace("{count}", String(item.count)).replace("{plural}", item.count === 1 ? "" : "s")}</span>
                         </button>
                       ))}
                     </div>
-                  ) : <div className="empty-state">{knowledgeIndex.tags.length ? "No tags match your search." : "No hashtags yet. Add #Tawheed to a pin note, PDF text snippet or standalone note, then press Space."}</div>}
+                  ) : <div className="empty-state">{knowledgeIndex.tags.length ? t("noTagSearchMatch") : t("noHashtagsYet")}</div>}
                 </>
               )}
             </section>
@@ -1601,22 +1599,22 @@ function App() {
             <section className="knowledge-notes-layout">
               <aside className="knowledge-notes-sidebar">
                 <div className="knowledge-notes-sidebar-heading">
-                  <div><h2>Standalone notes</h2><p>Independent notes linked to your books and ideas.</p></div>
-                  <button type="button" className="primary-button" onClick={createStandaloneNote}><Plus size={14}/> New note</button>
+                  <div><h2>{t("standaloneNotes")}</h2><p>{t("standaloneNotesDescription")}</p></div>
+                  <button type="button" className="primary-button" onClick={createStandaloneNote}><Plus size={14}/> {t("newNote")}</button>
                 </div>
-                                <div className="folder-browser note-folder-browser" aria-label="Standalone note folders">
+                                <div className="folder-browser note-folder-browser" aria-label={t("standaloneNoteFolders")}>
                   <div className="folder-browser-toolbar">
-                    <div><strong>Folders</strong><small>Keep independent notes organised.</small></div>
-                    <button type="button" className="quiet-button" onClick={createNoteFolder}><Plus size={13}/> New</button>
+                    <div><strong>{t("folders")}</strong><small>{t("organiseNotes")}</small></div>
+                    <button type="button" className="quiet-button" onClick={createNoteFolder}><Plus size={13}/> {t("new")}</button>
                   </div>
                   <div className="folder-navigation">
-                    <button type="button" className={selectedNoteFolderId === null ? "active" : ""} onClick={() => { setSelectedNoteFolderId(null); setSelectedNoteId(null); }}>All notes</button>
-                    {selectedNoteFolderId === UNFILED_FOLDER_ID && <button type="button" className="active" onClick={() => { setSelectedNoteFolderId(UNFILED_FOLDER_ID); setSelectedNoteId(null); }}>Unfiled</button>}
+                    <button type="button" className={selectedNoteFolderId === null ? "active" : ""} onClick={() => { setSelectedNoteFolderId(null); setSelectedNoteId(null); }}>{t("allNotes")}</button>
+                    {selectedNoteFolderId === UNFILED_FOLDER_ID && <button type="button" className="active" onClick={() => { setSelectedNoteFolderId(UNFILED_FOLDER_ID); setSelectedNoteId(null); }}>{t("unfiled")}</button>}
                     {getFolderPath(noteFolderState.folders, selectedNoteFolderId === UNFILED_FOLDER_ID ? null : selectedNoteFolderId).map(folder => (
                       <React.Fragment key={folder.id}><span>/</span><button type="button" className={selectedNoteFolderId === folder.id ? "active" : ""} onClick={() => { setSelectedNoteFolderId(folder.id); setSelectedNoteId(null); }}>{folder.name}</button></React.Fragment>
                     ))}
                     <button type="button" className="folder-unfiled-link" onClick={() => { setSelectedNoteFolderId(UNFILED_FOLDER_ID); setSelectedNoteId(null); }}>
-                      Unfiled ({notes.filter(note => !noteFolderState.assignments[note.id]).length})
+                      {t("unfiledCount").replace("{count}", String(notes.filter(note => !noteFolderState.assignments[note.id]).length))}
                     </button>
                   </div>
                   {visibleNoteFolders.length > 0 && (
@@ -1625,13 +1623,13 @@ function App() {
                         <article key={folder.id} className="folder-card">
                           <button type="button" className="folder-card-open" onClick={() => { setSelectedNoteFolderId(folder.id); setSelectedNoteId(null); }}>
                             <FolderOpen size={16}/><strong>{folder.name}</strong>
-                            <small>{notes.filter(note => noteFolderState.assignments[note.id] === folder.id).length} notes · {noteFolderState.folders.filter(item => item.parentId === folder.id).length} subfolders</small>
+                            <small>{t("subfolderCount").replace("{notes}", String(notes.filter(note => noteFolderState.assignments[note.id] === folder.id).length)).replace("{folders}", String(noteFolderState.folders.filter(item => item.parentId === folder.id).length))}</small>
                           </button>
                           <details className="folder-card-actions">
-                            <summary aria-label={"Actions for " + folder.name} title="Folder actions"><MoreVertical size={14}/></summary>
+                            <summary aria-label={t("folderActions") + ": " + folder.name} title={t("folderActions")}><MoreVertical size={14}/></summary>
                             <div className="folder-card-menu">
-                              <button type="button" onClick={() => renameNoteFolder(folder)}><Pencil size={12}/> Rename</button>
-                              <button type="button" className="document-card-menu-danger" onClick={() => deleteNoteFolder(folder)}><Trash2 size={12}/> Delete folder</button>
+                              <button type="button" onClick={() => renameNoteFolder(folder)}><Pencil size={12}/> {t("rename")}</button>
+                              <button type="button" className="document-card-menu-danger" onClick={() => deleteNoteFolder(folder)}><Trash2 size={12}/> {t("deleteFolder")}</button>
                             </div>
                           </details>
                         </article>
@@ -1642,7 +1640,7 @@ function App() {
                 <div className="search-field knowledge-search">
                   <Search size={15}/>
                   <input value={knowledgeQuery} onChange={event => setKnowledgeQuery(event.target.value)} placeholder="Search standalone notes…"/>
-                  {knowledgeQuery && <button type="button" onClick={() => setKnowledgeQuery("")} aria-label="Clear note search"><X size={14}/></button>}
+                  {knowledgeQuery && <button type="button" onClick={() => setKnowledgeQuery("")} aria-label={t("clearNoteSearch")}><X size={14}/></button>}
                 </div>
                 <div className="knowledge-note-list">
                   {filteredStandaloneNotes.map(note => (
@@ -1650,18 +1648,18 @@ function App() {
                       <button type="button"
                         className={selectedNoteId === note.id ? "knowledge-note-list-item active" : "knowledge-note-list-item"}
                         onClick={() => openStandaloneNote(note.id)}>
-                        <strong>{note.title || "Untitled note"}</strong>
-                        <span>{legacyHtmlToText(note.content).slice(0, 110) || "No content yet"}</span>
-                        <small>Updated {new Date(note.updatedAt).toLocaleDateString()}</small>
+                        <strong>{note.title || t("untitledNote")}</strong>
+                        <span>{legacyHtmlToText(note.content).slice(0, 110) || t("noContent")}</span>
+                        <small>{t("updated")} {new Date(note.updatedAt).toLocaleDateString(language === "ar" ? "ar" : "en")}</small>
                       </button>
                       <details className="knowledge-note-menu">
-                        <summary aria-label={"More actions for " + note.title} title="Note actions"><MoreVertical size={14}/></summary>
+                        <summary aria-label={t("noteActions") + ": " + note.title} title={t("noteActions")}><MoreVertical size={14}/></summary>
                         <div className="folder-card-menu">
-                          <button type="button" onClick={createNoteFolder}><FolderOpen size={12}/> New folder here</button>
-                          <label className="document-card-menu-folder"><span>Move to folder</span>
+                          <button type="button" onClick={createNoteFolder}><FolderOpen size={12}/> {t("newFolderHere")}</button>
+                          <label className="document-card-menu-folder"><span>{t("moveToFolder")}</span>
                             <select aria-label={"Move " + note.title + " to folder"} value={noteFolderState.assignments[note.id] || ""}
                               onChange={event => moveNoteToFolder(note.id, event.target.value)}>
-                              <option value="">Unfiled</option>
+                              <option value="">{t("unfiled")}</option>
                               {noteFolderOptions.map(option => <option key={option.folder.id} value={option.folder.id}>{option.path.join(" / ")}</option>)}
                             </select>
                           </label>
@@ -1669,36 +1667,36 @@ function App() {
                       </details>
                     </div>
                   ))}
-                  {!filteredStandaloneNotes.length && <div className="empty-state compact">{notes.length ? "No notes in this folder match your search." : "No standalone notes yet. Create one to begin building your Zettelkasten."}</div>}
+                  {!filteredStandaloneNotes.length && <div className="empty-state compact">{notes.length ? t("noNotesInFolderMatch") : t("noStandaloneNotes")}</div>}
                 </div>
               </aside>
               <main className="knowledge-note-editor">
                 {selectedNoteId && notes.some(note => note.id === selectedNoteId) ? (
                   <>
                     <div className="knowledge-note-editor-heading">
-                      <div><span className="knowledge-eyebrow">STANDALONE KNOWLEDGE NOTE</span><p>Use #hashtags for topics and [[ to link another note.</p></div>
+                      <div><span className="knowledge-eyebrow">{t("standaloneKnowledgeNote")}</span><p>{t("noteLinkInstructions")}</p></div>
                       <div className="knowledge-note-header-actions">
-                        <button type="button" className="quiet-button" onClick={() => void exportStandaloneNote(selectedNoteId)}><Download size={13}/> Export .md</button>
-                        <button type="button" className="danger-text-button" onClick={deleteStandaloneNote}><Trash2 size={14}/> Delete</button>
+                        <button type="button" className="quiet-button" onClick={() => void exportStandaloneNote(selectedNoteId)}><Download size={13}/> {t("exportMarkdown")}</button>
+                        <button type="button" className="danger-text-button" onClick={deleteStandaloneNote}><Trash2 size={14}/> {t("delete")}</button>
                       </div>
                     </div>
-                    <input className="knowledge-note-title-input" value={noteDraftTitle} onChange={event => setNoteDraftTitle(event.target.value)} placeholder="Note title"/>
+                    <input className="knowledge-note-title-input" value={noteDraftTitle} onChange={event => setNoteDraftTitle(event.target.value)} placeholder={t("noteTitle")}/>
                     <RichTextEditor language={language} value={noteDraftContent} editable={true} onChange={setNoteDraftContent}
-                      placeholder="Develop an idea, connect sources and link related notes…" className="knowledge-standalone-editor"
+                      placeholder={t("developNote")} className="knowledge-standalone-editor"
                       pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions}
                       onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference}
                       onNavigateNote={openStandaloneNote} tagOptions={knowledgeIndex.tags}/>
                     <div className="knowledge-note-editor-actions">
-                      <span>Changes are saved when you press Save note.</span>
-                      <button type="button" className="primary-button" onClick={saveStandaloneNote}><Save size={14}/> Save note</button>
+                      <span>{t("changesSavedOnSave")}</span>
+                      <button type="button" className="primary-button" onClick={saveStandaloneNote}><Save size={14}/> {t("saveNote")}</button>
                     </div>
                   </>
                 ) : (
                   <div className="knowledge-note-empty">
                     <BookOpen size={28}/>
-                    <h2>Your notes, connected</h2>
-                    <p>Create a standalone note that can link to numbered PDF pins and other notes using [[wikilinks]].</p>
-                    <button type="button" className="primary-button" onClick={createStandaloneNote}><Plus size={14}/> Create your first note</button>
+                    <h2>{t("yourNotesConnected")}</h2>
+                    <p>{t("connectedNotesDescription")}</p>
+                    <button type="button" className="primary-button" onClick={createStandaloneNote}><Plus size={14}/> {t("createFirstNote")}</button>
                   </div>
                 )}
               </main>
@@ -1760,10 +1758,10 @@ function App() {
                 <Upload size={16}/><span>{uploading ? t("importing") : t("uploadPdfs")}</span>
                 <input type="file" accept="application/pdf,.pdf" multiple hidden disabled={!ready || uploading} onChange={event => void uploadPDFs(event)}/>
               </label>
-              <button type="button" className="backup-action-button" title="Creates a ZIP archive containing original PDFs, reading copies, numbered pins, annotations and standalone notes." onClick={() => void exportLibraryBackup()} disabled={!ready || backupBusy || uploading}>
+              <button type="button" className="backup-action-button" title={t("backupExportTitle")} onClick={() => void exportLibraryBackup()} disabled={!ready || backupBusy || uploading}>
                 <Download size={15}/><span>{backupBusy ? t("working") : t("exportBackup")}</span>
               </button>
-              <label className="backup-action-button backup-import-button" title="Import a Shihab .studybackup archive or a compatible ZIP backup." aria-disabled={!ready || backupBusy || uploading}>
+              <label className="backup-action-button backup-import-button" title={t("backupImportTitle")} aria-disabled={!ready || backupBusy || uploading}>
                 <FolderOpen size={15}/><span>{t("importBackup")}</span>
                 <input type="file" accept=".studybackup,.zip,application/zip" hidden disabled={!ready || backupBusy || uploading} onChange={event => void importLibraryBackup(event)}/>
               </label>
@@ -1771,12 +1769,12 @@ function App() {
           </header>
           <section className="dashboard-hero" aria-label="Shihab overview">
             <div className="dashboard-hero-copy">
-              <span className="dashboard-eyebrow">YOUR PERSONAL STUDY WORKSPACE</span>
-              <h2>Read with focus.<br/><span>Connect what you learn.</span></h2>
-              <p>Keep your source PDFs, annotations and connected notes together in one calm, local-first workspace.</p>
+              <span className="dashboard-eyebrow">{t("yourStudyWorkspace")}</span>
+              <h2>{t("heroTitle")}<br/><span>{t("heroSecondLine")}</span></h2>
+              <p>{t("heroDescription")}</p>
               <div className="dashboard-hero-foot">
-                <span className="dashboard-local-indicator"><i/> PRIVATE BY DESIGN</span>
-                <span>Stored in your own library</span>
+                <span className="dashboard-local-indicator"><i/> {t("privateByDesign")}</span>
+                <span>{t("storedInLibrary")}</span>
               </div>
             </div>
             <div className="dashboard-hero-visual" aria-hidden="true">
@@ -1786,35 +1784,35 @@ function App() {
               <div className="dashboard-visual-line line-two"/>
               <div className="dashboard-flow-card source-card">
                 <span className="dashboard-flow-icon"><FileText size={17}/></span>
-                <span><strong>Source material</strong><small>Original PDF</small></span>
+                <span><strong>{t("sourceMaterial")}</strong><small>{t("originalPdf")}</small></span>
                 <b>01</b>
               </div>
               <div className="dashboard-flow-card annotation-card">
                 <span className="dashboard-flow-icon"><MapPin size={17}/></span>
-                <span><strong>Annotations</strong><small>Marks &amp; notes</small></span>
+                <span><strong>{t("annotations")}</strong><small>{t("marksAndNotes")}</small></span>
                 <b>02</b>
               </div>
               <div className="dashboard-flow-card knowledge-card">
                 <span className="dashboard-flow-icon"><Network size={17}/></span>
-                <span><strong>Connected knowledge</strong><small>Tags &amp; backlinks</small></span>
+                <span><strong>{t("connectedKnowledge")}</strong><small>{t("tagsAndBacklinks")}</small></span>
                 <b>03</b>
               </div>
-              <span className="dashboard-visual-caption">READ <i/> ANNOTATE <i/> CONNECT</span>
+              <span className="dashboard-visual-caption">{t("readAnnotateConnect")}</span>
             </div>
           </section>
           <section className="dashboard-metrics" aria-label="Library overview">
-            <div><strong>{files.length}</strong><span>Sources</span></div>
-            <div><strong>{Object.values(pinsByFile).reduce((total, items) => total + items.length, 0)}</strong><span>Numbered pins</span></div>
-            <div><strong>{Object.values(marksByFile).reduce((total, items) => total + items.length, 0)}</strong><span>Annotations</span></div>
-            <div><strong>{knowledgeIndex.tags.length}</strong><span>Topics</span></div>
+            <div><strong>{files.length}</strong><span>{t("sources")}</span></div>
+            <div><strong>{Object.values(pinsByFile).reduce((total, items) => total + items.length, 0)}</strong><span>{t("numberedPins")}</span></div>
+            <div><strong>{Object.values(marksByFile).reduce((total, items) => total + items.length, 0)}</strong><span>{t("annotations")}</span></div>
+            <div><strong>{knowledgeIndex.tags.length}</strong><span>{t("topics")}</span></div>
           </section>
 
-          <nav className="workspace-nav" aria-label="Workspace">
+          <nav className="workspace-nav" aria-label={t("workspace")}>
             <button type="button" className={mode === "library" ? "workspace-nav-item active" : "workspace-nav-item"} onClick={() => setMode("library")}>
               <BookOpen size={15}/> {t("library")} <span>{files.length}</span>
             </button>
             <button type="button" className="workspace-nav-item" onClick={() => { setMode("knowledge"); setSelectedTag(null); }}>
-              <Network size={15}/> {t("knowledge")} <span>{knowledgeIndex.tags.length} tags</span>
+              <Network size={15}/> {t("knowledge")} <span>{t("tagsCount").replace("{count}", String(knowledgeIndex.tags.length))}</span>
             </button>
           </nav>
 
@@ -1822,16 +1820,16 @@ function App() {
 
           <section className="library-section">
             <div className="section-heading">
-              <div><h2>Your PDFs</h2><p>{files.length} {files.length === 1 ? "document" : "documents"}</p></div>
+              <div><h2>{t("yourPdfs")}</h2><p>{t("documentCount").replace("{count}", String(files.length)).replace("{plural}", files.length === 1 ? "" : "s")}</p></div>
             </div>
             <div className="folder-browser" aria-label="PDF folders">
               <div className="folder-browser-toolbar">
-                <div><strong>Folders</strong><small>Organise books into nested folders.</small></div>
-                <button type="button" className="quiet-button" onClick={createPdfFolder}><Plus size={14}/> New folder</button>
+                <div><strong>{t("folders")}</strong><small>{t("organiseBooks")}</small></div>
+                <button type="button" className="quiet-button" onClick={createPdfFolder}><Plus size={14}/> {t("newFolder")}</button>
               </div>
               <div className="folder-navigation">
-                <button type="button" className={selectedPdfFolderId === null ? "active" : ""} onClick={() => setSelectedPdfFolderId(null)}>All PDFs</button>
-                {selectedPdfFolderId === UNFILED_FOLDER_ID && <button type="button" className="active" onClick={() => setSelectedPdfFolderId(UNFILED_FOLDER_ID)}>Unfiled</button>}
+                <button type="button" className={selectedPdfFolderId === null ? "active" : ""} onClick={() => setSelectedPdfFolderId(null)}>{t("allPdfs")}</button>
+                {selectedPdfFolderId === UNFILED_FOLDER_ID && <button type="button" className="active" onClick={() => setSelectedPdfFolderId(UNFILED_FOLDER_ID)}>{t("unfiled")}</button>}
                 {getFolderPath(pdfFolderState.folders, selectedPdfFolderId === UNFILED_FOLDER_ID ? null : selectedPdfFolderId).map(folder => (
                   <React.Fragment key={folder.id}><span>/</span><button type="button" className={selectedPdfFolderId === folder.id ? "active" : ""} onClick={() => setSelectedPdfFolderId(folder.id)}>{folder.name}</button></React.Fragment>
                 ))}
@@ -1847,10 +1845,10 @@ function App() {
                       <button type="button" className="folder-card-open" onClick={() => setSelectedPdfFolderId(folder.id)}>
                         <FolderOpen size={18}/>
                         <strong>{folder.name}</strong>
-                        <small>{files.filter(file => pdfFolderState.assignments[file.id] === folder.id).length} PDFs · {pdfFolderState.folders.filter(item => item.parentId === folder.id).length} subfolders</small>
+                        <small>{t("pdfsAndSubfolders").replace("{pdfs}", String(files.filter(file => pdfFolderState.assignments[file.id] === folder.id).length)).replace("{folders}", String(pdfFolderState.folders.filter(item => item.parentId === folder.id).length))}</small>
                       </button>
                       <details className="folder-card-actions">
-                        <summary aria-label={"Actions for " + folder.name} title="Folder actions"><MoreVertical size={15}/></summary>
+                        <summary aria-label={t("folderActions") + ": " + folder.name} title={t("folderActions")}><MoreVertical size={15}/></summary>
                         <div className="folder-card-menu">
                           <button type="button" onClick={() => renamePdfFolder(folder)}><Pencil size={13}/> Rename</button>
                           <button type="button" className="document-card-menu-danger" onClick={() => deletePdfFolder(folder)}><Trash2 size={13}/> Delete folder</button>
@@ -1863,34 +1861,34 @@ function App() {
             </div>
             <div className="search-field document-search">
               <Search size={17}/>
-              <input value={documentQuery} onChange={event => setDocumentQuery(event.target.value)} placeholder="Find a PDF by filename…"/>
+              <input value={documentQuery} onChange={event => setDocumentQuery(event.target.value)} placeholder={t("findPdf")}/>
             </div>
 
-            {!ready ? <div className="empty-state">Loading your local library…</div> :
+            {!ready ? <div className="empty-state">{t("loadingLocalLibrary")}</div> :
               filteredFiles.length ? (
                 <div className="document-grid">
                   {filteredFiles.map(file => (
                     <article key={file.id} className="document-card">
-                      <button type="button" className="document-card-open" onClick={() => openDocument(file)} aria-label={"Open " + file.name}>
+                      <button type="button" className="document-card-open" onClick={() => openDocument(file)} aria-label={t("openFile").replace("{name}", file.name)}>
                         <span className="document-icon"><FileText size={20}/></span>
                         <strong>{file.name}</strong>
-                        <span>{(pinsByFile[file.id] ?? []).length} pins · {(marksByFile[file.id] ?? []).length} annotations</span>
+                        <span>{t("pinAndAnnotationCounts").replace("{pins}", String((pinsByFile[file.id] ?? []).length)).replace("{marks}", String((marksByFile[file.id] ?? []).length))}</span>
                       </button>
                       <details className="document-card-menu">
-                        <summary aria-label={"More actions for " + file.name} title="More actions"><MoreVertical size={17}/></summary>
+                        <summary aria-label={"More actions for " + file.name} title={t("moreActions")}><MoreVertical size={17}/></summary>
                         <div className="document-card-menu-panel">
-                          <button type="button" onClick={() => openDocument(file)}><BookOpen size={14}/> Open</button>
-                          <button type="button" onClick={() => void exportOriginalPDF(file)}><Download size={14}/> Export original PDF</button>
-                          <button type="button" onClick={createPdfFolder}><FolderOpen size={14}/> New folder here</button>
-                          <label className="document-card-menu-folder"><span>Move to folder</span>
+                          <button type="button" onClick={() => openDocument(file)}><BookOpen size={14}/> {t("open")}</button>
+                          <button type="button" onClick={() => void exportOriginalPDF(file)}><Download size={14}/> {t("exportOriginalPdf")}</button>
+                          <button type="button" onClick={createPdfFolder}><FolderOpen size={14}/> {t("newFolderHerePdf")}</button>
+                          <label className="document-card-menu-folder"><span>{t("moveToFolder")}</span>
                             <select aria-label={"Move " + file.name + " to folder"} value={pdfFolderState.assignments[file.id] || ""}
                               onChange={event => movePdfToFolder(file.id, event.target.value)}>
-                              <option value="">Unfiled</option>
+                              <option value="">{t("unfiled")}</option>
                               {pdfFolderOptions.map(option => <option key={option.folder.id} value={option.folder.id}>{option.path.join(" / ")}</option>)}
                             </select>
                           </label>
                           {(file.id.startsWith("native:") || file.id.startsWith("local:")) &&
-                            <button type="button" className="document-card-menu-danger" onClick={() => void removePDF(file)}><Trash2 size={14}/> Remove from library</button>}
+                            <button type="button" className="document-card-menu-danger" onClick={() => void removePDF(file)}><Trash2 size={14}/> {t("removeFromLibrary")}</button>}
                         </div>
                       </details>
                     </article>
@@ -1900,12 +1898,12 @@ function App() {
                 <div className="library-empty-state">
                   <div className="library-empty-icon"><FileText size={23}/></div>
                   <div className="library-empty-copy">
-                    <strong>{files.length ? "No PDFs match this search." : "Start with a source PDF."}</strong>
-                    <span>{files.length ? "Try another filename or clear the search." : "Add a book or paper to begin annotating pages, creating notes and connecting ideas."}</span>
+                    <strong>{files.length ? t("noPdfsSearch") : t("startWithPdf")}</strong>
+                    <span>{files.length ? t("tryAnotherFilename") : t("addBookDescription")}</span>
                   </div>
                   {!files.length && (
                     <label className="empty-upload-button">
-                      <Upload size={15}/> Upload your first PDF
+                      <Upload size={15}/> {t("uploadFirstPdf")}
                       <input type="file" accept="application/pdf,.pdf" multiple hidden disabled={!ready || uploading} onChange={event => void uploadPDFs(event)}/>
                     </label>
                   )}
@@ -1916,12 +1914,12 @@ function App() {
 
           <section className="library-section pin-search-section">
             <div className="section-heading">
-              <div><h2>Search your knowledge</h2><p>Find numbered pins, standalone notes, PDF text snippets and hashtags across every source.</p></div>
+              <div><h2>{t("searchYourKnowledge")}</h2><p>{t("searchKnowledgeDescription")}</p></div>
             </div>
             <div className="search-field">
               <Search size={17}/>
-              <input value={noteQuery} onChange={event => setNoteQuery(event.target.value)} placeholder="Search Arabic or English notes and annotations…"/>
-              {noteQuery && <button type="button" onClick={() => setNoteQuery("")} aria-label="Clear search"><X size={15}/></button>}
+              <input value={noteQuery} onChange={event => setNoteQuery(event.target.value)} placeholder={t("searchNotesAndAnnotations")}/>
+              {noteQuery && <button type="button" onClick={() => setNoteQuery("")} aria-label={t("clearSearch")}><X size={15}/></button>}
             </div>
             {noteQuery.trim() && (
               <div className="pin-search-results">
@@ -1929,7 +1927,7 @@ function App() {
                   <button key={result.fileId + ":" + result.pin.id} type="button" className="pin-result" onClick={() => openSearchResult(result.fileId, result.pin)}>
                     <span className="pin-result-number">{result.pin.number}</span>
                     <span className="pin-result-copy">
-                      <strong>{result.pin.noteTitle || "Pin " + result.pin.number}</strong>
+                      <strong>{result.pin.noteTitle || t("pinTitle").replace("{number}", String(result.pin.number))}</strong>
                       <small>{result.fileName} · page {result.pin.page}</small>
                       {result.pin.noteContent && <span>{legacyHtmlToText(result.pin.noteContent).slice(0, 180)}</span>}
                     </span>
@@ -1939,8 +1937,8 @@ function App() {
                   <button key={result.fileId + ":mark:" + result.mark.id} type="button" className="pin-result" onClick={() => openMarkSearchResult(result.fileId, result.mark)}>
                     <span className="pin-result-number">✎</span>
                     <span className="pin-result-copy">
-                      <strong>{result.mark.text || (result.mark.symbol ? result.mark.symbol + " annotation" : result.mark.type + " annotation")}</strong>
-                      <small>{result.fileName} · page {result.mark.page} · PDF annotation</small>
+                      <strong>{result.mark.text || (result.mark.symbol ? result.mark.symbol + " " + t("annotationSuffix") : result.mark.type + " " + t("annotationSuffix"))}</strong>
+                      <small>{result.fileName} · {t("page")} {result.mark.page} · {t("pdfAnnotation")}</small>
                     </span>
                   </button>
                 ))}
@@ -1948,24 +1946,24 @@ function App() {
                   <button key={"standalone:" + note.id} type="button" className="pin-result" onClick={() => openStandaloneNote(note.id)}>
                     <span className="pin-result-number"><BookOpen size={15}/></span>
                     <span className="pin-result-copy">
-                      <strong>{note.title || "Untitled note"}</strong>
-                      <small>Standalone knowledge note</small>
+                      <strong>{note.title || t("untitledNote")}</strong>
+                      <small>{t("standaloneKnowledgeNote")}</small>
                       <span>{legacyHtmlToText(note.content).slice(0, 160)}</span>
                     </span>
                   </button>
                 ))}
                 {knowledgeIndex.tags.filter(item => normalizeSearchText(item.tag).includes(normalizeSearchText(noteQuery))).map(item => (
                   <button key={"tag:" + item.normalized} type="button" className="knowledge-tag-search-result" onClick={() => openKnowledgeTag(item.tag)}>
-                    <span><Hash size={14}/>{item.tag}</span><small>{item.count} occurrence{item.count === 1 ? "" : "s"}</small>
+                    <span><Hash size={14}/>{item.tag}</span><small>{t("occurrencesCount").replace("{count}", String(item.count)).replace("{plural}", item.count === 1 ? "" : "s")}</small>
                   </button>
                 ))}
-                {!pinResults.length && !markResults.length && !noteResults.length && !knowledgeIndex.tags.some(item => normalizeSearchText(item.tag).includes(normalizeSearchText(noteQuery))) && <div className="empty-state compact">No notes, snippets or tags match this search.</div>}
+                {!pinResults.length && !markResults.length && !noteResults.length && !knowledgeIndex.tags.some(item => normalizeSearchText(item.tag).includes(normalizeSearchText(noteQuery))) && <div className="empty-state compact">{t("noSearchMatches")}</div>}
               </div>
             )}
           </section>
 
           <footer className="library-footer">
-            {isNativeDesktop() ? "Library folder: " + (libraryRoot ?? "") + " · PDFs and study data are stored locally." : "PDF files are kept in their original form. Search covers pin notes and annotations, never the words printed on a PDF page."}
+            {isNativeDesktop() ? t("nativeLibraryFooter").replace("{path}", libraryRoot ?? "") : t("browserLibraryFooter")}
           </footer>
         </section>
         )
@@ -2012,25 +2010,25 @@ function App() {
             onSubmit={event => { event.preventDefault(); commitFolderDialog(); }}>
             <header className="folder-action-header">
               <div>
-                <span className="note-field-label">{folderDialog.scope === "pdf" ? "PDF LIBRARY" : "KNOWLEDGE NOTES"}</span>
-                <h2 id="folder-action-heading">{folderDialog.action === "create" ? "Create folder" : folderDialog.action === "rename" ? "Rename folder" : "Delete folder?"}</h2>
+                <span className="note-field-label">{folderDialog.scope === "pdf" ? t("pdfLibrary") : t("knowledgeNotes")}</span>
+                <h2 id="folder-action-heading">{folderDialog.action === "create" ? t("createFolder") : folderDialog.action === "rename" ? t("renameFolder") : t("deleteFolderQuestion")}</h2>
               </div>
-              <button type="button" className="icon-button" onClick={() => setFolderDialog(null)} aria-label="Close"><X size={18}/></button>
+              <button type="button" className="icon-button" onClick={() => setFolderDialog(null)} aria-label={t("close")}><X size={18}/></button>
             </header>
             {folderDialog.action === "delete" ? (
               <p className="folder-action-description">
-                Delete <strong>{folderDialog.folder?.name}</strong>? Its items and subfolders will be moved to the parent folder. No PDFs or note content will be deleted.
+                {t("deleteFolderDescription").replace(language === "ar" ? "هذا المجلد" : "this folder", folderDialog.folder?.name || t("thisFolder"))}
               </p>
             ) : (
               <label className="folder-action-field">
-                <span className="note-field-label">FOLDER NAME</span>
-                <input autoFocus maxLength={100} value={folderDialog.name} onChange={event => setFolderDialog(current => current ? { ...current, name: event.target.value } : current)} placeholder="e.g. Foundations"/>
+                <span className="note-field-label">{t("folderName")}</span>
+                <input autoFocus maxLength={100} value={folderDialog.name} onChange={event => setFolderDialog(current => current ? { ...current, name: event.target.value } : current)} placeholder={t("folderNamePlaceholder")}/>
               </label>
             )}
             <footer className="folder-action-footer">
-              <button type="button" className="quiet-button" onClick={() => setFolderDialog(null)}>Cancel</button>
+              <button type="button" className="quiet-button" onClick={() => setFolderDialog(null)}>{t("cancel")}</button>
               <button type="submit" className={folderDialog.action === "delete" ? "danger-button" : "primary-button"}>
-                {folderDialog.action === "delete" ? <><Trash2 size={14}/> Delete folder</> : folderDialog.action === "rename" ? <><Save size={14}/> Save changes</> : <><Plus size={14}/> Create folder</>}
+                {folderDialog.action === "delete" ? <><Trash2 size={14}/> Delete folder</> : folderDialog.action === "rename" ? <><Save size={14}/> {t("saveChanges")}</> : <><Plus size={14}/> Create folder</>}
               </button>
             </footer>
           </form>
@@ -2043,35 +2041,35 @@ function App() {
             <header className="pin-note-header">
               <div className="pin-note-badge"><MapPin size={15}/>{activePin.number}</div>
               <div className="pin-note-heading-copy">
-                <span>PDF NOTE · PAGE {activePin.page}</span>
-                <h2 id="pin-note-heading">{dialog.mode === "view" ? (activePin.noteTitle || "Pin " + activePin.number) : "Edit pin note"}</h2>
+                <span>{t("pdfNotePage").replace("{page}", String(activePin.page))}</span>
+                <h2 id="pin-note-heading">{dialog.mode === "view" ? (activePin.noteTitle || "Pin " + activePin.number) : t("editPinNote")}</h2>
               </div>
-              <button type="button" className="icon-button" onClick={dialog.mode === "edit" ? cancelPinEditor : closeDialog} title="Close"><X size={18}/></button>
+              <button type="button" className="icon-button" onClick={dialog.mode === "edit" ? cancelPinEditor : closeDialog} title={t("close")}><X size={18}/></button>
             </header>
 
             {dialog.mode === "view" ? (
               <>
                 {activePin.noteContent.trim()
                   ? <RichTextEditor language={language} value={activePin.noteContent} editable={false} className="pin-rich-note" pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference} onNavigateNote={openStandaloneNote} tagOptions={knowledgeIndex.tags}/>
-                  : <div className="pin-note-readonly note-empty">This pin has no note yet.</div>}
+                  : <div className="pin-note-readonly note-empty">{t("pinHasNoNote")}</div>}
                 <footer className="pin-note-actions">
                   <span/>
-                  <button type="button" className="primary-button" onClick={() => openPinEditor(dialog.fileId, activePin)}><Pencil size={14}/> Edit note</button>
+                  <button type="button" className="primary-button" onClick={() => openPinEditor(dialog.fileId, activePin)}><Pencil size={14}/> {t("editNote")}</button>
                 </footer>
               </>
             ) : (
               <>
-                <label className="note-field-label">TITLE</label>
+                <label className="note-field-label">{t("title")}</label>
                 <input className="pin-title-input" value={draftTitle} onChange={event => setDraftTitle(event.target.value)} placeholder={"Pin " + activePin.number}/>
-                <label className="note-field-label">NOTE</label>
+                <label className="note-field-label">{t("note")}</label>
                 <RichTextEditor language={language} value={draftContent} editable={true} onChange={setDraftContent}
-                  placeholder="Write the explanation or reminder for this page…" className="pin-rich-note pin-rich-note-edit"
+                  placeholder={t("writePinNote")} className="pin-rich-note pin-rich-note-edit"
                   pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference} onNavigateNote={openStandaloneNote} tagOptions={knowledgeIndex.tags}/>
                 <footer className="pin-note-actions">
-                  <button type="button" className="danger-text-button" onClick={dialog.isNew ? cancelPinEditor : deletePin}><Trash2 size={14}/> {dialog.isNew ? "Discard pin" : "Delete pin"}</button>
+                  <button type="button" className="danger-text-button" onClick={dialog.isNew ? cancelPinEditor : deletePin}><Trash2 size={14}/> {dialog.isNew ? t("discardPin") : t("deletePin")}</button>
                   <span/>
-                  <button type="button" className="quiet-button" onClick={cancelPinEditor}>Cancel</button>
-                  <button type="button" className="primary-button" onClick={savePinNote}><Save size={14}/> Save note</button>
+                  <button type="button" className="quiet-button" onClick={cancelPinEditor}>{t("cancel")}</button>
+                  <button type="button" className="primary-button" onClick={savePinNote}><Save size={14}/> {t("saveNote")}</button>
                 </footer>
               </>
             )}
