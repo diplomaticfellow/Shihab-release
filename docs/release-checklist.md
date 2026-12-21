@@ -22,7 +22,7 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [x] Range-based PDF opening and virtualized long-document reader.
 - [x] Multi-file PDF selection and sequential bounded import.
 - [x] Native PDF upload now uses raw binary IPC rather than JSON number arrays.
-- [x] Trackpad pinch-to-zoom wired at the reader level for every PDF; physical hardware verification remains outstanding.
+- [x] Ctrl+wheel zoom is routed to the PDF reader; ordinary scrolling remains unchanged.
 - [x] Nested PDF folders and separate nested standalone-note folders.
 - [x] Single-folder membership, Unfiled state, move/rename/delete actions and folder-safe deletion semantics.
 - [x] Folder trees and assignments included in portable backup/restore.
@@ -45,7 +45,7 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [ ] Install, upgrade, uninstall and reinstall on real Windows 10/11 machines.
 - [ ] Offline startup, WebView2 runtime, display scaling, folder permissions and local persistence.
 - [ ] Import one PDF and multiple PDFs; test large books, progress, failure cleanup and original-file preservation.
-- [ ] Verify touchpad pinch zoom on physical Windows Precision Touchpad hardware, including pointer-anchored zoom and no browser-level zoom.
+- [ ] Verify Ctrl+mouse-wheel and Ctrl+two-finger trackpad scrolling zoom only the PDF on physical Windows hardware.
 - [ ] Verify PDF folder navigation, nested folders, move operations and folder deletion.
 - [ ] Verify standalone-note folder navigation and folder deletion.
 - [ ] Export and restore backups containing nested folders, PDFs, annotations, pins and linked notes.
