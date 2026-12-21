@@ -25,6 +25,7 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [x] Ctrl+wheel zoom is routed to the PDF reader; ordinary scrolling remains unchanged.
 - [x] Nested PDF folders and separate nested standalone-note folders.
 - [x] Single-folder membership, Unfiled state, move/rename/delete actions and folder-safe deletion semantics.
+- [x] In-app create/rename/delete folder dialogs; no native browser prompt popups for folder management.
 - [x] Folder trees and assignments included in portable backup/restore.
 - [x] Portable library backup/restore and standalone Markdown export.
 - [x] NSIS and MSI installer targets declared in Tauri configuration.
