@@ -1,3 +1,4 @@
+mod drive;
 mod sync_engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -31,11 +32,12 @@ struct StoragePreferences {
     mode: String,
     local_library_root: Option<String>,
     drive_cache_root: Option<String>,
+    drive_folder_id: Option<String>,
 }
 
 impl Default for StoragePreferences {
     fn default() -> Self {
-        Self { mode: "local".to_string(), local_library_root: None, drive_cache_root: None }
+        Self { mode: "local".to_string(), local_library_root: None, drive_cache_root: None, drive_folder_id: None }
     }
 }
 
@@ -45,6 +47,7 @@ struct StorageSettingsView {
     mode: String,
     local_library_root: Option<String>,
     drive_cache_root: Option<String>,
+    drive_folder_id: Option<String>,
     active_library_root: Option<String>,
     drive_connected: bool,
 }
@@ -275,17 +278,57 @@ fn get_library_root(app: AppHandle) -> Result<Option<String>, String> {
     Ok(read_root(&app)?.map(|path| path.to_string_lossy().to_string()))
 }
 
-#[tauri::command]
-fn get_storage_settings(app: AppHandle) -> Result<StorageSettingsView, String> {
-    let preferences = read_storage_preferences(&app)?;
-    let active = read_root(&app)?.map(|path| path.to_string_lossy().to_string());
+fn storage_settings_view(app: &AppHandle) -> Result<StorageSettingsView, String> {
+    let preferences = read_storage_preferences(app)?;
+    let active = read_root(app)?.map(|path| path.to_string_lossy().to_string());
     Ok(StorageSettingsView {
         mode: preferences.mode,
         local_library_root: preferences.local_library_root,
         drive_cache_root: preferences.drive_cache_root,
+        drive_folder_id: preferences.drive_folder_id,
         active_library_root: active,
-        drive_connected: false,
+        drive_connected: drive::has_refresh_token(),
     })
+}
+
+#[tauri::command]
+fn get_storage_settings(app: AppHandle) -> Result<StorageSettingsView, String> {
+    storage_settings_view(&app)
+}
+
+#[tauri::command]
+async fn connect_google_drive(app: AppHandle) -> Result<StorageSettingsView, String> {
+    let client_id = include_str!("../google-oauth-client-id.txt").trim().to_string();
+    if client_id.is_empty() {
+        return Err("Google Drive is not configured for this Shihab build. The owner must add the public Desktop OAuth Client ID first.".to_string());
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let connection = drive::connect(&client_id)?;
+        let mut preferences = read_storage_preferences(&app)?;
+        preferences.drive_folder_id = Some(connection.folder_id);
+        if preferences.drive_cache_root.is_none() {
+            preferences.drive_cache_root = preferences.local_library_root.clone();
+        }
+        write_storage_preferences(&app, &preferences)?;
+        storage_settings_view(&app)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn disconnect_google_drive(app: AppHandle) -> Result<StorageSettingsView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        drive::disconnect()?;
+        let mut preferences = read_storage_preferences(&app)?;
+        preferences.mode = "local".to_string();
+        preferences.drive_folder_id = None;
+        write_storage_preferences(&app, &preferences)?;
+        storage_settings_view(&app)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -807,6 +850,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_library_root,
             get_storage_settings,
+            connect_google_drive,
+            disconnect_google_drive,
             set_library_root,
             list_library_documents,
             delete_library_document,
