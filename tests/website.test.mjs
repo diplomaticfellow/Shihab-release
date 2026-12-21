@@ -26,7 +26,7 @@ test("the public site includes social metadata, a branded 404 page and crawler i
   assert.match(notFound, /Page not found/);
   assert.match(notFound, /noindex/);
   assert.match(robots, /User-agent: \*/);
-  assert.match(robots, /Allow: \/);
+  assert.ok(robots.includes("Allow: /"));
 });
 
 test("the privacy page describes current storage accurately", () => {
