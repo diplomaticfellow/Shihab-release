@@ -238,7 +238,7 @@ function App() {
           if (!root) { setReady(true); return; }
           setChoosingLibrary(true);
           const [restored, storedNotes] = await Promise.all([hydrateNativeLibrary(), loadNativeNotes()]);
-          if (cancelled) { Object.values(restored.urls).forEach(URL.revokeObjectURL); return; }
+          if (cancelled) return;
           setLibraryRoot(root);
           setNotes(sanitizeStandaloneNotes(storedNotes));
           setFiles(restored.files);
