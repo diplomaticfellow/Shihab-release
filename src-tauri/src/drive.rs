@@ -1,11 +1,13 @@
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use keyring::{Entry, Error as KeyringError};
-use reqwest::blocking::Client;
+use reqwest::blocking::{Body, Client};
+use reqwest::header::LOCATION;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
-    io::{Read, Write},
+    fs::{self, File},
+    io::{Cursor, Read, Seek, SeekFrom, Write},
     net::{TcpListener, TcpStream},
     thread,
     time::{Duration, Instant},
@@ -42,17 +44,247 @@ struct OAuthTokenResponse {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct DriveFileList {
     files: Vec<DriveFile>,
     next_page_token: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct DriveFile {
     id: String,
     name: String,
     mime_type: Option<String>,
     app_properties: Option<Value>,
+}
+
+#[derive(Debug, Clone)]
+pub struct RemoteDriveFile {
+    pub id: String,
+    pub name: String,
+    pub app_properties: Value,
+}
+
+/// Authenticated Drive API session. Access tokens are kept only in memory;
+/// refresh tokens remain in Windows Credential Manager.
+pub struct DriveSession {
+    client: Client,
+    access_token: String,
+    pub library_folder_id: String,
+}
+
+impl DriveSession {
+    pub fn new(library_folder_id: &str) -> Result<Self, String> {
+        if library_folder_id.trim().is_empty() {
+            return Err("The Shihab Library Drive folder has not been configured.".into());
+        }
+        let client = http_client()?;
+        let access_token = refresh_access_token(&client)?;
+        Ok(Self {
+            client,
+            access_token,
+            library_folder_id: library_folder_id.to_string(),
+        })
+    }
+
+    fn list_query(&self, query: &str) -> Result<Vec<DriveFile>, String> {
+        let mut files = Vec::new();
+        let mut page_token: Option<String> = None;
+        loop {
+            let mut params = vec![
+                ("q", query.to_string()),
+                ("pageSize", "1000".to_string()),
+                ("fields", "nextPageToken,files(id,name,mimeType,appProperties)".to_string()),
+                ("supportsAllDrives", "true".to_string()),
+                ("includeItemsFromAllDrives", "true".to_string()),
+            ];
+            if let Some(token) = page_token.as_ref() {
+                params.push(("pageToken", token.clone()));
+            }
+            let response = self.client.get(format!("{DRIVE_API}/files"))
+                .bearer_auth(&self.access_token)
+                .query(&params)
+                .send()
+                .map_err(|error| format!("Could not list Shihab files in Google Drive: {error}"))?;
+            if !response.status().is_success() {
+                return Err(google_error(response, "Could not list Shihab files in Google Drive"));
+            }
+            let listing: DriveFileList = response.json()
+                .map_err(|error| format!("Google Drive returned an invalid file listing: {error}"))?;
+            files.extend(listing.files);
+            page_token = listing.next_page_token;
+            if page_token.is_none() { break; }
+        }
+        Ok(files)
+    }
+
+    pub fn ensure_child_folder(&self, parent_id: &str, name: &str, role: &str) -> Result<String, String> {
+        if name.contains("'") {
+            return Err("Invalid Google Drive folder name.".into());
+        }
+        let query = format!(
+            "name = '{name}' and mimeType = '{ROOT_FOLDER_MIME}' and '{parent_id}' in parents and trashed = false and appProperties has {{ key='shihabApp' and value='shihab' }} and appProperties has {{ key='shihabRole' and value='{role}' }}"
+        );
+        let matches = self.list_query(&query)?;
+        if matches.len() > 1 {
+            return Err(format!("More than one Shihab {name} folder exists in Google Drive. Resolve the duplicates before syncing."));
+        }
+        if let Some(folder) = matches.first() {
+            return Ok(folder.id.clone());
+        }
+        let response = self.client.post(format!("{DRIVE_API}/files"))
+            .bearer_auth(&self.access_token)
+            .query(&[("fields", "id,name,mimeType,appProperties")])
+            .json(&json!({
+                "name": name,
+                "mimeType": ROOT_FOLDER_MIME,
+                "parents": [parent_id],
+                "appProperties": {
+                    "shihabApp": "shihab",
+                    "shihabRole": role,
+                    "shihabSchema": "1"
+                }
+            }))
+            .send()
+            .map_err(|error| format!("Could not create the Shihab {name} folder: {error}"))?;
+        if !response.status().is_success() {
+            return Err(google_error(response, &format!("Could not create the Shihab {name} folder")));
+        }
+        let folder: DriveFile = response.json()
+            .map_err(|error| format!("Google Drive returned invalid {name} folder metadata: {error}"))?;
+        Ok(folder.id)
+    }
+
+    pub fn list_role_files(&self, parent_id: &str, role: &str) -> Result<Vec<RemoteDriveFile>, String> {
+        let query = format!(
+            "'{parent_id}' in parents and trashed = false and appProperties has {{ key='shihabApp' and value='shihab' }} and appProperties has {{ key='shihabRole' and value='{role}' }}"
+        );
+        Ok(self.list_query(&query)?.into_iter().map(|file| RemoteDriveFile {
+            id: file.id,
+            name: file.name,
+            app_properties: file.app_properties.unwrap_or(Value::Null),
+        }).collect())
+    }
+
+    /// Creates a Drive resumable-upload session and streams the reader as one
+    /// bounded-memory request. If interrupted, no revision event is published;
+    /// the next sync can retry the content object without losing local data.
+    pub fn upload_reader<R: Read + Send + 'static>(
+        &self,
+        parent_id: &str,
+        name: &str,
+        mime_type: &str,
+        app_properties: Value,
+        content_length: u64,
+        reader: R,
+    ) -> Result<String, String> {
+        if content_length == 0 {
+            return Err("Shihab does not upload empty content objects.".into());
+        }
+        let metadata = json!({
+            "name": name,
+            "mimeType": mime_type,
+            "parents": [parent_id],
+            "appProperties": app_properties
+        });
+        let initiate = self.client.post(format!("{DRIVE_UPLOAD_API}/files"))
+            .bearer_auth(&self.access_token)
+            .query(&[("uploadType", "resumable"), ("fields", "id,name,mimeType,appProperties")])
+            .header("X-Upload-Content-Type", mime_type)
+            .header("X-Upload-Content-Length", content_length.to_string())
+            .json(&metadata)
+            .send()
+            .map_err(|error| format!("Could not start a Google Drive upload: {error}"))?;
+        if !initiate.status().is_success() {
+            return Err(google_error(initiate, "Google Drive rejected the upload request"));
+        }
+        let location = initiate.headers().get(LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .ok_or_else(|| "Google Drive did not return a resumable upload URL.".to_string())?
+            .to_string();
+
+        let final_byte = content_length - 1;
+        let body = Body::new(reader);
+        let uploaded = self.client.put(location)
+            .header("Content-Type", mime_type)
+            .header("Content-Length", content_length.to_string())
+            .header("Content-Range", format!("bytes 0-{final_byte}/{content_length}"))
+            .body(body)
+            .send()
+            .map_err(|error| format!("The Google Drive upload was interrupted: {error}"))?;
+        if !uploaded.status().is_success() {
+            return Err(google_error(uploaded, "Google Drive could not finish the upload"));
+        }
+        let file: DriveFile = uploaded.json()
+            .map_err(|error| format!("Google Drive returned invalid uploaded-file metadata: {error}"))?;
+        Ok(file.id)
+    }
+
+    pub fn upload_bytes(
+        &self,
+        parent_id: &str,
+        name: &str,
+        mime_type: &str,
+        app_properties: Value,
+        bytes: Vec<u8>,
+    ) -> Result<String, String> {
+        let length = bytes.len() as u64;
+        self.upload_reader(parent_id, name, mime_type, app_properties, length, Cursor::new(bytes))
+    }
+
+    pub fn download_bytes(&self, file_id: &str) -> Result<Vec<u8>, String> {
+        let response = self.client.get(format!("{DRIVE_API}/files/{file_id}"))
+            .bearer_auth(&self.access_token)
+            .query(&[("alt", "media")])
+            .send()
+            .map_err(|error| format!("Could not download a Shihab revision from Google Drive: {error}"))?;
+        if !response.status().is_success() {
+            return Err(google_error(response, "Google Drive could not download a Shihab revision"));
+        }
+        response.bytes().map(|bytes| bytes.to_vec())
+            .map_err(|error| format!("Could not read the downloaded Shihab revision: {error}"))
+    }
+
+    pub fn download_verified(
+        &self,
+        file_id: &str,
+        destination: &std::path::Path,
+        expected_sha256: &str,
+    ) -> Result<(), String> {
+        let parent = destination.parent().ok_or_else(|| "Invalid download destination.".to_string())?;
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        let response = self.client.get(format!("{DRIVE_API}/files/{file_id}"))
+            .bearer_auth(&self.access_token)
+            .query(&[("alt", "media")])
+            .send()
+            .map_err(|error| format!("Could not download a Shihab file from Google Drive: {error}"))?;
+        if !response.status().is_success() {
+            return Err(google_error(response, "Google Drive could not download a Shihab file"));
+        }
+        let mut response = response;
+        let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|error| error.to_string())?;
+        std::io::copy(&mut response, &mut temp).map_err(|error| format!("Could not save the downloaded file: {error}"))?;
+        temp.flush().map_err(|error| error.to_string())?;
+        let actual = hash_path(temp.path())?;
+        if actual != expected_sha256 {
+            return Err("The downloaded file failed its SHA-256 integrity check. The existing local copy was left untouched.".into());
+        }
+        temp.persist(destination).map_err(|error| error.error.to_string())?;
+        Ok(())
+    }
+}
+
+fn hash_path(path: &std::path::Path) -> Result<String, String> {
+    let mut file = File::open(path).map_err(|error| error.to_string())?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0_u8; 128 * 1024];
+    loop {
+        let read = file.read(&mut buffer).map_err(|error| error.to_string())?;
+        if read == 0 { break; }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 fn token_entry() -> Result<Entry, String> {
@@ -281,7 +513,7 @@ fn refresh_access_token(client: &Client) -> Result<String, String> {
 }
 
 fn find_or_create_library_folder(client: &Client, access_token: &str) -> Result<String, String> {
-    let query = "name = 'Shihab Library' and mimeType = 'application/vnd.google-apps.folder' and 'root' in parents and trashed = false and appProperties has { key='shihabApp' and value='shihab' }";
+    let query = "name = 'Shihab Library' and mimeType = 'application/vnd.google-apps.folder' and 'root' in parents and trashed = false and appProperties has { key='shihabApp' and value='shihab' } and appProperties has { key='shihabRole' and value='library-root' }";
     let response = client.get(format!("{DRIVE_API}/files"))
         .bearer_auth(access_token)
         .query(&[

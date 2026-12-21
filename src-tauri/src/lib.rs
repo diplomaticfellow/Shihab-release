@@ -1,4 +1,5 @@
 mod drive;
+mod drive_sync;
 mod sync_engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -327,6 +328,26 @@ async fn disconnect_google_drive(app: AppHandle) -> Result<StorageSettingsView, 
         preferences.drive_folder_id = None;
         write_storage_preferences(&app, &preferences)?;
         storage_settings_view(&app)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn sync_google_drive(app: AppHandle) -> Result<drive_sync::DriveSyncSummary, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut preferences = read_storage_preferences(&app)?;
+        if !drive::has_refresh_token() {
+            return Err("Connect a Google account before syncing this library.".to_string());
+        }
+        let folder_id = preferences.drive_folder_id.clone()
+            .ok_or_else(|| "The Shihab Library Drive folder has not been created. Connect Google Drive again.".to_string())?;
+        let root = library_root(&app)?;
+        let summary = drive_sync::sync_library(&root, &folder_id)?;
+        preferences.mode = "drive".to_string();
+        preferences.drive_cache_root = Some(root.to_string_lossy().to_string());
+        write_storage_preferences(&app, &preferences)?;
+        Ok(summary)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -853,6 +874,7 @@ pub fn run() {
             get_storage_settings,
             connect_google_drive,
             disconnect_google_drive,
+            sync_google_drive,
             set_library_root,
             list_library_documents,
             delete_library_document,

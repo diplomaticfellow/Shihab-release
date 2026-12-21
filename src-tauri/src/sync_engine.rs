@@ -62,14 +62,21 @@ pub fn validate_relative_path(path: &str) -> Result<(), String> {
     if path.is_empty() || path.len() > 1024 || path.starts_with('/') || path.starts_with('\\') {
         return Err("The sync path must be a non-empty relative library path.".into());
     }
-    if path.contains(':') || path.contains('\0') {
-        return Err("The sync path contains an unsupported character.".into());
+    if path.contains(':') || path.contains('\\') || path.contains('\0') {
+        return Err("The sync path contains an unsupported character or separator.".into());
     }
     for segment in path.split('/') {
+        let windows_stem = segment.split('.').next().unwrap_or_default();
+        let reserved_windows_name = ["CON", "PRN", "AUX", "NUL"]
+            .iter().any(|reserved| windows_stem.eq_ignore_ascii_case(reserved))
+            || (1..=9).any(|number| windows_stem.eq_ignore_ascii_case(&format!("COM{number}"))
+                || windows_stem.eq_ignore_ascii_case(&format!("LPT{number}")));
         if segment.is_empty() || segment == "." || segment == ".."
-            || segment.chars().any(char::is_control)
+            || segment.ends_with('.') || segment.ends_with(' ')
+            || segment.chars().any(|character| character.is_control() || "<>\"|?*".contains(character))
+            || reserved_windows_name
         {
-            return Err("The sync path contains an invalid folder segment.".into());
+            return Err("The sync path contains a folder or file name that is unsafe on Windows.".into());
         }
     }
     Ok(())
