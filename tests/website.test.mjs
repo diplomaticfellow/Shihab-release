@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+
+const websiteRoot = new URL("../website/", import.meta.url);
+const readWebsiteFile = (name) => readFileSync(new URL(name, websiteRoot), "utf8");
+
+test("the static product page resolves every local asset and page", () => {
+  const home = readWebsiteFile("index.html");
+  assert.match(home, /<html lang="en">/);
+  assert.match(home, /Shihab/);
+  const localPaths = [...home.matchAll(/(?:href|src)="\/([^"#?]*)"/g)]
+    .map((match) => match[1] || "index.html");
+  for (const path of localPaths) {
+    assert.ok(existsSync(new URL(path, websiteRoot)), "missing local website path: " + path);
+  }
+  assert.doesNotMatch(home, /<script\b/i);
+});
+
+test("the privacy page describes current storage accurately", () => {
+  const privacy = readWebsiteFile("privacy.html");
+  assert.match(privacy, /Local library storage/);
+  assert.match(privacy, /does not require an account/);
+  assert.match(privacy, /not yet implemented in this release candidate/);
+  assert.match(privacy, /GitHub issue tracker/);
+});
+
+test("the static site has no remote font or script dependency", () => {
+  const css = readWebsiteFile("styles.css");
+  const headers = readWebsiteFile("_headers");
+  assert.doesNotMatch(css, /@import\s+url\(/i);
+  assert.doesNotMatch(css, /https?:\/\//i);
+  assert.match(headers, /script-src 'none'/);
+  assert.match(headers, /frame-ancestors 'none'/);
+  assert.match(headers, /style-src 'self'/);
+});

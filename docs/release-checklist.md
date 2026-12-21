@@ -30,7 +30,7 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [x] NSIS and MSI installer targets declared in Tauri configuration.
 - [x] CI workflow builds both Windows installer formats.
 - [x] Tag-triggered GitHub release workflow creates a draft release with installers attached.
-- [ ] Add and commit a reproducible npm dependency lockfile.
+- [x] Add and commit a reproducible npm dependency lockfile; CI installs from it with `npm ci`.
 - [ ] Implement optional Google Drive OAuth, user-owned Drive folder storage, reconnect/disconnect and error recovery.
 - [ ] Complete English/Arabic localization, settings and right-to-left layout.
 - [ ] Complete first-run onboarding for local storage and optional Drive storage without adding friction to local-only users.
