@@ -49,3 +49,14 @@ This document records the agreed first-release decisions. It is the source of tr
 - A document must not be added to the Library unless the prepared reading copy is successfully persisted. On failure, keep the source file untouched and clean up any incomplete native library record.
 - Existing libraries created by earlier versions are upgraded lazily the first time each document is opened. The native backend records a reading-copy version marker; browser-local records use a version field in IndexedDB.
 - Keep rendering batches bounded and avoid loading all rendered pages into canvases simultaneously. Correctness and memory safety take priority over aggressive parallelism.
+
+
+## Fast opening of prepared PDFs
+
+- Normal reading must not read the entire PDF into JavaScript memory before the first page appears. Use PDF.js `PDFDataRangeTransport` with a seekable source; PDF.js requests the byte ranges it needs for document initialisation and page rendering.
+- The Windows backend exposes the stored reading-copy length and reads requested offsets directly from the library file. The browser development build reads ranges using `Blob.slice()` from a single IndexedDB PDF record.
+- Library startup must load document metadata separately from PDF content. Do not enumerate or materialise every stored PDF Blob merely to populate the Library.
+- Virtualize the continuous reader. Keep only a bounded range of page components around the visible area; represent the rest of the document with spacers. Keep page proxies and canvases lazy.
+- Operations that genuinely require all original bytes (backup/export and one-time migration) may read the complete PDF. The ordinary open-and-read path must not.
+- Preserve the existing original PDF, reading-copy version marker, pin/annotation data, and current IndexedDB/native folder formats. Storage migrations must be additive and rollback-safe.
+- Performance acceptance: on a representative machine, a previously prepared, local 1,400-page book should show its first page within a few seconds after a cold application launch. Record document size, storage backend, first-page time, and page-navigation/scroll behaviour. This is a target that must be verified on physical hardware, not a claimed benchmark.
