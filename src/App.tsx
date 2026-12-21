@@ -742,6 +742,11 @@ function App() {
       setPinsByFile(current => { const next = { ...current }; delete next[file.id]; return next; });
       setMarksByFile(current => { const next = { ...current }; delete next[file.id]; return next; });
       setFiles(current => current.filter(item => item.id !== file.id));
+      setPdfFolderState(current => {
+        const assignments = { ...current.assignments };
+        delete assignments[file.id];
+        return { ...current, assignments };
+      });
       if (selectedSource === file.id) {
         setSelectedSource("");
         setMode("library");
@@ -829,7 +834,23 @@ function App() {
 
     setUploading(true);
     setUploadStatus("");
+    const destinationFolderId = selectedPdfFolderId && selectedPdfFolderId !== UNFILED_FOLDER_ID
+      ? selectedPdfFolderId
+      : null;
     const additions: PDFEntry[] = [];
+    const publishImportedPDFs = () => {
+      if (!additions.length) return;
+      setFiles(current => [...current, ...additions]);
+      setPinsByFile(current => ({ ...current, ...emptyPins }));
+      setMarksByFile(current => ({ ...current, ...emptyMarks }));
+      if (destinationFolderId) {
+        setPdfFolderState(current => {
+          const assignments = { ...current.assignments };
+          for (const item of additions) assignments[item.id] = destinationFolderId;
+          return { ...current, assignments };
+        });
+      }
+    };
     const emptyPins: Record<string, StudyPin[]> = {};
     const emptyMarks: Record<string, PDFMark[]> = {};
     let currentFileName = "";
@@ -900,17 +921,11 @@ function App() {
         emptyMarks[entryId] = [];
       }
 
-      setFiles(current => [...current, ...additions]);
-      setPinsByFile(current => ({ ...current, ...emptyPins }));
-      setMarksByFile(current => ({ ...current, ...emptyMarks }));
+      publishImportedPDFs();
       setUploadStatus("Imported " + additions.length + " PDF" + (additions.length === 1 ? "" : "s") + ". Your original files are preserved; Shihab has prepared a compatible reading copy automatically.");
       setDocumentQuery("");
     } catch (error) {
-      if (additions.length) {
-        setFiles(current => [...current, ...additions]);
-        setPinsByFile(current => ({ ...current, ...emptyPins }));
-        setMarksByFile(current => ({ ...current, ...emptyMarks }));
-      }
+      publishImportedPDFs();
       const message = error instanceof Error ? error.message : "PDF import failed. Check the file and available storage.";
       const failure = "Failed while " + currentStage +
         (currentFileName ? " for “" + currentFileName + "”" : "") + ": " + message;
@@ -1217,6 +1232,7 @@ function App() {
   const openStandaloneNote = (noteId: string) => {
     const note = notes.find(item => item.id === noteId);
     if (!note) return;
+    setSelectedNoteFolderId(noteFolderState.assignments[note.id] || UNFILED_FOLDER_ID);
     setSelectedNoteId(note.id);
     setNoteDraftTitle(note.title);
     setNoteDraftContent(note.content);
