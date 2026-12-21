@@ -2687,87 +2687,141 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 }
 
 
-/* Notes action menu: viewport-level portal, so the scrollable note list can
-   never clip the panel. The panel uses an opaque surface and its own top layer. */
-.knowledge-note-menu-trigger {
+
+
+/* Unified global action-menu layer. Every three-dot menu is portalled to
+   document.body and uses this same opaque, isolated surface. */
+.action-menu-trigger {
   display: grid;
-  width: 25px;
-  height: 25px;
+  width: 28px;
+  height: 28px;
   place-items: center;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
+  border-radius: 7px;
+  background: #0c0e0c;
   color: var(--muted);
   cursor: pointer;
 }
-.knowledge-note-menu-trigger:hover,
-.knowledge-note-menu-trigger[aria-expanded="true"],
-.knowledge-note-menu-trigger:focus-visible {
+.action-menu-trigger:hover,
+.action-menu-trigger[aria-expanded="true"],
+.action-menu-trigger:focus-visible {
   border-color: var(--border);
-  background: var(--surface);
+  background: #171b17;
   color: var(--bright);
 }
-.note-card-menu-portal {
-  position: fixed !important;
-  display: flex;
-  width: 224px;
-  min-width: 224px;
-  max-width: calc(100vw - 16px);
-  flex-direction: column;
-  gap: 5px;
-  padding: 8px;
-  overflow: visible;
-  border: 1px solid rgba(234,235,234,.3);
-  border-radius: 10px;
-  background: #0c0e0c !important;
-  opacity: 1 !important;
-  isolation: isolate;
-  box-shadow: 0 16px 42px rgba(0,0,0,.78);
-  color: var(--text);
-  text-align: start;
-  pointer-events: auto;
+.folder-card-actions-trigger {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
 }
-.note-card-menu-portal::before {
+.document-card-menu-trigger {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+}
+.knowledge-note-menu-trigger {
+  position: relative;
+  top: 5px;
+  width: 25px;
+  height: 25px;
+  background: #0c0e0c;
+}
+.global-action-menu {
+  box-sizing: border-box;
+  display: flex;
+  width: 248px;
+  min-width: 208px;
+  max-width: calc(100vw - 20px);
+  max-height: calc(100vh - 20px);
+  flex-direction: column;
+  gap: 4px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid rgba(234,235,234,.32);
+  border-radius: 10px;
+  background: #080a08 !important;
+  opacity: 1 !important;
+  color: var(--text);
+  box-shadow: 0 18px 48px rgba(0,0,0,.82), 0 2px 8px rgba(0,0,0,.55);
+  isolation: isolate;
+  pointer-events: auto;
+  overscroll-behavior: contain;
+}
+.global-action-menu::before {
   content: "";
   position: absolute;
   z-index: -1;
   inset: 0;
   border-radius: inherit;
-  background: #0c0e0c;
+  background: #080a08;
 }
-.note-card-menu-portal > button {
+.global-action-menu > button {
   position: relative;
   z-index: 1;
+  display: flex;
   width: 100%;
   min-height: 34px;
+  flex: 0 0 auto;
+  align-items: center;
   justify-content: flex-start;
+  gap: 8px;
   padding: 0 9px;
   border: 0;
   border-radius: 6px;
-  background: #0c0e0c;
+  background: #080a08;
   color: var(--text);
   font-size: 11px;
   text-align: start;
+  cursor: pointer;
   pointer-events: auto;
 }
-.note-card-menu-portal > button:hover {
-  background: #202420;
+.global-action-menu > button:hover {
+  background: #1b201b;
   color: var(--bright);
 }
-.note-card-menu-portal .document-card-menu-folder {
+.global-action-menu > button.global-action-menu-danger {
+  color: #e46a72;
+}
+.global-action-menu > button.global-action-menu-danger:hover {
+  background: #241012;
+}
+.global-action-menu-folder {
   position: relative;
   z-index: 1;
+  display: flex;
   width: 100%;
   min-width: 0;
-  padding: 5px 4px;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 5px 4px;
   color: var(--muted);
   font-size: 10px;
 }
-.note-card-menu-portal .document-card-menu-folder select {
+.global-action-menu-folder select {
   width: 100%;
   min-width: 0;
-  background: #0c0e0c;
-  border-color: rgba(234,235,234,.22);
+  min-height: 32px;
+  padding: 4px 7px;
+  border: 1px solid rgba(234,235,234,.24);
+  border-radius: 6px;
+  background: #080a08 !important;
   color: var(--bright);
+  font-size: 10px;
+}
+.global-action-menu-folder select option {
+  background: #080a08;
+  color: var(--bright);
+}
+
+/* Graph view gets real trailing scroll room after its final legend row. */
+.knowledge-page-graph {
+  padding-bottom: 72px !important;
+}
+.knowledge-page-graph .knowledge-graph-panel {
+  padding-bottom: 64px;
+  margin-bottom: 24px;
 }

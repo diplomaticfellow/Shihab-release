@@ -26,6 +26,12 @@ interface PDFEntry {
   path: string;
   name: string;
 }
+
+type ActionMenuTarget =
+  | { kind: "pdf"; id: string }
+  | { kind: "pdf-folder"; id: string }
+  | { kind: "note-folder"; id: string }
+  | { kind: "note"; id: string };
 interface LegacyNote {
   id: string;
   title?: string;
@@ -239,10 +245,10 @@ function App() {
   const [knowledgeTab, setKnowledgeTab] = useState<"tags" | "graph" | "notes">("tags");
   const [notes, setNotes] = useState<StudyNote[]>([]);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
-  const [openNoteMenuId, setOpenNoteMenuId] = useState<string | null>(null);
-  const [noteMenuPosition, setNoteMenuPosition] = useState<{ top: number; left: number } | null>(null);
-  const noteMenuTriggerRefs = useRef(new Map<string, HTMLButtonElement>());
-  const noteMenuPanelRef = useRef<HTMLDivElement | null>(null);
+  const [activeActionMenu, setActiveActionMenu] = useState<ActionMenuTarget | null>(null);
+  const [actionMenuPosition, setActionMenuPosition] = useState<{ top: number; left: number } | null>(null);
+  const actionMenuTriggerRefs = useRef(new Map<string, HTMLButtonElement>());
+  const actionMenuPanelRef = useRef<HTMLDivElement | null>(null);
   const [pdfFolderState, setPdfFolderState] = useState<FolderCollection>(() => readLocalFolderCollection(PDF_FOLDER_STORAGE_KEY));
   const [noteFolderState, setNoteFolderState] = useState<FolderCollection>(() => readLocalFolderCollection(NOTE_FOLDER_STORAGE_KEY));
   const [selectedPdfFolderId, setSelectedPdfFolderId] = useState<string | null>(null);
@@ -401,60 +407,61 @@ function App() {
     });
   }, [backupBusy, choosingLibrary, driveBusy, folderDialog, libraryRoot, mode, ready, selectedSource, selectedNoteId, settingsOpen, uploading]);
 
-  // PDF and standalone-note action menus share one exclusive popover layer.
-  // Pointer-down capture closes every menu except the one containing the click,
-  // so another menu can open on the same click and outside clicks always dismiss.
+  // All three-dot menus share one portal, one active state and one dismissal
+  // policy. Pointer-down inside a trigger is allowed through so its click can
+  // replace the active target; pointer-down anywhere else closes the menu.
   useEffect(() => {
-    const closeOtherActionMenus = (event: PointerEvent) => {
+    const handleGlobalMenuPointerDown = (event: PointerEvent) => {
       const target = event.target;
       const element = target instanceof Element ? target : null;
-      const activePdfMenu = element?.closest<HTMLDetailsElement>("details.document-card-menu") ?? null;
-      const insideNoteMenu = Boolean(element?.closest("[data-note-menu-trigger], [data-note-menu-popover]"));
-
-      if (!insideNoteMenu) setOpenNoteMenuId(null);
-      document.querySelectorAll<HTMLDetailsElement>("details.document-card-menu[open]").forEach(menu => {
-        if (menu !== activePdfMenu) menu.removeAttribute("open");
-      });
+      if (element?.closest("[data-global-action-menu-trigger], [data-global-action-menu]")) return;
+      setActiveActionMenu(null);
     };
-    const closeNoteMenuOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpenNoteMenuId(null);
+    const handleGlobalMenuKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setActiveActionMenu(null);
     };
-    document.addEventListener("pointerdown", closeOtherActionMenus, true);
-    document.addEventListener("keydown", closeNoteMenuOnEscape);
+    document.addEventListener("pointerdown", handleGlobalMenuPointerDown, true);
+    document.addEventListener("keydown", handleGlobalMenuKeyDown);
     return () => {
-      document.removeEventListener("pointerdown", closeOtherActionMenus, true);
-      document.removeEventListener("keydown", closeNoteMenuOnEscape);
+      document.removeEventListener("pointerdown", handleGlobalMenuPointerDown, true);
+      document.removeEventListener("keydown", handleGlobalMenuKeyDown);
     };
   }, []);
 
-  // Portal the Notes menu to document.body so the scrollable notes list cannot
-  // clip it. Position it from the trigger's live viewport rectangle and keep
-  // it aligned on resize or scrolling. Arabic opens from the trigger's left
-  // edge toward the right, then clamps to the viewport if space is limited.
+  // Every menu renders under document.body, outside cards, grids and scroll
+  // regions. Position it against its trigger, prefer the inward/right side in
+  // Arabic, and clamp to viewport edges. Captured scroll events keep it aligned.
   useLayoutEffect(() => {
-    if (!openNoteMenuId) {
-      setNoteMenuPosition(null);
+    if (!activeActionMenu) {
+      setActionMenuPosition(null);
       return;
     }
+    const key = activeActionMenu.kind + ":" + activeActionMenu.id;
     const updatePosition = () => {
-      const trigger = noteMenuTriggerRefs.current.get(openNoteMenuId);
-      const panel = noteMenuPanelRef.current;
+      const trigger = actionMenuTriggerRefs.current.get(key);
+      const panel = actionMenuPanelRef.current;
       if (!trigger || !panel) return;
       const rect = trigger.getBoundingClientRect();
       if (rect.bottom < 0 || rect.top > window.innerHeight) {
-        setOpenNoteMenuId(null);
+        setActiveActionMenu(null);
         return;
       }
-      const panelWidth = panel.offsetWidth || 224;
-      const panelHeight = panel.offsetHeight || 100;
-      const margin = 8;
+      const panelWidth = panel.offsetWidth || 248;
+      const panelHeight = panel.offsetHeight || 140;
+      const margin = 10;
+      const fits = (left: number) => left >= margin && left + panelWidth <= window.innerWidth - margin;
       const preferredLeft = language === "ar" ? rect.left : rect.right - panelWidth;
-      const left = Math.max(margin, Math.min(preferredLeft, window.innerWidth - panelWidth - margin));
-      const below = rect.bottom + 5;
+      const alternateLeft = language === "ar" ? rect.right - panelWidth : rect.left;
+      const left = fits(preferredLeft)
+        ? preferredLeft
+        : fits(alternateLeft)
+          ? alternateLeft
+          : Math.max(margin, Math.min(preferredLeft, window.innerWidth - panelWidth - margin));
+      const below = rect.bottom + 6;
       const top = below + panelHeight <= window.innerHeight - margin
         ? below
-        : Math.max(margin, rect.top - panelHeight - 5);
-      setNoteMenuPosition(current =>
+        : Math.max(margin, rect.top - panelHeight - 6);
+      setActionMenuPosition(current =>
         current && Math.abs(current.left - left) < 0.5 && Math.abs(current.top - top) < 0.5
           ? current
           : { left, top }
@@ -467,7 +474,7 @@ function App() {
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [openNoteMenuId, language]);
+  }, [activeActionMenu, language]);
 
   const openSettings = async () => {
     if (isNativeDesktop()) {
@@ -1861,10 +1868,23 @@ function App() {
 
   const closeDialog = () => setDialog(null);
 
+  const activeMenuFile = activeActionMenu?.kind === "pdf"
+    ? files.find(file => file.id === activeActionMenu.id) ?? null
+    : null;
+  const activeMenuPdfFolder = activeActionMenu?.kind === "pdf-folder"
+    ? pdfFolderState.folders.find(folder => folder.id === activeActionMenu.id) ?? null
+    : null;
+  const activeMenuNoteFolder = activeActionMenu?.kind === "note-folder"
+    ? noteFolderState.folders.find(folder => folder.id === activeActionMenu.id) ?? null
+    : null;
+  const activeMenuNote = activeActionMenu?.kind === "note"
+    ? notes.find(note => note.id === activeActionMenu.id) ?? null
+    : null;
+
   return (
     <main className="app-shell" dir={getTextDirection(language)}>
       {mode === "knowledge" && (
-        <section className="knowledge-page">
+        <section className={knowledgeTab === "graph" ? "knowledge-page knowledge-page-graph" : "knowledge-page"}>
           <header className="knowledge-header">
             <button type="button" className="knowledge-back-button" onClick={() => { setMode("library"); setSelectedTag(null); }}>
               <ArrowLeft size={16}/> {t("library")}
@@ -1981,13 +2001,24 @@ function App() {
                             <FolderOpen size={16}/><strong>{folder.name}</strong>
                             <small>{t("subfolderCount").replace("{notes}", String(notes.filter(note => noteFolderState.assignments[note.id] === folder.id).length)).replace("{folders}", String(noteFolderState.folders.filter(item => item.parentId === folder.id).length))}</small>
                           </button>
-                          <details className="folder-card-actions">
-                            <summary aria-label={t("folderActions") + ": " + folder.name} title={t("folderActions")}><MoreVertical size={14}/></summary>
-                            <div className="folder-card-menu">
-                              <button type="button" onClick={() => renameNoteFolder(folder)}><Pencil size={12}/> {t("rename")}</button>
-                              <button type="button" className="document-card-menu-danger" onClick={() => deleteNoteFolder(folder)}><Trash2 size={12}/> {t("deleteFolder")}</button>
-                            </div>
-                          </details>
+                          <button
+                            ref={element => {
+                              const key = "note-folder:" + folder.id;
+                              if (element) actionMenuTriggerRefs.current.set(key, element);
+                              else actionMenuTriggerRefs.current.delete(key);
+                            }}
+                            type="button"
+                            className="action-menu-trigger folder-card-actions-trigger"
+                            data-global-action-menu-trigger
+                            aria-haspopup="menu"
+                            aria-expanded={activeActionMenu?.kind === "note-folder" && activeActionMenu.id === folder.id}
+                            aria-label={t("folderActions") + ": " + folder.name}
+                            title={t("folderActions")}
+                            onClick={() => setActiveActionMenu(current =>
+                              current?.kind === "note-folder" && current.id === folder.id ? null : { kind: "note-folder", id: folder.id }
+                            )}>
+                            <MoreVertical size={14}/>
+                          </button>
                         </article>
                       ))}
                     </div>
@@ -2010,53 +2041,22 @@ function App() {
                       </button>
                       <button
                         ref={element => {
-                          if (element) noteMenuTriggerRefs.current.set(note.id, element);
-                          else noteMenuTriggerRefs.current.delete(note.id);
+                          const key = "note:" + note.id;
+                          if (element) actionMenuTriggerRefs.current.set(key, element);
+                          else actionMenuTriggerRefs.current.delete(key);
                         }}
                         type="button"
-                        className="knowledge-note-menu-trigger"
-                        data-note-menu-trigger
+                        className="action-menu-trigger knowledge-note-menu-trigger"
+                        data-global-action-menu-trigger
                         aria-haspopup="menu"
-                        aria-expanded={openNoteMenuId === note.id}
+                        aria-expanded={activeActionMenu?.kind === "note" && activeActionMenu.id === note.id}
                         aria-label={t("noteActions") + ": " + note.title}
                         title={t("noteActions")}
-                        onClick={() => setOpenNoteMenuId(current => current === note.id ? null : note.id)}>
+                        onClick={() => setActiveActionMenu(current =>
+                          current?.kind === "note" && current.id === note.id ? null : { kind: "note", id: note.id }
+                        )}>
                         <MoreVertical size={14}/>
                       </button>
-                      {openNoteMenuId === note.id && createPortal(
-                        <div
-                          ref={noteMenuPanelRef}
-                          className="folder-card-menu note-card-menu-portal"
-                          data-note-menu-popover
-                          dir={language === "ar" ? "rtl" : "ltr"}
-                          role="menu"
-                          style={{
-                            position: "fixed",
-                            top: noteMenuPosition?.top ?? 0,
-                            left: noteMenuPosition?.left ?? 0,
-                            right: "auto",
-                            zIndex: 10000,
-                            visibility: noteMenuPosition ? "visible" : "hidden"
-                          }}>
-                          <button type="button" role="menuitem" onClick={() => { setOpenNoteMenuId(null); createNoteFolder(); }}>
-                            <FolderOpen size={12}/> {t("newFolderHere")}
-                          </button>
-                          <label className="document-card-menu-folder">
-                            <span>{t("moveToFolder")}</span>
-                            <select
-                              aria-label={"Move " + note.title + " to folder"}
-                              value={noteFolderState.assignments[note.id] || ""}
-                              onChange={event => {
-                                moveNoteToFolder(note.id, event.target.value);
-                                setOpenNoteMenuId(null);
-                              }}>
-                              <option value="">{t("unfiled")}</option>
-                              {noteFolderOptions.map(option => <option key={option.folder.id} value={option.folder.id}>{option.path.join(" / ")}</option>)}
-                            </select>
-                          </label>
-                        </div>,
-                        document.body
-                      )}
                     </div>
                   ))}
                   {!filteredStandaloneNotes.length && <div className="empty-state compact">{notes.length ? t("noNotesInFolderMatch") : t("noStandaloneNotes")}</div>}
@@ -2250,13 +2250,24 @@ function App() {
                         <strong>{folder.name}</strong>
                         <small>{t("pdfsAndSubfolders").replace("{pdfs}", String(files.filter(file => pdfFolderState.assignments[file.id] === folder.id).length)).replace("{folders}", String(pdfFolderState.folders.filter(item => item.parentId === folder.id).length))}</small>
                       </button>
-                      <details className="folder-card-actions">
-                        <summary aria-label={t("folderActions") + ": " + folder.name} title={t("folderActions")}><MoreVertical size={15}/></summary>
-                        <div className="folder-card-menu">
-                          <button type="button" onClick={() => renamePdfFolder(folder)}><Pencil size={13}/> {t("rename")}</button>
-                          <button type="button" className="document-card-menu-danger" onClick={() => deletePdfFolder(folder)}><Trash2 size={13}/> {t("deleteFolder")}</button>
-                        </div>
-                      </details>
+                      <button
+                        ref={element => {
+                          const key = "pdf-folder:" + folder.id;
+                          if (element) actionMenuTriggerRefs.current.set(key, element);
+                          else actionMenuTriggerRefs.current.delete(key);
+                        }}
+                        type="button"
+                        className="action-menu-trigger folder-card-actions-trigger"
+                        data-global-action-menu-trigger
+                        aria-haspopup="menu"
+                        aria-expanded={activeActionMenu?.kind === "pdf-folder" && activeActionMenu.id === folder.id}
+                        aria-label={t("folderActions") + ": " + folder.name}
+                        title={t("folderActions")}
+                        onClick={() => setActiveActionMenu(current =>
+                          current?.kind === "pdf-folder" && current.id === folder.id ? null : { kind: "pdf-folder", id: folder.id }
+                        )}>
+                        <MoreVertical size={15}/>
+                      </button>
                     </article>
                   ))}
                 </div>
@@ -2277,23 +2288,24 @@ function App() {
                         <strong>{file.name}</strong>
                         <span>{t("pinAndAnnotationCounts").replace("{pins}", String((pinsByFile[file.id] ?? []).length)).replace("{marks}", String((marksByFile[file.id] ?? []).length))}</span>
                       </button>
-                      <details className="document-card-menu" name="pdf-card-actions">
-                        <summary aria-label={"More actions for " + file.name} title={t("moreActions")}><MoreVertical size={17}/></summary>
-                        <div className="document-card-menu-panel">
-                          <button type="button" onClick={() => openDocument(file)}><BookOpen size={14}/> {t("open")}</button>
-                          <button type="button" onClick={() => void exportOriginalPDF(file)}><Download size={14}/> {t("exportOriginalPdf")}</button>
-                          <button type="button" onClick={createPdfFolder}><FolderOpen size={14}/> {t("newFolderHerePdf")}</button>
-                          <label className="document-card-menu-folder"><span>{t("moveToFolder")}</span>
-                            <select aria-label={"Move " + file.name + " to folder"} value={pdfFolderState.assignments[file.id] || ""}
-                              onChange={event => movePdfToFolder(file.id, event.target.value)}>
-                              <option value="">{t("unfiled")}</option>
-                              {pdfFolderOptions.map(option => <option key={option.folder.id} value={option.folder.id}>{option.path.join(" / ")}</option>)}
-                            </select>
-                          </label>
-                          {(file.id.startsWith("native:") || file.id.startsWith("local:")) &&
-                            <button type="button" className="document-card-menu-danger" onClick={() => void removePDF(file)}><Trash2 size={14}/> {t("removeFromLibrary")}</button>}
-                        </div>
-                      </details>
+                      <button
+                        ref={element => {
+                          const key = "pdf:" + file.id;
+                          if (element) actionMenuTriggerRefs.current.set(key, element);
+                          else actionMenuTriggerRefs.current.delete(key);
+                        }}
+                        type="button"
+                        className="action-menu-trigger document-card-menu-trigger"
+                        data-global-action-menu-trigger
+                        aria-haspopup="menu"
+                        aria-expanded={activeActionMenu?.kind === "pdf" && activeActionMenu.id === file.id}
+                        aria-label={"More actions for " + file.name}
+                        title={t("moreActions")}
+                        onClick={() => setActiveActionMenu(current =>
+                          current?.kind === "pdf" && current.id === file.id ? null : { kind: "pdf", id: file.id }
+                        )}>
+                        <MoreVertical size={17}/>
+                      </button>
                     </article>
                   ))}
                 </div>
@@ -2570,6 +2582,95 @@ function App() {
             </footer>
           </section>
         </div>
+      )}
+      {activeActionMenu && createPortal(
+        <div
+          ref={actionMenuPanelRef}
+          className="global-action-menu"
+          data-global-action-menu
+          role="menu"
+          dir={language === "ar" ? "rtl" : "ltr"}
+          style={{
+            position: "fixed",
+            top: actionMenuPosition?.top ?? 0,
+            left: actionMenuPosition?.left ?? 0,
+            right: "auto",
+            zIndex: 2147483000,
+            visibility: actionMenuPosition ? "visible" : "hidden"
+          }}>
+          {activeMenuFile && (
+            <>
+              <button type="button" role="menuitem" onClick={() => { setActiveActionMenu(null); openDocument(activeMenuFile); }}>
+                <BookOpen size={14}/> {t("open")}
+              </button>
+              <button type="button" role="menuitem" onClick={() => { setActiveActionMenu(null); void exportOriginalPDF(activeMenuFile); }}>
+                <Download size={14}/> {t("exportOriginalPdf")}
+              </button>
+              <button type="button" role="menuitem" onClick={() => { setActiveActionMenu(null); createPdfFolder(); }}>
+                <FolderOpen size={14}/> {t("newFolderHerePdf")}
+              </button>
+              <label className="global-action-menu-folder">
+                <span>{t("moveToFolder")}</span>
+                <select
+                  aria-label={"Move " + activeMenuFile.name + " to folder"}
+                  value={pdfFolderState.assignments[activeMenuFile.id] || ""}
+                  onChange={event => {
+                    movePdfToFolder(activeMenuFile.id, event.target.value);
+                    setActiveActionMenu(null);
+                  }}>
+                  <option value="">{t("unfiled")}</option>
+                  {pdfFolderOptions.map(option => <option key={option.folder.id} value={option.folder.id}>{option.path.join(" / ")}</option>)}
+                </select>
+              </label>
+              {(activeMenuFile.id.startsWith("native:") || activeMenuFile.id.startsWith("local:")) && (
+                <button type="button" role="menuitem" className="global-action-menu-danger" onClick={() => { setActiveActionMenu(null); void removePDF(activeMenuFile); }}>
+                  <Trash2 size={14}/> {t("removeFromLibrary")}
+                </button>
+              )}
+            </>
+          )}
+          {activeMenuPdfFolder && (
+            <>
+              <button type="button" role="menuitem" onClick={() => { setActiveActionMenu(null); renamePdfFolder(activeMenuPdfFolder); }}>
+                <Pencil size={13}/> {t("rename")}
+              </button>
+              <button type="button" role="menuitem" className="global-action-menu-danger" onClick={() => { setActiveActionMenu(null); deletePdfFolder(activeMenuPdfFolder); }}>
+                <Trash2 size={13}/> {t("deleteFolder")}
+              </button>
+            </>
+          )}
+          {activeMenuNoteFolder && (
+            <>
+              <button type="button" role="menuitem" onClick={() => { setActiveActionMenu(null); renameNoteFolder(activeMenuNoteFolder); }}>
+                <Pencil size={12}/> {t("rename")}
+              </button>
+              <button type="button" role="menuitem" className="global-action-menu-danger" onClick={() => { setActiveActionMenu(null); deleteNoteFolder(activeMenuNoteFolder); }}>
+                <Trash2 size={12}/> {t("deleteFolder")}
+              </button>
+            </>
+          )}
+          {activeMenuNote && (
+            <>
+              <button type="button" role="menuitem" onClick={() => { setActiveActionMenu(null); createNoteFolder(); }}>
+                <FolderOpen size={12}/> {t("newFolderHere")}
+              </button>
+              <label className="global-action-menu-folder">
+                <span>{t("moveToFolder")}</span>
+                <select
+                  aria-label={"Move " + activeMenuNote.title + " to folder"}
+                  value={noteFolderState.assignments[activeMenuNote.id] || ""}
+                  onChange={event => {
+                    moveNoteToFolder(activeMenuNote.id, event.target.value);
+                    setActiveActionMenu(null);
+                  }}>
+                  <option value="">{t("unfiled")}</option>
+                  {noteFolderOptions.map(option => <option key={option.folder.id} value={option.folder.id}>{option.path.join(" / ")}</option>)}
+                </select>
+              </label>
+            </>
+          )}
+        </div>,
+        document.body
       )}
     </main>
   );
