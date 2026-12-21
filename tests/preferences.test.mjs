@@ -15,7 +15,7 @@ test("Arabic uses RTL direction and English uses LTR direction", () => {
 });
 
 test("first-run storage copy is available in both languages", () => {
-  for (const key of ["setupTitle", "localStorageTitle", "driveStorageTitle", "driveNotReady", "chooseLocalFolder"]) {
+  for (const key of ["setupTitle", "localStorageTitle", "driveStorageTitle", "driveNotReady", "chooseLocalFolder", "toolSelect", "addNumberedPin", "revisionGuide", "graphHint", "noteFormatting", "linkNumberedPin"]) {
     assert.ok(translate("en", key).length > 0, `English translation missing: ${key}`);
     assert.ok(translate("ar", key).length > 0, `Arabic translation missing: ${key}`);
   }

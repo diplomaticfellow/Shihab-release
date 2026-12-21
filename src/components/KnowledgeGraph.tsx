@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Maximize2, Minus, Plus, RotateCcw, Search, X } from "lucide-react";
 import type { KnowledgeGraphData, KnowledgeNode, KnowledgeNodeType } from "../utils/knowledge";
 import { layoutKnowledgeGraph, relaxKnowledgeGraph, type GraphPoint } from "../utils/graphLayout";
+import { translate, type AppLanguage, type TranslationKey } from "../utils/preferences";
 
 export type GraphColours = Record<KnowledgeNodeType, string> & { tagOverrides?: Record<string, string> };
 interface Props {
+  language?: AppLanguage;
   data: KnowledgeGraphData;
   colours: GraphColours;
   onColoursChange: (colours: GraphColours) => void;
@@ -20,6 +22,12 @@ const NODE_ORDER: KnowledgeNodeType[] = ["pdf", "pin", "text", "note", "tag"];
 const NODE_LABELS: Record<KnowledgeNodeType, string> = {
   pdf: "PDFs", pin: "Numbered pins", text: "Text snippets", note: "Standalone notes", tag: "Tags"
 };
+function graphNodeLabel(language: AppLanguage, type: KnowledgeNodeType): string {
+  const keys: Record<KnowledgeNodeType, TranslationKey> = {
+    pdf: "graphTypePdfs", pin: "graphTypePins", text: "graphTypeText", note: "graphTypeNotes", tag: "graphTypeTags"
+  };
+  return translate(language, keys[type]);
+}
 const DEFAULT_COLOURS: GraphColours = {
   pdf: "#7294e8", pin: "#e0af68", text: "#9ece6a", note: "#f7768e", tag: "#bb9af7"
 };
@@ -102,7 +110,8 @@ function graphBounds(positions: ReadonlyMap<string, GraphPoint>) {
   return { minX, minY, maxX, maxY, centerX: (minX + maxX) / 2, centerY: (minY + maxY) / 2 };
 }
 
-export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: Props) {
+export function KnowledgeGraph({ language = "en", data, colours, onColoursChange, onOpenNode }: Props) {
+  const t = (key: TranslationKey) => translate(language, key);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const positionsRef = useRef<Map<string, GraphPoint>>(new Map());
   const cameraRef = useRef<Camera>({ x: 0, y: 0, k: 1 });
@@ -485,7 +494,7 @@ export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: P
   };
 
   if (!data.nodes.length) {
-    return <div className="knowledge-graph-empty">Add numbered notes, PDF text snippets, standalone notes or tags to build your knowledge graph.</div>;
+    return <div className="knowledge-graph-empty">{t("graphEmpty")}</div>;
   }
 
   return (
@@ -493,15 +502,15 @@ export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: P
       <div className="knowledge-graph-toolbar">
         <label className="knowledge-graph-search">
           <Search size={15}/>
-          <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search this graph…"/>
-          {query && <button type="button" onClick={() => setQuery("")} title="Clear graph search" aria-label="Clear graph search"><X size={13}/></button>}
+          <input value={query} onChange={event => setQuery(event.target.value)} placeholder={t("searchGraph")}/>
+          {query && <button type="button" onClick={() => setQuery("")} title={t("clearGraphSearch")} aria-label={t("clearGraphSearch")}><X size={13}/></button>}
         </label>
         <div className="knowledge-graph-zoom">
-          <button type="button" title="Zoom out" aria-label="Zoom out" onClick={handleZoomOut}><Minus size={15}/></button>
+          <button type="button" title={t("zoomOut")} aria-label={t("zoomOut")} onClick={handleZoomOut}><Minus size={15}/></button>
           <span>{zoomPercent}%</span>
-          <button type="button" title="Zoom in" aria-label="Zoom in" onClick={handleZoomIn}><Plus size={15}/></button>
-          <button type="button" title="Fit graph to view" aria-label="Fit graph to view" onClick={() => fitRef.current()}><Maximize2 size={14}/></button>
-          <button type="button" title="Reset node layout" aria-label="Reset node layout" onClick={handleResetLayout}><RotateCcw size={14}/></button>
+          <button type="button" title={t("zoomIn")} aria-label={t("zoomIn")} onClick={handleZoomIn}><Plus size={15}/></button>
+          <button type="button" title={t("fitGraph")} aria-label={t("fitGraph")} onClick={() => fitRef.current()}><Maximize2 size={14}/></button>
+          <button type="button" title={t("resetNodeLayout")} aria-label={t("resetNodeLayout")} onClick={handleResetLayout}><RotateCcw size={14}/></button>
         </div>
       </div>
       <div className="knowledge-graph-layout">
@@ -510,7 +519,7 @@ export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: P
             ref={canvasRef}
             className="knowledge-graph-surface"
             role="img"
-            aria-label="Interactive knowledge graph. Drag the background to pan, scroll to zoom, drag a node to reposition it, and click a node to open it."
+            aria-label={t("graphAccessible")}
             tabIndex={0}
             onWheel={handleWheel}
             onPointerDown={handlePointerDown}
@@ -524,37 +533,37 @@ export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: P
               left: clamp(hovered.x + 15, 8, Math.max(8, (canvasRef.current?.clientWidth || 400) - 270)),
               top: clamp(hovered.y + 15, 8, Math.max(8, (canvasRef.current?.clientHeight || 400) - 92))
             }}>
-              <span className="knowledge-graph-tooltip-type">{NODE_LABELS[hovered.node.type]}</span>
+              <span className="knowledge-graph-tooltip-type">{graphNodeLabel(language, hovered.node.type)}</span>
               <strong>{hovered.node.label}</strong>
               {hovered.node.subtitle && <small>{hovered.node.subtitle}</small>}
             </div>
           )}
-          <div className="knowledge-graph-hint">Scroll to zoom · Drag background to pan · Drag nodes to arrange · Click to open</div>
+          <div className="knowledge-graph-hint">{t("graphHint")}</div>
         </div>
         <aside className="knowledge-graph-settings">
           <div className="knowledge-graph-settings-heading">
-            <strong>Graph filters</strong>
-            <span>{visibleNodes.length} / {data.nodes.length} nodes</span>
+            <strong>{t("graphFilters")}</strong>
+            <span>{visibleNodes.length} / {data.nodes.length} {t("nodes")}</span>
           </div>
           {NODE_ORDER.map(type => (
             <label key={type} className="graph-toggle-row">
               <input type="checkbox" checked={visible[type]} onChange={event => setVisible(current => ({ ...current, [type]: event.target.checked }))}/>
               <span className="graph-colour-dot" style={{ background: colours[type] || DEFAULT_COLOURS[type] }}/>
-              {NODE_LABELS[type]}
+              {graphNodeLabel(language, type)}
               <small>{data.nodes.filter(node => node.type === type).length}</small>
             </label>
           ))}
           <div className="graph-settings-divider"/>
-          <strong>Group colours</strong>
+          <strong>{t("groupColours")}</strong>
           {NODE_ORDER.map(type => (
             <label key={type} className="graph-colour-row">
-              <span>{NODE_LABELS[type]}</span>
+              <span>{graphNodeLabel(language, type)}</span>
               <input type="color" value={colours[type] || DEFAULT_COLOURS[type]}
                 onChange={event => onColoursChange({ ...colours, [type]: event.target.value })}/>
             </label>
           ))}
           <details className="graph-tag-colour-settings">
-            <summary>Individual tag colours</summary>
+            <summary>{t("individualTagColours")}</summary>
             <div className="graph-tag-colour-list">
               {data.nodes.filter(node => node.type === "tag" && node.tag).map(node => (
                 <label key={node.id} className="graph-colour-row">
@@ -565,14 +574,14 @@ export function KnowledgeGraph({ data, colours, onColoursChange, onOpenNode }: P
                     })}/>
                 </label>
               ))}
-              {!data.nodes.some(node => node.type === "tag") && <small className="graph-no-tags">No tags to customise yet.</small>}
+              {!data.nodes.some(node => node.type === "tag") && <small className="graph-no-tags">{t("noTagsToCustomise")}</small>}
             </div>
           </details>
-          <button type="button" className="graph-reset-colours" onClick={() => onColoursChange(DEFAULT_COLOURS)}>Reset colours</button>
+          <button type="button" className="graph-reset-colours" onClick={() => onColoursChange(DEFAULT_COLOURS)}>{t("resetColours")}</button>
           <div className="knowledge-graph-legend">
-            <span><i className="contains"/>Belongs to PDF</span>
-            <span><i className="tag"/>Uses tag</span>
-            <span><i className="reference"/>Links to note or pin</span>
+            <span><i className="contains"/>{t("belongsToPdf")}</span>
+            <span><i className="tag"/>{t("usesTag")}</span>
+            <span><i className="reference"/>{t("linksToNoteOrPin")}</span>
           </div>
         </aside>
       </div>

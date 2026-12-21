@@ -11,8 +11,10 @@ import { NoteReferenceMark, PinReferenceMark, StudyTagMark, decoratePlainHashtag
 import { normalizeTag, type PinReferenceOption, type TagSummary } from "../utils/knowledge";
 import type { NoteReferenceOption } from "../utils/standaloneNotes";
 import { findEditorMention } from "../utils/editorMentions";
+import { translate, type AppLanguage, type TranslationKey } from "../utils/preferences";
 
 interface Props {
+  language?: AppLanguage;
   value: string;
   editable: boolean;
   onChange?: (html: string) => void;
@@ -44,9 +46,10 @@ function ToolbarButton({ title, active, onClick, children }: {
 }
 
 export function RichTextEditor({
-  value, editable, onChange, placeholder, className = "", compact = false,
+  language = "en", value, editable, onChange, placeholder, className = "", compact = false,
   showToolbar = true, pinOptions = [], noteOptions = [], tagOptions = [], onOpenTag, onNavigatePinReference, onNavigateNote, onEditFinished
 }: Props) {
+  const t = (key: TranslationKey) => translate(language, key);
   type MentionKind = "pin" | "note" | "tag";
   type MentionState = { kind: MentionKind; query: string; from: number; to: number };
   type TagOption = TagSummary;
@@ -244,31 +247,31 @@ export function RichTextEditor({
           onEditFinished?.();
         }
       }}>
-      {editable && showToolbar && <div className="rich-editor-toolbar" role="toolbar" aria-label="Note formatting">
-        <ToolbarButton title="Paragraph" active={editor.isActive("paragraph")} onClick={() => editor.chain().focus().setParagraph().run()}><Pilcrow size={15}/></ToolbarButton>
-        <ToolbarButton title="Heading 1" active={editor.isActive("heading", { level: 1 })} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}><Heading1 size={16}/></ToolbarButton>
-        <ToolbarButton title="Heading 2" active={editor.isActive("heading", { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}><Heading2 size={16}/></ToolbarButton>
-        <ToolbarButton title="Heading 3" active={editor.isActive("heading", { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}><Heading3 size={16}/></ToolbarButton>
+      {editable && showToolbar && <div className="rich-editor-toolbar" role="toolbar" aria-label={t("noteFormatting")}>
+        <ToolbarButton title={t("paragraph")} active={editor.isActive("paragraph")} onClick={() => editor.chain().focus().setParagraph().run()}><Pilcrow size={15}/></ToolbarButton>
+        <ToolbarButton title={t("heading1")} active={editor.isActive("heading", { level: 1 })} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}><Heading1 size={16}/></ToolbarButton>
+        <ToolbarButton title={t("heading2")} active={editor.isActive("heading", { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}><Heading2 size={16}/></ToolbarButton>
+        <ToolbarButton title={t("heading3")} active={editor.isActive("heading", { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}><Heading3 size={16}/></ToolbarButton>
         <span className="rich-editor-divider"/>
-        <ToolbarButton title="Bold" active={editor.isActive("bold")} onClick={() => editor.chain().focus().toggleBold().run()}><Bold size={15}/></ToolbarButton>
-        <ToolbarButton title="Italic" active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic size={15}/></ToolbarButton>
-        <ToolbarButton title="Underline" active={editor.isActive("underline")} onClick={() => editor.chain().focus().toggleUnderline().run()}><UnderlineIcon size={15}/></ToolbarButton>
-        <ToolbarButton title="Strikethrough" active={editor.isActive("strike")} onClick={() => editor.chain().focus().toggleStrike().run()}><Strikethrough size={15}/></ToolbarButton>
-        <ToolbarButton title="Highlight" active={editor.isActive("highlight")} onClick={() => editor.chain().focus().toggleHighlight().run()}><Highlighter size={15}/></ToolbarButton>
-        <ToolbarButton title="Quote" active={editor.isActive("blockquote")} onClick={() => editor.chain().focus().toggleBlockquote().run()}><Quote size={15}/></ToolbarButton>
+        <ToolbarButton title={t("bold")} active={editor.isActive("bold")} onClick={() => editor.chain().focus().toggleBold().run()}><Bold size={15}/></ToolbarButton>
+        <ToolbarButton title={t("italic")} active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic size={15}/></ToolbarButton>
+        <ToolbarButton title={t("underline")} active={editor.isActive("underline")} onClick={() => editor.chain().focus().toggleUnderline().run()}><UnderlineIcon size={15}/></ToolbarButton>
+        <ToolbarButton title={t("strikethrough")} active={editor.isActive("strike")} onClick={() => editor.chain().focus().toggleStrike().run()}><Strikethrough size={15}/></ToolbarButton>
+        <ToolbarButton title={t("highlight")} active={editor.isActive("highlight")} onClick={() => editor.chain().focus().toggleHighlight().run()}><Highlighter size={15}/></ToolbarButton>
+        <ToolbarButton title={t("quote")} active={editor.isActive("blockquote")} onClick={() => editor.chain().focus().toggleBlockquote().run()}><Quote size={15}/></ToolbarButton>
         <span className="rich-editor-divider"/>
-        <ToolbarButton title="Bulleted list" active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()}><List size={15}/></ToolbarButton>
-        <ToolbarButton title="Numbered list" active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListOrdered size={15}/></ToolbarButton>
+        <ToolbarButton title={t("bulletedList")} active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()}><List size={15}/></ToolbarButton>
+        <ToolbarButton title={t("numberedList")} active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListOrdered size={15}/></ToolbarButton>
         <span className="rich-editor-divider"/>
-        <ToolbarButton title="Undo" onClick={() => editor.chain().focus().undo().run()}><Undo2 size={15}/></ToolbarButton>
-        <ToolbarButton title="Redo" onClick={() => editor.chain().focus().redo().run()}><Redo2 size={15}/></ToolbarButton>
+        <ToolbarButton title={t("undo")} onClick={() => editor.chain().focus().undo().run()}><Undo2 size={15}/></ToolbarButton>
+        <ToolbarButton title={t("redo")} onClick={() => editor.chain().focus().redo().run()}><Redo2 size={15}/></ToolbarButton>
       </div>}
       <EditorContent editor={editor}/>
       {editable && mention && <div className={"pin-reference-suggestions" + (mention.kind === "tag" ? " tag-reference-suggestions" : "")}
-        role="listbox" aria-label={mention.kind === "pin" ? "Link to a numbered pin" : mention.kind === "note" ? "Link to a standalone note" : "Choose an existing tag"}>
+        role="listbox" aria-label={mention.kind === "pin" ? t("linkNumberedPin") : mention.kind === "note" ? t("linkStandaloneNote") : t("chooseExistingTag")}>
         <div className="pin-reference-suggestions-heading">
           {mention.kind === "tag" ? <Hash size={13}/> : <Link2 size={13}/>}
-          {mention.kind === "pin" ? "Link to a numbered pin" : mention.kind === "note" ? "Link to a standalone note" : "Choose an existing tag"}
+          {mention.kind === "pin" ? t("linkNumberedPin") : mention.kind === "note" ? t("linkStandaloneNote") : t("chooseExistingTag")}
         </div>
         {suggestions.map((option, index) => <button type="button" role="option" aria-selected={index === mentionIndex}
           key={mention.kind === "tag" ? (option as TagOption).normalized : (option as PinReferenceOption | NoteReferenceOption).id}
@@ -276,7 +279,7 @@ export function RichTextEditor({
           onMouseDown={event => event.preventDefault()}
           onClick={() => chooseReference(option, mention.kind)}>
           {mention.kind === "tag" ? (
-            <><strong>#{(option as TagOption).tag}</strong><small>{(option as TagOption).count} existing mention{(option as TagOption).count === 1 ? "" : "s"}</small></>
+            <><strong>#{(option as TagOption).tag}</strong><small>{(option as TagOption).count} {t("existingMentions")}</small></>
           ) : (
             <><strong>{mention.kind === "pin" ? (option as PinReferenceOption).label : (option as NoteReferenceOption).title}</strong>
               <small>{mention.kind === "pin" ? (option as PinReferenceOption).fileName + " · page " + (option as PinReferenceOption).page : (option as NoteReferenceOption).preview}</small></>

@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import type { StudyPin } from "../utils/pinNotes";
+import { translate, type AppLanguage, type TranslationKey } from "../utils/preferences";
 import type { PDFMark, PDFMarkSymbol } from "../utils/pdfMarks";
 import type { PDFAnnotation } from "./pdfTypes";
 import { MARK_MEANINGS } from "./pdfTypes";
@@ -63,6 +64,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 interface Props {
+  language: AppLanguage;
   title: string;
   pdfSource: PDFRangeSource;
   pageNumber: number;
@@ -87,6 +89,12 @@ interface Props {
   onNavigateNote?: (noteId: string) => void;
 }
 
+const MARK_TOOL_TRANSLATION_KEYS: Record<MarkTool, TranslationKey> = {
+  select: "toolSelect", highlight: "toolHighlight", underline: "toolUnderline",
+  bracket: "toolBracket", tick: "toolMustRevise", square: "toolImportant",
+  arrow: "toolReadPassage", "optional-arrow": "toolOptional", star: "toolStars",
+  memorise: "toolMemorise", text: "toolText", area: "toolAreaMarker"
+};
 const MARK_TOOLS: { id: MarkTool; label: string; icon: React.ReactNode }[] = [
   { id: "select", label: "Select", icon: <MousePointer size={15}/> },
   { id: "highlight", label: "Highlight", icon: <Highlighter size={15}/> },
@@ -513,7 +521,7 @@ function PageSurface({
               <RichTextEditor
                 value={typeof mark.textHtml === "string" ? mark.textHtml : plainTextToRichHtml(mark.text || "")}
                 editable={selected && editingTextMarkId === mark.id && activeTool === "select" && !mark.locked}
-                compact showToolbar={false} placeholder="Type here…"
+                compact showToolbar={false} placeholder={t("writeYourNote")}
                 pinOptions={pinOptions} noteOptions={noteOptions} tagOptions={tagOptions} onOpenTag={onOpenTag} onNavigatePinReference={onNavigatePinReference} onNavigateNote={onNavigateNote}
                 onChange={html => onUpdateMark(mark.id, { textHtml: html, text: richHtmlToPlainText(html) })}
                 onEditFinished={() => setEditingTextMarkId(null)}
@@ -553,9 +561,10 @@ function PageSurface({
 }
 
 export function PDFReader({
-  title, pdfSource, pageNumber, initialMarkId = null, onPageChange, pins, isAddingPin, onToggleAddPin, onPlacePin, onOpenPin,
+  language, title, pdfSource, pageNumber, initialMarkId = null, onPageChange, pins, isAddingPin, onToggleAddPin, onPlacePin, onOpenPin,
   marks, onAddMark, onUpdateMark, onDeleteMark, onDeleteAllMarks, onBack, pinOptions = [], noteOptions = [], tagOptions = [], onOpenTag, onNavigatePinReference, onNavigateNote
 }: Props) {
+  const t = (key: TranslationKey) => translate(language, key);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const zoomAnchorRef = useRef<ZoomAnchor | null>(null);
   const zoomRef = useRef(1);
@@ -922,7 +931,7 @@ export function PDFReader({
 
   const deleteAll = () => {
     if (!marks.length) return;
-    const confirmed = window.confirm("Delete all " + marks.length + " PDF annotations from this document? Numbered note pins will be kept.");
+    const confirmed = window.confirm(t("confirmDeleteAnnotations").replace("{count}", String(marks.length)));
     if (!confirmed) return;
     onDeleteAllMarks();
     setSelectedMarkId(null);
@@ -931,82 +940,86 @@ export function PDFReader({
   return (
     <section className="reader-shell">
       <header className="reader-toolbar">
-        <button className="reader-back" type="button" onClick={onBack} title="Back to library"><ArrowLeft size={17}/><span>Library</span></button>
+        <button className="reader-back" type="button" onClick={onBack} title={t("readerBackToLibrary")}><ArrowLeft size={17}/><span>{t("library")}</span></button>
         <div className="reader-title" title={title}>{title}</div>
         <div className="reader-controls">
-          <span className="reader-page-count">Page {pageNumber} / {pageSizes.length || "—"}</span>
+          <span className="reader-page-count">{t("page")} {pageNumber} / {pageSizes.length || "—"}</span>
           <span className="reader-control-divider"/>
-          <button type="button" onClick={() => adjustZoom(-.1)} disabled={zoom <= .5} title="Zoom out"><Minus size={16}/></button>
+          <button type="button" onClick={() => adjustZoom(-.1)} disabled={zoom <= .5} title={t("zoomOut")}><Minus size={16}/></button>
           <span className="reader-zoom">{Math.round(zoom * 100)}%</span>
-          <button type="button" onClick={() => adjustZoom(.1)} disabled={zoom >= 4} title="Zoom in"><Plus size={16}/></button>
-          <button type="button" onClick={() => void exportMarks()} disabled={exporting || loading || !marks.length} title="Download a flattened PDF with annotations, numbered markers and a pin-notes appendix. These are not clickable; the original notes remain in Study Lab."><Download size={15}/></button>
-          <button type="button" className={showRevisionGuide ? "revision-toggle active" : "revision-toggle"} onClick={() => setShowRevisionGuide(value => !value)} title="Show or hide revision guide"><PanelLeft size={15}/><span>Revision guide</span></button>
-          <button type="button" className={isAddingPin ? "add-pin-button active" : "add-pin-button"} onClick={onToggleAddPin}><MapPin size={15}/>{isAddingPin ? "Click page to place pin" : "Add numbered pin"}</button>
+          <button type="button" onClick={() => adjustZoom(.1)} disabled={zoom >= 4} title={t("zoomIn")}><Plus size={16}/></button>
+          <button type="button" onClick={() => void exportMarks()} disabled={exporting || loading || !marks.length} title={t("exportAnnotatedPdf")}><Download size={15}/></button>
+          <button type="button" className={showRevisionGuide ? "revision-toggle active" : "revision-toggle"} onClick={() => setShowRevisionGuide(value => !value)} title={t("showHideRevisionGuide")}><PanelLeft size={15}/><span>{t("revisionGuide")}</span></button>
+          <button type="button" className={isAddingPin ? "add-pin-button active" : "add-pin-button"} onClick={onToggleAddPin}><MapPin size={15}/>{isAddingPin ? t("clickPageToPlacePin") : t("addNumberedPin")}</button>
         </div>
       </header>
 
       <div className="annotation-toolbar">
         <div className="annotation-tool-buttons">
-          {MARK_TOOLS.map(tool => (
-            <button key={tool.id} type="button" title={(tool.id === "area" ? "Outline a region for revision; this does not crop the PDF." : tool.label) + " · " + TOOL_SHORTCUTS[tool.id]} aria-label={tool.label + " (" + TOOL_SHORTCUTS[tool.id] + ")"}
-              className={activeTool === tool.id ? "annotation-tool active" : "annotation-tool"}
-              onClick={() => chooseTool(tool.id)}>{tool.icon}<span>{tool.label}</span></button>
-          ))}
-          <label className="annotation-tool image-tool" title="Insert image on the current page">
-            <ImagePlus size={15}/><span>Image</span>
+          {MARK_TOOLS.map(tool => {
+            const label = t(MARK_TOOL_TRANSLATION_KEYS[tool.id]);
+            const description = tool.id === "area" ? t("outlineArea") : label;
+            return (
+              <button key={tool.id} type="button" title={description + " · " + TOOL_SHORTCUTS[tool.id]} aria-label={label + " (" + TOOL_SHORTCUTS[tool.id] + ")"}
+                className={activeTool === tool.id ? "annotation-tool active" : "annotation-tool"}
+                onClick={() => chooseTool(tool.id)}>{tool.icon}<span>{label}</span></button>
+            );
+          })}
+          <label className="annotation-tool image-tool" title={t("insertImage")}>
+            <ImagePlus size={15}/><span>{t("image")}</span>
             <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => void addImage(event)}/>
           </label>
           <button type="button" className={showShortcutHelp ? "reader-shortcuts-toggle active" : "reader-shortcuts-toggle"}
-            onClick={() => setShowShortcutHelp(value => !value)} aria-expanded={showShortcutHelp} title="Show reader keyboard shortcuts">
-            <Keyboard size={15}/><span>Shortcuts</span>
+            onClick={() => setShowShortcutHelp(value => !value)} aria-expanded={showShortcutHelp} title={t("showReaderShortcuts")}>
+            <Keyboard size={15}/><span>{t("readerShortcuts")}</span>
           </button>
-          <button type="button" className="annotation-delete-all" onClick={deleteAll} disabled={!marks.length} title="Delete all PDF annotations in this document (keeps numbered note pins)"><Trash2 size={15}/></button>
-          {activeTool === "star" && <select className="annotation-star-select" aria-label="Star priority" value={starCount} onChange={event => setStarCount(Number(event.target.value))}>
+          <button type="button" className="annotation-delete-all" onClick={deleteAll} disabled={!marks.length} title={t("deleteAllPdfAnnotations")}><Trash2 size={15}/></button>
+          {activeTool === "star" && <select className="annotation-star-select" aria-label={t("starPriority")} value={starCount} onChange={event => setStarCount(Number(event.target.value))}>
             {Array.from({ length: 7 }, (_, index) => index + 1).map(value => <option key={value} value={value}>{"★".repeat(value)}</option>)}
           </select>}
           {selectedMark?.type === "text" && (
-            <div className="pdf-text-format-tools" role="toolbar" aria-label="Text annotation formatting">
-              <span className="pdf-format-label">Text</span>
-              <select aria-label="Text size" value={selectedMark.fontSize ?? 16}
+            <div className="pdf-text-format-tools" role="toolbar" aria-label={t("textFormatting")}>
+              <span className="pdf-format-label">{t("toolText")}</span>
+              <select aria-label={t("textSize")} value={selectedMark.fontSize ?? 16}
                 onMouseDown={event => event.stopPropagation()}
                 onChange={event => onUpdateMark(selectedMark.id, { fontSize: Number(event.target.value) })}>
                 {[10, 12, 14, 16, 18, 22, 26, 32, 40].map(size => <option key={size} value={size}>{size}px</option>)}
               </select>
-              <button type="button" aria-label="Bold" title="Bold" aria-pressed={!!selectedMark.bold}
+              <button type="button" aria-label={t("bold")} title={t("bold")} aria-pressed={!!selectedMark.bold}
                 className={selectedMark.bold ? "active" : ""} onMouseDown={event => event.preventDefault()}
                 onClick={() => onUpdateMark(selectedMark.id, { bold: !selectedMark.bold })}><Bold size={15}/></button>
-              <button type="button" aria-label="Italic" title="Italic" aria-pressed={!!selectedMark.italic}
+              <button type="button" aria-label={t("italic")} title={t("italic")} aria-pressed={!!selectedMark.italic}
                 className={selectedMark.italic ? "active" : ""} onMouseDown={event => event.preventDefault()}
                 onClick={() => onUpdateMark(selectedMark.id, { italic: !selectedMark.italic })}><Italic size={15}/></button>
-              <button type="button" aria-label="Underline" title="Underline" aria-pressed={!!selectedMark.underline}
+              <button type="button" aria-label={t("underline")} title={t("underline")} aria-pressed={!!selectedMark.underline}
                 className={selectedMark.underline ? "active" : ""} onMouseDown={event => event.preventDefault()}
                 onClick={() => onUpdateMark(selectedMark.id, { underline: !selectedMark.underline })}><Underline size={15}/></button>
-              <button type="button" aria-label="Quote style" title="Quote block" aria-pressed={!!selectedMark.quote}
+              <button type="button" aria-label={t("quoteStyle")} title={t("quoteBlock")} aria-pressed={!!selectedMark.quote}
                 className={selectedMark.quote ? "active" : ""} onMouseDown={event => event.preventDefault()}
                 onClick={() => onUpdateMark(selectedMark.id, { quote: !selectedMark.quote })}><Quote size={15}/></button>
-              <select aria-label="Text alignment" value={selectedMark.textAlign || "left"}
+              <select aria-label={t("textAlignment")} value={selectedMark.textAlign || "left"}
                 onMouseDown={event => event.preventDefault()}
                 onChange={event => onUpdateMark(selectedMark.id, { textAlign: event.target.value as "left" | "center" | "right" })}>
-                <option value="left">Left</option><option value="center">Center</option><option value="right">Right</option>
+                <option value="left">{t("left")}</option><option value="center">{t("center")}</option><option value="right">{t("right")}</option>
               </select>
-              <div className="pdf-text-color-palette" role="group" aria-label="Text colour">
+              <div className="pdf-text-color-palette" role="group" aria-label={t("textColour")}>
                 <Palette size={14}/>
                 {TEXT_COLORS.map(color => <button key={color} type="button"
                   className={"pdf-text-color-swatch" + ((selectedMark.textColor || DEFAULT_TEXT_COLOR) === color ? " active" : "")}
                   style={{ background: color }}
-                  aria-label={"Set text colour to " + color}
+                  aria-label={t("setTextColour") + " " + color}
                   aria-pressed={(selectedMark.textColor || DEFAULT_TEXT_COLOR) === color}
                   onMouseDown={event => event.preventDefault()}
                   onClick={() => onUpdateMark(selectedMark.id, { textColor: color })}/>)}
                 <input className="pdf-text-color-custom" type="color" value={selectedMark.textColor || DEFAULT_TEXT_COLOR}
-                  aria-label="Choose custom text colour" title="Custom text colour"
+                  aria-label={t("chooseCustomTextColour")} title={t("chooseCustomTextColour")}
                   onMouseDown={event => event.preventDefault()}
                   onChange={event => onUpdateMark(selectedMark.id, { textColor: event.target.value })}/>
               </div>
             </div>
           )}
         </div>
-        <div className="annotation-colors" aria-label="Annotation colour">
+        <div className="annotation-colors" aria-label={t("annotationColour")}>
           {COLORS.map(color => <button key={color} type="button" aria-label={"Choose " + color + " annotation colour"}
             className={activeColor === color ? "annotation-color active" : "annotation-color"}
             style={{ background: color }} onClick={() => setActiveColor(color)}/>)}
@@ -1024,26 +1037,26 @@ export function PDFReader({
       <div className="reader-content">
         {showRevisionGuide && (
           <aside className="revision-sidebar">
-            <div className="revision-sidebar-header"><div><strong>Revision guide</strong><small>Choose a mark to find its pages.</small></div>
-              <button type="button" onClick={() => setShowRevisionGuide(false)} title="Close revision guide"><X size={15}/></button>
+            <div className="revision-sidebar-header"><div><strong>{t("revisionGuide")}</strong><small>{t("chooseMarkForPages")}</small></div>
+              <button type="button" onClick={() => setShowRevisionGuide(false)} title={t("closeRevisionGuide")}><X size={15}/></button>
             </div>
             <div className="revision-filter-list">
               {REVISION_FILTERS.map(item => {
                 const count = marks.filter(mark => mark.type === "symbol" && mark.symbol === item.id).length;
                 return <button key={item.id} type="button" className={revisionFilter === item.id ? "revision-filter active" : "revision-filter"}
                   onClick={() => setRevisionFilter(item.id)}>
-                  <span className="revision-glyph">{item.glyph}</span><span>{item.label}</span><small>{count}</small>
+                  <span className="revision-glyph">{item.glyph}</span><span>{t(({ tick: "toolMustRevise", memorise: "toolMemorise", square: "toolImportant", arrow: "toolReadPassage", "optional-arrow": "toolOptional", star: "toolStars" } as const)[item.id])}</span><small>{count}</small>
                 </button>;
               })}
             </div>
             <p className="revision-description">{REVISION_FILTERS.find(item => item.id === revisionFilter)?.description}</p>
-            {revisionFilter === "tick" && <p className="revision-bookmark-note">A tick is the bookmark: highest priority, must-revise material.</p>}
+            {revisionFilter === "tick" && <p className="revision-bookmark-note">{t("bookmarkExplanation")}</p>}
             <div className="revision-page-list">
               {revisionPages.length ? revisionPages.map(([page, pageMarks]) => (
                 <button type="button" key={page} onClick={() => jumpToPage(page)} className={pageNumber === page ? "revision-page active" : "revision-page"}>
                   <span>Page {page}</span><small>{pageMarks.length} mark{pageMarks.length === 1 ? "" : "s"}</small>
                 </button>
-              )) : <div className="revision-empty">No pages have this mark yet.</div>}
+              )) : <div className="revision-empty">{t("noPagesWithMark")}</div>}
             </div>
           </aside>
         )}
@@ -1051,7 +1064,7 @@ export function PDFReader({
         <div ref={scrollRef} className={(isAddingPin || activeTool !== "select") ? "reader-scroll placing-pin" : "reader-scroll"}
           onScroll={handleScroll}
 >
-          {loading && <div className="reader-state">Opening PDF…</div>}
+          {loading && <div className="reader-state">{t("openingPdf")}</div>}
           {error && <div className="reader-state reader-error">{error}</div>}
           {!loading && !error && pdf && pageSizes.length > 0 && (
             <>

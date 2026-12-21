@@ -1596,7 +1596,7 @@ function App() {
               )}
             </section>
           ) : knowledgeTab === "graph" ? (
-            <KnowledgeGraph data={knowledgeGraph} colours={graphColours} onColoursChange={setGraphColours} onOpenNode={openKnowledgeNode}/>
+            <KnowledgeGraph language={language} data={knowledgeGraph} colours={graphColours} onColoursChange={setGraphColours} onOpenNode={openKnowledgeNode}/>
           ) : (
             <section className="knowledge-notes-layout">
               <aside className="knowledge-notes-sidebar">
@@ -1683,7 +1683,7 @@ function App() {
                       </div>
                     </div>
                     <input className="knowledge-note-title-input" value={noteDraftTitle} onChange={event => setNoteDraftTitle(event.target.value)} placeholder="Note title"/>
-                    <RichTextEditor value={noteDraftContent} editable={true} onChange={setNoteDraftContent}
+                    <RichTextEditor language={language} value={noteDraftContent} editable={true} onChange={setNoteDraftContent}
                       placeholder="Develop an idea, connect sources and link related notes…" className="knowledge-standalone-editor"
                       pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions}
                       onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference}
@@ -1978,6 +1978,7 @@ function App() {
           <div className="reader-preparing reader-preparing-error"><strong>Could not open this PDF</strong><span>{sourceError}</span><button type="button" onClick={() => setMode("library")}>Back to library</button></div>
         ) : pdfSources[selectedFile.id] ? (
           <PDFReader
+            language={language}
             title={selectedFile.name}
             pdfSource={pdfSources[selectedFile.id]!}
             pageNumber={pageNumber}
@@ -2051,7 +2052,7 @@ function App() {
             {dialog.mode === "view" ? (
               <>
                 {activePin.noteContent.trim()
-                  ? <RichTextEditor value={activePin.noteContent} editable={false} className="pin-rich-note" pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference} onNavigateNote={openStandaloneNote} tagOptions={knowledgeIndex.tags}/>
+                  ? <RichTextEditor language={language} value={activePin.noteContent} editable={false} className="pin-rich-note" pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference} onNavigateNote={openStandaloneNote} tagOptions={knowledgeIndex.tags}/>
                   : <div className="pin-note-readonly note-empty">This pin has no note yet.</div>}
                 <footer className="pin-note-actions">
                   <span/>
@@ -2063,7 +2064,7 @@ function App() {
                 <label className="note-field-label">TITLE</label>
                 <input className="pin-title-input" value={draftTitle} onChange={event => setDraftTitle(event.target.value)} placeholder={"Pin " + activePin.number}/>
                 <label className="note-field-label">NOTE</label>
-                <RichTextEditor value={draftContent} editable={true} onChange={setDraftContent}
+                <RichTextEditor language={language} value={draftContent} editable={true} onChange={setDraftContent}
                   placeholder="Write the explanation or reminder for this page…" className="pin-rich-note pin-rich-note-edit"
                   pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference} onNavigateNote={openStandaloneNote} tagOptions={knowledgeIndex.tags}/>
                 <footer className="pin-note-actions">
