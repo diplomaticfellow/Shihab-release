@@ -1975,3 +1975,78 @@ button:disabled { cursor: not-allowed; opacity: .42; }
   .library-header { flex-wrap:wrap; }
   .library-header .language-switcher { margin-left:auto; }
 }
+
+
+/* Arabic RTL support for application surfaces and modal controls. PDF content
+   and user-authored notes retain direction:auto so mixed text stays readable. */
+.app-shell[dir="rtl"] .knowledge-tabs,
+.app-shell[dir="rtl"] .knowledge-tag-detail,
+.app-shell[dir="rtl"] .knowledge-detail-heading,
+.app-shell[dir="rtl"] .knowledge-section-heading,
+.app-shell[dir="rtl"] .knowledge-notes-layout,
+.app-shell[dir="rtl"] .knowledge-notes-sidebar,
+.app-shell[dir="rtl"] .knowledge-notes-sidebar-heading,
+.app-shell[dir="rtl"] .knowledge-note-editor-heading,
+.app-shell[dir="rtl"] .knowledge-note-editor-actions,
+.app-shell[dir="rtl"] .knowledge-note-empty,
+.app-shell[dir="rtl"] .knowledge-tag-card,
+.app-shell[dir="rtl"] .knowledge-occurrence-card,
+.app-shell[dir="rtl"] .folder-navigation,
+.app-shell[dir="rtl"] .folder-card-grid,
+.app-shell[dir="rtl"] .document-grid,
+.app-shell[dir="rtl"] .library-empty-copy,
+.app-shell[dir="rtl"] .pin-result,
+.app-shell[dir="rtl"] .folder-action-dialog,
+.app-shell[dir="rtl"] .pin-note-dialog,
+.app-shell[dir="rtl"] .reader-toolbar,
+.app-shell[dir="rtl"] .reader-footer,
+.app-shell[dir="rtl"] .revision-sidebar,
+.app-shell[dir="rtl"] .annotation-list,
+.app-shell[dir="rtl"] .reader-shortcut-panel,
+.app-shell[dir="rtl"] .knowledge-graph-settings,
+.app-shell[dir="rtl"] .knowledge-graph-settings-heading {
+  direction: rtl;
+  text-align: right;
+}
+.app-shell[dir="rtl"] .knowledge-tabs,
+.app-shell[dir="rtl"] .knowledge-detail-heading,
+.app-shell[dir="rtl"] .knowledge-note-editor-heading,
+.app-shell[dir="rtl"] .knowledge-note-editor-actions,
+.app-shell[dir="rtl"] .reader-toolbar,
+.app-shell[dir="rtl"] .reader-footer,
+.app-shell[dir="rtl"] .revision-sidebar-header,
+.app-shell[dir="rtl"] .folder-action-footer,
+.app-shell[dir="rtl"] .pin-note-actions {
+  flex-direction: row-reverse;
+}
+.app-shell[dir="rtl"] .annotation-toolbar,
+.app-shell[dir="rtl"] .annotation-tool-buttons,
+.app-shell[dir="rtl"] .annotation-colors,
+.app-shell[dir="rtl"] .pdf-text-format-tools,
+.app-shell[dir="rtl"] .reader-controls {
+  direction: rtl;
+}
+.app-shell[dir="rtl"] .knowledge-note-title-input,
+.app-shell[dir="rtl"] .folder-action-field input,
+.app-shell[dir="rtl"] .pin-title-input,
+.app-shell[dir="rtl"] .knowledge-search input,
+.app-shell[dir="rtl"] .document-search input,
+.app-shell[dir="rtl"] .knowledge-graph-search input {
+  direction: auto;
+  text-align: right;
+}
+.app-shell[dir="rtl"] .rich-editor .ProseMirror,
+.app-shell[dir="rtl"] .pin-note-readonly,
+.app-shell[dir="rtl"] .reader-mark-text-visual {
+  direction: auto;
+  text-align: start;
+}
+.app-shell[dir="rtl"] .reader-title,
+.app-shell[dir="rtl"] .reader-pin,
+.app-shell[dir="rtl"] .reader-mark-object {
+  direction: ltr;
+}
+@media (max-width:700px) {
+  .app-shell[dir="rtl"] .knowledge-tabs { overflow-x:auto; }
+  .app-shell[dir="rtl"] .reader-toolbar { flex-wrap:wrap; }
+}

@@ -122,22 +122,22 @@ const REVISION_FILTERS: { id: RevisionFilter; label: string; description: string
   { id: "star", label: "Star ratings", description: "Use the number of stars to grade importance.", glyph: "★" }
 ];
 
-function markLabel(mark: PDFMark): string {
-  if (mark.type === "text") return (mark.text || "Text note").slice(0, 60);
-  if (mark.type === "image") return mark.alt || "Image";
-  if (mark.type === "crop") return "Area marker · page " + mark.page;
-  if (mark.type === "highlight") return "Highlight";
-  if (mark.type === "underline") return "Underline";
-  if (mark.type === "bracket") return "Bracket";
+function markLabel(mark: PDFMark, t: (key: TranslationKey) => string): string {
+  if (mark.type === "text") return (mark.text || t("annotationTextNote")).slice(0, 60);
+  if (mark.type === "image") return mark.alt || t("annotationImage");
+  if (mark.type === "crop") return t("annotationAreaMarker") + " · " + t("page") + " " + mark.page;
+  if (mark.type === "highlight") return t("annotationHighlight");
+  if (mark.type === "underline") return t("annotationUnderline");
+  if (mark.type === "bracket") return t("annotationBracket");
   if (mark.type === "symbol") {
-    if (mark.symbol === "tick") return "✓ Must revise";
-    if (mark.symbol === "square") return "□ Important";
-    if (mark.symbol === "arrow") return "➜ Read passage";
-    if (mark.symbol === "optional-arrow") return "⇢ Optional";
-    if (mark.symbol === "memorise") return "M Memorise";
+    if (mark.symbol === "tick") return "✓ " + t("annotationMustRevise");
+    if (mark.symbol === "square") return "□ " + t("annotationImportant");
+    if (mark.symbol === "arrow") return "➜ " + t("annotationReadPassage");
+    if (mark.symbol === "optional-arrow") return "⇢ " + t("annotationOptional");
+    if (mark.symbol === "memorise") return "M " + t("annotationMemorise");
     return "★".repeat(mark.stars || 1);
   }
-  return "Annotation";
+  return t("annotationDefault");
 }
 
 function symbolGlyph(mark: PDFMark): string {
@@ -538,7 +538,7 @@ function PageSurface({
               {visual}
               {selected && !mark.locked && renderHandles(mark)}
               {selected && isLockableMark(mark) && <button type="button" data-reader-marker className="reader-mark-lock-control"
-                title={mark.locked ? "Unlock annotation" : "Lock annotation"} aria-label={mark.locked ? "Unlock annotation" : "Lock annotation"}
+                title={mark.locked ? t("unlockAnnotation") : t("lockAnnotation")} aria-label={mark.locked ? t("unlockAnnotation") : t("lockAnnotation")}
                 onPointerDown={event => event.stopPropagation()}
                 onClick={event => { event.stopPropagation(); onUpdateMark(mark.id, { locked: !mark.locked }); }}>
                 {mark.locked ? <Unlock size={12}/> : <Lock size={12}/>}
@@ -556,7 +556,7 @@ function PageSurface({
         {pins.map(pin => <button key={pin.id} type="button" data-reader-pin data-reader-marker className="reader-pin"
           style={{ left: pin.x * 100 + "%", top: pin.y * 100 + "%" }}
           onClick={event => { event.stopPropagation(); onOpenPin(pin); }}
-          aria-label={"Open note for pin " + pin.number} title={"Pin " + pin.number + " · open note"}>{pin.number}</button>)}
+          aria-label={t("openNoteForPin").replace("{number}", String(pin.number))} title={t("pinOpenNote").replace("{number}", String(pin.number))}>{pin.number}</button>)}
       </div>
     </div>
   );
@@ -1029,7 +1029,7 @@ export function PDFReader({
       </div>
 
       {showShortcutHelp && (
-        <div className="reader-shortcut-panel" role="region" aria-label="Reader keyboard shortcuts">
+        <div className="reader-shortcut-panel" role="region" aria-label={t("readerShortcutsAria")}>
           {SHORTCUT_REFERENCE.map(([key, description]) => (
             <div className="reader-shortcut-item" key={key}><kbd>{key}</kbd><span>{description}</span></div>
           ))}
@@ -1051,12 +1051,12 @@ export function PDFReader({
                 </button>;
               })}
             </div>
-            <p className="revision-description">{REVISION_FILTERS.find(item => item.id === revisionFilter)?.description}</p>
+            <p className="revision-description">{t(({ tick: "revisionBookmarkDescription", memorise: "revisionMemoriseDescription", square: "revisionImportantDescription", arrow: "revisionPassageDescription", "optional-arrow": "revisionOptionalDescription", star: "revisionStarsDescription" } as const)[revisionFilter])}</p>
             {revisionFilter === "tick" && <p className="revision-bookmark-note">{t("bookmarkExplanation")}</p>}
             <div className="revision-page-list">
               {revisionPages.length ? revisionPages.map(([page, pageMarks]) => (
                 <button type="button" key={page} onClick={() => jumpToPage(page)} className={pageNumber === page ? "revision-page active" : "revision-page"}>
-                  <span>Page {page}</span><small>{pageMarks.length} mark{pageMarks.length === 1 ? "" : "s"}</small>
+                  <span>{t("page")} {page}</span><small>{pageMarks.length === 1 ? t("pageMark").replace("{count}", "1") : t("pageMarks").replace("{count}", String(pageMarks.length))}</small>
                 </button>
               )) : <div className="revision-empty">{t("noPagesWithMark")}</div>}
             </div>
@@ -1092,17 +1092,17 @@ export function PDFReader({
       </div>
 
       <footer className="reader-footer">
-        <span>{pins.length} pins · {marks.length} annotations</span>
-        <span>{isAddingPin ? "Click a page to place a numbered note pin." : activeTool === "select" ? "Scroll continuously through the PDF. Hold Ctrl and use the mouse wheel or two-finger trackpad scrolling to zoom. Select an annotation to move or resize it." : activeTool === "text" ? "Click the current page to add a text annotation." : "Draw or click on a page to add " + (activeTool === "area" ? "an area marker" : activeTool) + "."}</span>
+        <span>{t("readerCounts").replace("{pins}", String(pins.length)).replace("{marks}", String(marks.length))}</span>
+        <span>{isAddingPin ? t("readerPinPlaceHint") : activeTool === "select" ? t("readerScrollZoomHint") : activeTool === "text" ? t("readerTextPlaceHint") : t("readerDrawPrefix") + " " + (activeTool === "area" ? t("toolAreaMarker") : t(MARK_TOOL_TRANSLATION_KEYS[activeTool])) + "."}</span>
       </footer>
 
       {pageMarks.length > 0 && (
         <section className="annotation-list">
-          <div className="annotation-list-heading"><strong>PAGE {pageNumber} ANNOTATIONS</strong><span>{pageMarks.length}</span></div>
+          <div className="annotation-list-heading"><strong>{t("pageAnnotations").replace("{page}", String(pageNumber))}</strong><span>{pageMarks.length}</span></div>
           <div className="annotation-list-items">
             {pageMarks.map(mark => <div key={mark.id} className={selectedMarkId === mark.id ? "annotation-list-item selected" : "annotation-list-item"}>
-              <button type="button" className="annotation-list-select" onClick={() => setSelectedMarkId(mark.id)}>{markLabel(mark)}</button>
-              <button type="button" title="Delete annotation" onClick={() => { onDeleteMark(mark.id); if (selectedMarkId === mark.id) setSelectedMarkId(null); }}><Trash2 size={13}/></button>
+              <button type="button" className="annotation-list-select" onClick={() => setSelectedMarkId(mark.id)}>{markLabel(mark, t)}</button>
+              <button type="button" title={t("deleteAnnotation")} onClick={() => { onDeleteMark(mark.id); if (selectedMarkId === mark.id) setSelectedMarkId(null); }}><Trash2 size={13}/></button>
             </div>)}
           </div>
         </section>

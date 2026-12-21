@@ -282,11 +282,11 @@ export function RichTextEditor({
             <><strong>#{(option as TagOption).tag}</strong><small>{(option as TagOption).count} {t("existingMentions")}</small></>
           ) : (
             <><strong>{mention.kind === "pin" ? (option as PinReferenceOption).label : (option as NoteReferenceOption).title}</strong>
-              <small>{mention.kind === "pin" ? (option as PinReferenceOption).fileName + " · page " + (option as PinReferenceOption).page : (option as NoteReferenceOption).preview}</small></>
+              <small>{mention.kind === "pin" ? (option as PinReferenceOption).fileName + " · " + t("page") + " " + (option as PinReferenceOption).page : (option as NoteReferenceOption).preview}</small></>
           )}
         </button>)}
         {!suggestions.length && <div className="pin-reference-empty">
-          {mention.kind === "pin" ? "No numbered pins match. Create another pin first." : mention.kind === "note" ? "No standalone notes match this search." : "No existing tags match. Press Space to create this tag."}
+          {mention.kind === "pin" ? t("noPinMatches") : mention.kind === "note" ? t("noNoteMatches") : t("noTagMatches")}
         </div>}
       </div>}
     </div>
