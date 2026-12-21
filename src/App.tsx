@@ -50,6 +50,13 @@ interface PinDialog {
   mode: "view" | "edit";
   isNew: boolean;
 }
+interface FolderDialog {
+  scope: "pdf" | "note";
+  action: "create" | "rename" | "delete";
+  folder: StudyFolder | null;
+  parentId: string | null;
+  name: string;
+}
 
 const initialFiles: PDFEntry[] = (pdfManifest as { path: string; name: string }[]).map(file => ({
   id: file.path,
@@ -242,6 +249,7 @@ function App() {
   const [preparingMessage, setPreparingMessage] = useState("Loading the PDF from your library…");
   const [sourceError, setSourceError] = useState("");
   const [dialog, setDialog] = useState<PinDialog | null>(null);
+  const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
   const [draftContent, setDraftContent] = useState("");
 
@@ -489,41 +497,15 @@ function App() {
 
   const createPdfFolder = () => {
     const parentId = selectedPdfFolderId === UNFILED_FOLDER_ID ? null : selectedPdfFolderId;
-    const name = window.prompt(parentId ? "Name this subfolder:" : "Name this folder:");
-    if (!name?.trim()) return;
-    if (pdfFolderState.folders.some(folder => folder.parentId === parentId && folder.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase())) {
-      setUploadStatus("A folder with that name already exists at this level.");
-      return;
-    }
-    const folder: StudyFolder = { id: uid(), name: name.trim().slice(0, 100), parentId };
-    setPdfFolderState(current => ({ ...current, folders: [...current.folders, folder] }));
-    setSelectedPdfFolderId(folder.id);
+    setFolderDialog({ scope: "pdf", action: "create", folder: null, parentId, name: "" });
   };
 
   const renamePdfFolder = (folder: StudyFolder) => {
-    const name = window.prompt("Rename folder:", folder.name);
-    if (!name?.trim()) return;
-    if (pdfFolderState.folders.some(item => item.id !== folder.id && item.parentId === folder.parentId && item.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase())) {
-      setUploadStatus("A folder with that name already exists at this level.");
-      return;
-    }
-    setPdfFolderState(current => ({ ...current, folders: current.folders.map(item => item.id === folder.id ? { ...item, name: name.trim().slice(0, 100) } : item) }));
+    setFolderDialog({ scope: "pdf", action: "rename", folder, parentId: folder.parentId, name: folder.name });
   };
 
   const deletePdfFolder = (folder: StudyFolder) => {
-    if (!window.confirm("Delete the folder “" + folder.name + "”? PDFs and subfolders will be moved to its parent folder; no PDF files will be deleted.")) return;
-    setPdfFolderState(current => {
-      const assignments: Record<string, string> = {};
-      for (const [itemId, assignedFolder] of Object.entries(current.assignments)) {
-        const destination = assignedFolder === folder.id ? folder.parentId : assignedFolder;
-        if (destination) assignments[itemId] = destination;
-      }
-      return {
-        folders: current.folders.filter(item => item.id !== folder.id).map(item => item.parentId === folder.id ? { ...item, parentId: folder.parentId } : item),
-        assignments
-      };
-    });
-    if (selectedPdfFolderId === folder.id) setSelectedPdfFolderId(folder.parentId);
+    setFolderDialog({ scope: "pdf", action: "delete", folder, parentId: folder.parentId, name: folder.name });
   };
 
   const movePdfToFolder = (fileId: string, folderId: string) => {
@@ -537,42 +519,68 @@ function App() {
 
   const createNoteFolder = () => {
     const parentId = selectedNoteFolderId === UNFILED_FOLDER_ID ? null : selectedNoteFolderId;
-    const name = window.prompt(parentId ? "Name this subfolder:" : "Name this folder:");
-    if (!name?.trim()) return;
-    if (noteFolderState.folders.some(folder => folder.parentId === parentId && folder.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase())) {
-      setUploadStatus("A folder with that name already exists at this level.");
-      return;
-    }
-    const folder: StudyFolder = { id: uid(), name: name.trim().slice(0, 100), parentId };
-    setNoteFolderState(current => ({ ...current, folders: [...current.folders, folder] }));
-    setSelectedNoteFolderId(folder.id);
-    setSelectedNoteId(null);
+    setFolderDialog({ scope: "note", action: "create", folder: null, parentId, name: "" });
   };
 
   const renameNoteFolder = (folder: StudyFolder) => {
-    const name = window.prompt("Rename folder:", folder.name);
-    if (!name?.trim()) return;
-    if (noteFolderState.folders.some(item => item.id !== folder.id && item.parentId === folder.parentId && item.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase())) {
-      setUploadStatus("A folder with that name already exists at this level.");
-      return;
-    }
-    setNoteFolderState(current => ({ ...current, folders: current.folders.map(item => item.id === folder.id ? { ...item, name: name.trim().slice(0, 100) } : item) }));
+    setFolderDialog({ scope: "note", action: "rename", folder, parentId: folder.parentId, name: folder.name });
   };
 
   const deleteNoteFolder = (folder: StudyFolder) => {
-    if (!window.confirm("Delete the folder “" + folder.name + "”? Notes and subfolders will be moved to its parent folder; no note content will be deleted.")) return;
-    setNoteFolderState(current => {
-      const assignments: Record<string, string> = {};
-      for (const [itemId, assignedFolder] of Object.entries(current.assignments)) {
-        const destination = assignedFolder === folder.id ? folder.parentId : assignedFolder;
-        if (destination) assignments[itemId] = destination;
+    setFolderDialog({ scope: "note", action: "delete", folder, parentId: folder.parentId, name: folder.name });
+  };
+
+  const commitFolderDialog = () => {
+    if (!folderDialog) return;
+    const { scope, action, folder, parentId } = folderDialog;
+    const collection = scope === "pdf" ? pdfFolderState : noteFolderState;
+    const cleanName = folderDialog.name.trim().slice(0, 100);
+
+    if (action !== "delete") {
+      if (!cleanName) {
+        setUploadStatus("Enter a folder name.");
+        return;
       }
-      return {
-        folders: current.folders.filter(item => item.id !== folder.id).map(item => item.parentId === folder.id ? { ...item, parentId: folder.parentId } : item),
-        assignments
-      };
-    });
-    if (selectedNoteFolderId === folder.id) setSelectedNoteFolderId(folder.parentId);
+      if (collection.folders.some(item =>
+        item.id !== folder?.id &&
+        item.parentId === parentId &&
+        item.name.toLocaleLowerCase() === cleanName.toLocaleLowerCase()
+      )) {
+        setUploadStatus("A folder with that name already exists at this level.");
+        return;
+      }
+    }
+    if (action !== "create" && !folder) return;
+
+    const update = (current: FolderCollection): FolderCollection => {
+      if (action === "create") {
+        const created: StudyFolder = { id: uid(), name: cleanName, parentId };
+        if (scope === "pdf") setSelectedPdfFolderId(created.id);
+        else { setSelectedNoteFolderId(created.id); setSelectedNoteId(null); }
+        return { ...current, folders: [...current.folders, created] };
+      }
+      if (action === "rename" && folder) {
+        return { ...current, folders: current.folders.map(item => item.id === folder.id ? { ...item, name: cleanName } : item) };
+      }
+      if (action === "delete" && folder) {
+        const assignments: Record<string, string> = {};
+        for (const [itemId, assignedFolder] of Object.entries(current.assignments)) {
+          const destination = assignedFolder === folder.id ? folder.parentId : assignedFolder;
+          if (destination) assignments[itemId] = destination;
+        }
+        if (scope === "pdf" && selectedPdfFolderId === folder.id) setSelectedPdfFolderId(folder.parentId);
+        if (scope === "note" && selectedNoteFolderId === folder.id) setSelectedNoteFolderId(folder.parentId);
+        return {
+          folders: current.folders.filter(item => item.id !== folder.id).map(item => item.parentId === folder.id ? { ...item, parentId: folder.parentId } : item),
+          assignments
+        };
+      }
+      return current;
+    };
+
+    if (scope === "pdf") setPdfFolderState(update);
+    else setNoteFolderState(update);
+    setFolderDialog(null);
   };
 
   const moveNoteToFolder = (noteId: string, folderId: string) => {
@@ -1958,6 +1966,37 @@ function App() {
 
       {mode === "study" && !selectedFile && (
         <div className="reader-preparing"><strong>No PDF selected</strong><button type="button" onClick={() => setMode("library")}>Back to library</button></div>
+      )}
+
+      {folderDialog && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setFolderDialog(null); }}>
+          <form className="folder-action-dialog" role="dialog" aria-modal="true" aria-labelledby="folder-action-heading"
+            onSubmit={event => { event.preventDefault(); commitFolderDialog(); }}>
+            <header className="folder-action-header">
+              <div>
+                <span className="note-field-label">{folderDialog.scope === "pdf" ? "PDF LIBRARY" : "KNOWLEDGE NOTES"}</span>
+                <h2 id="folder-action-heading">{folderDialog.action === "create" ? "Create folder" : folderDialog.action === "rename" ? "Rename folder" : "Delete folder?"}</h2>
+              </div>
+              <button type="button" className="icon-button" onClick={() => setFolderDialog(null)} aria-label="Close"><X size={18}/></button>
+            </header>
+            {folderDialog.action === "delete" ? (
+              <p className="folder-action-description">
+                Delete <strong>{folderDialog.folder?.name}</strong>? Its items and subfolders will be moved to the parent folder. No PDFs or note content will be deleted.
+              </p>
+            ) : (
+              <label className="folder-action-field">
+                <span className="note-field-label">FOLDER NAME</span>
+                <input autoFocus maxLength={100} value={folderDialog.name} onChange={event => setFolderDialog(current => current ? { ...current, name: event.target.value } : current)} placeholder="e.g. Foundations"/>
+              </label>
+            )}
+            <footer className="folder-action-footer">
+              <button type="button" className="quiet-button" onClick={() => setFolderDialog(null)}>Cancel</button>
+              <button type="submit" className={folderDialog.action === "delete" ? "danger-button" : "primary-button"}>
+                {folderDialog.action === "delete" ? <><Trash2 size={14}/> Delete folder</> : folderDialog.action === "rename" ? <><Save size={14}/> Save changes</> : <><Plus size={14}/> Create folder</>}
+              </button>
+            </footer>
+          </form>
+        </div>
       )}
 
       {dialog && activePin && (
