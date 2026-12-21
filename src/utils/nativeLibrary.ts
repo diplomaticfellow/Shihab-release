@@ -8,6 +8,18 @@ export interface NativeLibraryDocument {
   addedAt: number;
 }
 
+export interface NativeStorageSettings {
+  mode: "local" | "drive";
+  localLibraryRoot: string | null;
+  driveCacheRoot: string | null;
+  activeLibraryRoot: string | null;
+  driveConnected: boolean;
+}
+
+export function getNativeStorageSettings(): Promise<NativeStorageSettings> {
+  return invoke<NativeStorageSettings>("get_storage_settings");
+}
+
 export interface NativeStudyData {
   pins: unknown[];
   marks: unknown[];

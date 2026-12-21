@@ -24,10 +24,74 @@ struct DocumentStudyData {
     next_pin_number: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+struct StoragePreferences {
+    mode: String,
+    local_library_root: Option<String>,
+    drive_cache_root: Option<String>,
+}
+
+impl Default for StoragePreferences {
+    fn default() -> Self {
+        Self { mode: "local".to_string(), local_library_root: None, drive_cache_root: None }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StorageSettingsView {
+    mode: String,
+    local_library_root: Option<String>,
+    drive_cache_root: Option<String>,
+    active_library_root: Option<String>,
+    drive_connected: bool,
+}
+
 fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join("library-root.json"))
+}
+
+fn storage_preferences_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join("storage-preferences.json"))
+}
+
+fn legacy_root_from_config(app: &AppHandle) -> Result<Option<String>, String> {
+    Ok(read_root(app)?.map(|path| path.to_string_lossy().to_string()))
+}
+
+fn read_storage_preferences(app: &AppHandle) -> Result<StoragePreferences, String> {
+    let path = storage_preferences_path(app)?;
+    if path.exists() {
+        let raw = fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let settings: StoragePreferences = serde_json::from_str(&raw)
+            .map_err(|e| format!("The saved storage settings are invalid: {e}"))?;
+        if settings.mode != "local" && settings.mode != "drive" {
+            return Err("The saved storage mode is invalid. Choose local storage again.".to_string());
+        }
+        return Ok(settings);
+    }
+
+    // Upgrade existing installations that only have library-root.json.
+    // The existing library is kept in place and remains the active local library.
+    let settings = StoragePreferences {
+        mode: "local".to_string(),
+        local_library_root: legacy_root_from_config(app)?,
+        drive_cache_root: None,
+    };
+    write_json_safely(&path, &settings)?;
+    Ok(settings)
+}
+
+fn write_storage_preferences(app: &AppHandle, settings: &StoragePreferences) -> Result<(), String> {
+    if settings.mode != "local" && settings.mode != "drive" {
+        return Err("Unsupported storage mode.".to_string());
+    }
+    write_json_safely(&storage_preferences_path(app)?, settings)
 }
 
 fn read_root(app: &AppHandle) -> Result<Option<PathBuf>, String> {
@@ -211,6 +275,19 @@ fn get_library_root(app: AppHandle) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
+fn get_storage_settings(app: AppHandle) -> Result<StorageSettingsView, String> {
+    let preferences = read_storage_preferences(&app)?;
+    let active = read_root(&app)?.map(|path| path.to_string_lossy().to_string());
+    Ok(StorageSettingsView {
+        mode: preferences.mode,
+        local_library_root: preferences.local_library_root,
+        drive_cache_root: preferences.drive_cache_root,
+        active_library_root: active,
+        drive_connected: false,
+    })
+}
+
+#[tauri::command]
 fn set_library_root(app: AppHandle, path: String) -> Result<String, String> {
     let root = PathBuf::from(path);
     if !root.exists() {
@@ -223,6 +300,10 @@ fn set_library_root(app: AppHandle, path: String) -> Result<String, String> {
     fs::create_dir_all(root.join("documents")).map_err(|e| e.to_string())?;
     let config = config_path(&app)?;
     write_json_safely(&config, &serde_json::json!({ "root": root.to_string_lossy() }))?;
+    let mut preferences = read_storage_preferences(&app)?;
+    preferences.mode = "local".to_string();
+    preferences.local_library_root = Some(root.to_string_lossy().to_string());
+    write_storage_preferences(&app, &preferences)?;
     if !index_path(&root).exists() {
         write_json_safely(&index_path(&root), &Vec::<LibraryDocument>::new())?;
     }
@@ -724,6 +805,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             get_library_root,
+            get_storage_settings,
             set_library_root,
             list_library_documents,
             delete_library_document,
@@ -756,6 +838,40 @@ pub fn run() {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+
+    #[test]
+    fn storage_preferences_default_to_local_without_a_drive_cache() {
+        let preferences = StoragePreferences::default();
+        assert_eq!(preferences.mode, "local");
+        assert!(preferences.local_library_root.is_none());
+        assert!(preferences.drive_cache_root.is_none());
+    }
+
+    #[test]
+    fn storage_preferences_round_trip_without_losing_the_local_root() {
+        let preferences = StoragePreferences {
+            mode: "drive".to_string(),
+            local_library_root: Some("C:\\Study\\Shihab".to_string()),
+            drive_cache_root: Some("C:\\Users\\Student\\AppData\\Local\\Shihab\\DriveCache".to_string()),
+        };
+        let encoded = serde_json::to_string(&preferences).expect("serialize storage preferences");
+        let restored: StoragePreferences = serde_json::from_str(&encoded).expect("deserialize storage preferences");
+        assert_eq!(restored, preferences);
+        assert_eq!(restored.local_library_root.as_deref(), Some("C:\\Study\\Shihab"));
+        assert_eq!(restored.mode, "drive");
+    }
+
+    #[test]
+    fn storage_mode_rejects_unknown_values() {
+        let invalid = serde_json::json!({
+            "mode": "remote",
+            "localLibraryRoot": "C:\\Study\\Shihab",
+            "driveCacheRoot": null
+        });
+        let parsed: StoragePreferences = serde_json::from_value(invalid).expect("deserialize preferences");
+        assert!(parsed.mode != "local" && parsed.mode != "drive");
+    }
 
     #[test]
     fn pdf_header_is_accepted_with_a_small_leading_offset() {
