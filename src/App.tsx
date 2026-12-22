@@ -820,61 +820,62 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     if (!selected) return;
     const current = nativeStorageSettings?.activeLibraryRoot ?? libraryRoot;
     if (current.toLowerCase() === selected.toLowerCase()) return;
+
     setAppDialog({
       title: t("copyLibraryTitle"),
       message: t("copyLibraryConfirm"),
       confirmLabel: t("copyLibraryButton"),
       cancelLabel: t("dialogCancel"),
       onConfirm: async () => {
-
-    setChoosingLibrary(true);
-    setLibrarySetupError("");
-    const previousActiveRoot = current;
-    try {
-      await flushNativeLibraryWrites();
-      await copyNativeLibraryToFolder(selected);
-      const root = await setNativeLibraryRoot(selected);
-      try {
-        const [storage, restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
-          getNativeStorageSettings(),
-          hydrateNativeLibrary(),
-          loadNativeNotes(),
-          loadNativeFolderCollection("pdf"),
-          loadNativeFolderCollection("note")
-        ]);
-        setLibraryRoot(root);
-        setNativeStorageSettings(storage);
-        setFiles(restored.files);
-        setPinsByFile(restored.pins);
-        setMarksByFile(restored.marks);
-        setPdfSources({});
-        setNotes(sanitizeStandaloneNotes(storedNotes));
-        setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
-        setNoteFolderState(sanitizeFolderCollection(storedNoteFolders));
-        setSelectedSource("");
-        setSelectedNoteId(null);
-        setSelectedTag(null);
-        setSelectedPdfFolderId(null);
-        setSelectedNoteFolderId(null);
-        setNoteDraftTitle("");
-        setNoteDraftContent("");
-        setMode("library");
-        setUploadStatus(t("libraryCopied"));
-        setReady(true);
-        setStartupConfig({ localStoragePath: root, storageMode: "local" });
-      } catch (error) {
-        await setNativeLibraryRoot(previousActiveRoot);
-        setNativeStorageSettings(await getNativeStorageSettings());
-        throw error;
-      }
-    } catch (error) {
-      setLibrarySetupError(error instanceof Error ? error.message : String(error));
-      setUploadStatus(error instanceof Error ? error.message : String(error));
-      } finally {
-        setChoosingLibrary(false);
+        setChoosingLibrary(true);
+        setLibrarySetupError("");
+        try {
+          await flushNativeLibraryWrites();
+          await copyNativeLibraryToFolder(selected);
+          const root = await setNativeLibraryRoot(selected);
+          try {
+            const [storage, restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
+              getNativeStorageSettings(),
+              hydrateNativeLibrary(),
+              loadNativeNotes(),
+              loadNativeFolderCollection("pdf"),
+              loadNativeFolderCollection("note")
+            ]);
+            setLibraryRoot(root);
+            setNativeStorageSettings(storage);
+            setFiles(restored.files);
+            setPinsByFile(restored.pins);
+            setMarksByFile(restored.marks);
+            setPdfSources({});
+            setNotes(sanitizeStandaloneNotes(storedNotes));
+            setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
+            setNoteFolderState(sanitizeFolderCollection(storedNoteFolders));
+            setSelectedSource("");
+            setSelectedNoteId(null);
+            setSelectedTag(null);
+            setSelectedPdfFolderId(null);
+            setSelectedNoteFolderId(null);
+            setNoteDraftTitle("");
+            setNoteDraftContent("");
+            setMode("library");
+            setUploadStatus(t("libraryCopied"));
+            setReady(true);
+            setStartupConfig({ localStoragePath: root, storageMode: "local", driveSyncEnabled: false });
+          } catch (error) {
+            await setNativeLibraryRoot(current);
+            setNativeStorageSettings(await getNativeStorageSettings());
+            throw error;
+          }
+        } catch (error) {
+          setLibrarySetupError(error instanceof Error ? error.message : String(error));
+          setUploadStatus(error instanceof Error ? error.message : String(error));
+        } finally {
+          setChoosingLibrary(false);
+        }
       }
     });
   };
+
   const changeLocalLibraryFolder = async () => {
     if (!isNativeDesktop() || choosingLibrary || uploading || backupBusy || driveBusy) return;
     const selected = await chooseNativeLibraryFolder(t("chooseLocalFolder"));
