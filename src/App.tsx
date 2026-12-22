@@ -21,6 +21,7 @@ import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, transla
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import { AppDialog, type AppDialogConfig } from "./components/AppDialog";
 import { useStartupConfig } from "./utils/startupConfig";
+import { sanitizeWindowsDisplayPath } from "./utils/displayPath";
 
 interface PDFEntry {
   id: string;
@@ -2409,14 +2410,18 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             </div>
             <div className="library-header-actions">
               <LanguageSwitcher language={language} onChange={setLanguage}/>
-              {isNativeDesktop() && driveSyncRunning && (
-                <span className="drive-sync-indicator" role="status" title={driveSyncProgress?.currentFile || "Google Drive synchronization"}>
-                  <i/>
-                  <span>{driveSyncProgress ? driveProgressPhaseLabel(driveSyncProgress.phase) : "Syncing with Drive"}</span>
-                  {driveSyncProgress && driveSyncProgress.totalFiles > 0 && (
-                    <small>{driveSyncProgress.completedFiles}/{driveSyncProgress.totalFiles}</small>
+              {isNativeDesktop() && (
+                <div className={driveSyncRunning ? "drive-sync-slot is-active" : "drive-sync-slot is-inactive"} aria-hidden={!driveSyncRunning}>
+                  {driveSyncRunning && (
+                    <span className="drive-sync-indicator" role="status" title={driveSyncProgress?.currentFile || "Google Drive synchronization"}>
+                      <i/>
+                      <span>{driveSyncProgress ? driveProgressPhaseLabel(driveSyncProgress.phase) : "Syncing with Drive"}</span>
+                      {driveSyncProgress && driveSyncProgress.totalFiles > 0 && (
+                        <small>{driveSyncProgress.completedFiles}/{driveSyncProgress.totalFiles}</small>
+                      )}
+                    </span>
                   )}
-                </span>
+                </div>
               )}
               {isNativeDesktop() && <button type="button" className="settings-button" onClick={() => void openSettings()} title={t("settingsButton")} aria-label={t("settingsButton")}><Settings size={16}/></button>}
               <label className="upload-button">
@@ -2496,7 +2501,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                 <button type="button" className={selectedPdfFolderId === null ? "active" : ""} onClick={() => setSelectedPdfFolderId(null)}>{t("allPdfs")}</button>
                 {selectedPdfFolderId === UNFILED_FOLDER_ID && <button type="button" className="active" onClick={() => setSelectedPdfFolderId(UNFILED_FOLDER_ID)}>{t("unfiled")}</button>}
                 {getFolderPath(pdfFolderState.folders, selectedPdfFolderId === UNFILED_FOLDER_ID ? null : selectedPdfFolderId).map(folder => (
-                  <React.Fragment key={folder.id}><span>/</span><button type="button" className={selectedPdfFolderId === folder.id ? "active" : ""} onClick={() => setSelectedPdfFolderId(folder.id)}>{folder.name}</button></React.Fragment>
+                  <React.Fragment key={folder.id}><span>/</span><button type="button" className={selectedPdfFolderId === folder.id ? "active" : ""} onClick={() => setSelectedPdfFolderId(folder.id)} title={folder.name}>{folder.name}</button></React.Fragment>
                 ))}
                 <button type="button" className={selectedPdfFolderId === UNFILED_FOLDER_ID ? "active folder-unfiled-link" : "folder-unfiled-link"}
                   onClick={() => setSelectedPdfFolderId(UNFILED_FOLDER_ID)}>
@@ -2507,7 +2512,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                 <div className="folder-card-grid">
                   {visiblePdfFolders.map(folder => (
                     <article key={folder.id} className="folder-card">
-                      <button type="button" className="folder-card-open" onClick={() => setSelectedPdfFolderId(folder.id)}>
+                      <button type="button" className="folder-card-open" onClick={() => setSelectedPdfFolderId(folder.id)} title={folder.name}>
                         <FolderOpen size={18}/>
                         <strong>{folder.name}</strong>
                         <small>{t("pdfsAndSubfolders").replace("{pdfs}", String(files.filter(file => pdfFolderState.assignments[file.id] === folder.id).length)).replace("{folders}", String(pdfFolderState.folders.filter(item => item.parentId === folder.id).length))}</small>
@@ -2545,7 +2550,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                 <div className="document-grid">
                   {filteredFiles.map(file => (
                     <article key={file.id} className="document-card">
-                      <button type="button" className="document-card-open" onClick={() => openDocument(file)} aria-label={t("openFile").replace("{name}", file.name)}>
+                      <button type="button" className="document-card-open" onClick={() => openDocument(file)} aria-label={t("openFile").replace("{name}", file.name)} title={file.name}>
                         <span className="document-icon"><FileText size={20}/></span>
                         <strong>{file.name}</strong>
                         <span>{t("pinAndAnnotationCounts").replace("{pins}", String((pinsByFile[file.id] ?? []).length)).replace("{marks}", String((marksByFile[file.id] ?? []).length))}</span>
@@ -2640,7 +2645,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           </section>
 
           <footer className="library-footer">
-            {isNativeDesktop() ? t("nativeLibraryFooter").replace("{path}", libraryRoot ?? "") : t("browserLibraryFooter")}
+            {isNativeDesktop() ? t("nativeLibraryFooter").replace("{path}", sanitizeWindowsDisplayPath(libraryRoot)) : t("browserLibraryFooter")}
           </footer>
         </section>
         )
@@ -2780,7 +2785,10 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               </div>
               <div className="settings-path-block">
                 <span className="note-field-label">{t("currentLibraryFolder")}</span>
-                <code>{nativeStorageSettings?.localLibraryRoot || libraryRoot || t("noLibraryFolder")}</code>
+                <code
+                  dir="ltr"
+                  title={nativeStorageSettings?.activeLibraryRoot || nativeStorageSettings?.localLibraryRoot || libraryRoot || ""}
+                >{sanitizeWindowsDisplayPath(nativeStorageSettings?.activeLibraryRoot || nativeStorageSettings?.localLibraryRoot || libraryRoot) || t("noLibraryFolder")}</code>
                 <button type="button" className="quiet-button" onClick={() => void changeLocalLibraryFolder()} disabled={choosingLibrary || uploading || backupBusy || driveBusy}>
                   <FolderOpen size={14}/>{choosingLibrary ? t("preparingLibrary") : t("changeLocalFolder")}
                 </button>
