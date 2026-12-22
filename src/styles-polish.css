@@ -1043,3 +1043,16 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .app-shell :is(.library-page,.knowledge-page) { padding-inline: 12px; }
   .app-shell .dashboard-hero-copy p { font-size: 13px; }
 }
+
+.startup-local-only-button {
+  justify-self: start;
+  min-height: 38px;
+  border-color: rgba(255,255,255,.12);
+  background: transparent;
+  color: var(--shihab-text-secondary);
+}
+.startup-local-only-button:hover {
+  border-color: var(--shihab-border-strong);
+  background: var(--shihab-panel-hover);
+  color: var(--shihab-text);
+}
