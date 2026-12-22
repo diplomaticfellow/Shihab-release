@@ -897,6 +897,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             ]);
             setLibraryRoot(root);
             setNativeStorageSettings(storage);
+            setStartupConfig({ localStoragePath: root, storageMode: "local", driveSyncEnabled: false });
             setFiles(restored.files);
             setPinsByFile(restored.pins);
             setMarksByFile(restored.marks);
