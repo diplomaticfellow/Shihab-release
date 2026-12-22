@@ -25,7 +25,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          SNAPSHOT_DATE: ${{ github.event.repository.updated_at }}
         shell: bash
         run: |
           set -euo pipefail
@@ -50,7 +49,7 @@ jobs:
           fi
 
           head -n 1 "${file}" > "${updated}"
-          awk -F, -v day="${snapshot_date}" 'NR > 1 && $1 != day { print }' "${file}" >> "${updated}"
+          awk -F, -v day="\"${snapshot_date}\"" 'NR > 1 && $1 != day { print }' "${file}" >> "${updated}"
           cat "${rows}" >> "${updated}"
           mv "${updated}" "${file}"
           rm -f "${rows}"
