@@ -4,9 +4,9 @@ use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     fs::{self, File},
-    io::{Read, Cursor},
+    io::Read,
     path::{Path, PathBuf},
 };
 
@@ -400,6 +400,7 @@ where
         group.existing = index_remote_files(session.list_role_files(&group.folder_id, READABLE_ROLE)?, group.folder_name)?;
         total += group.items.len() + group.existing.len();
     }
+    let total_files = total;
 
     let mut summary = ReadableMirrorSummary::default();
     let mut completed = 0usize;
