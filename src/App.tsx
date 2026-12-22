@@ -240,6 +240,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [driveError, setDriveError] = useState("");
   const [driveSyncSummary, setDriveSyncSummary] = useState<NativeDriveSyncSummary | null>(null);
   const [driveSyncStatus, setDriveSyncStatus] = useState<NativeDriveSyncStatus | null>(null);
+  const initialDriveSyncStarted = useRef(false);
   const currentDriveConflicts = driveSyncStatus?.conflicts ?? driveSyncSummary?.conflicts ?? [];
   const driveProgressPercent = driveSyncProgress && driveSyncProgress.totalFiles > 0
     ? Math.min(100, Math.round((
@@ -605,6 +606,40 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
     setNoteFolderState(sanitizeFolderCollection(storedNoteFolders));
   };
+
+  // Start an onboarding opt-in only after local hydration; ordinary local
+  // startup never waits on Google Drive.
+  useEffect(() => {
+    if (
+      !isNativeDesktop() ||
+      !ready ||
+      !libraryRoot ||
+      !startupConfig.driveSyncEnabled ||
+      !nativeStorageSettings?.driveConnected ||
+      nativeStorageSettings.mode === "drive" ||
+      initialDriveSyncStarted.current
+    ) return;
+
+    initialDriveSyncStarted.current = true;
+    setDriveSyncRunning(true);
+    setDriveSyncProgress(null);
+    setDriveError("");
+    void (async () => {
+      try {
+        await setNativeDriveSyncPaused(false);
+        await flushNativeLibraryWrites();
+        const summary = await syncNativeGoogleDrive();
+        setDriveSyncSummary(summary);
+        setNativeStorageSettings(await getNativeStorageSettings());
+        setDriveSyncStatus(await getNativeDriveSyncStatus());
+        if (!summary.paused) await refreshDriveLibraryInView();
+      } catch (error) {
+        setDriveError(error instanceof Error ? error.message : String(error));
+      } finally {
+        setDriveSyncRunning(false);
+      }
+    })();
+  }, [ready, libraryRoot, startupConfig.driveSyncEnabled, nativeStorageSettings?.driveConnected, nativeStorageSettings?.mode]);
 
   useEffect(() => {
     if (!isNativeDesktop()) return;
