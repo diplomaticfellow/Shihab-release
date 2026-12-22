@@ -64,6 +64,11 @@ pub struct DriveSyncProgress {
 #[serde(rename_all = "camelCase")]
 pub struct DriveSyncStatus {
     pub last_synced_at: Option<u64>,
+    pub last_uploaded_files: usize,
+    pub last_downloaded_files: usize,
+    pub last_deleted_files: usize,
+    pub last_readable_uploaded_files: usize,
+    pub last_readable_deleted_files: usize,
     pub conflicts: Vec<SyncConflictRecord>,
 }
 
@@ -74,6 +79,11 @@ pub fn get_sync_status(root: &Path) -> Result<DriveSyncStatus, String> {
     let state = load_state(root)?;
     Ok(DriveSyncStatus {
         last_synced_at: state.last_synced_at,
+        last_uploaded_files: state.last_uploaded_files,
+        last_downloaded_files: state.last_downloaded_files,
+        last_deleted_files: state.last_deleted_files,
+        last_readable_uploaded_files: state.last_readable_uploaded_files,
+        last_readable_deleted_files: state.last_readable_deleted_files,
         conflicts: state.conflicts,
     })
 }
@@ -96,6 +106,11 @@ struct DeviceSyncState {
     remote_event_cache: HashMap<String, RemoteRevisionEvent>,
     conflicts: Vec<SyncConflictRecord>,
     last_synced_at: Option<u64>,
+    last_uploaded_files: usize,
+    last_downloaded_files: usize,
+    last_deleted_files: usize,
+    last_readable_uploaded_files: usize,
+    last_readable_deleted_files: usize,
 }
 
 impl Default for DeviceSyncState {
@@ -108,6 +123,11 @@ impl Default for DeviceSyncState {
             remote_event_cache: HashMap::new(),
             conflicts: Vec::new(),
             last_synced_at: None,
+            last_uploaded_files: 0,
+            last_downloaded_files: 0,
+            last_deleted_files: 0,
+            last_readable_uploaded_files: 0,
+            last_readable_deleted_files: 0,
         }
     }
 }
@@ -967,6 +987,11 @@ where
     state.conflicts = conflicts.clone();
     if !paused {
         state.last_synced_at = Some(now_unix_seconds());
+        state.last_uploaded_files = uploaded_files;
+        state.last_downloaded_files = downloaded_files;
+        state.last_deleted_files = deleted_files;
+        state.last_readable_uploaded_files = readable_summary.uploaded_files;
+        state.last_readable_deleted_files = readable_summary.deleted_files;
     }
     save_state(root, &state)?;
     clear_pending_deletions(root, &resolved_pending_deletions)?;

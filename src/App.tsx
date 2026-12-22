@@ -2698,12 +2698,12 @@ function App() {
                     <strong>{t("driveRecentActivity")}</strong>
                     {driveSyncStatus?.lastSyncedAt && <span>{new Date(driveSyncStatus.lastSyncedAt * 1000).toLocaleString()}</span>}
                   </div>
-                  {driveSyncSummary && <>
-                    <div className="settings-drive-activity-row"><span>{t("driveSyncUploaded")}</span><strong>{driveSyncSummary.uploadedFiles}</strong></div>
-                    <div className="settings-drive-activity-row"><span>{t("driveSyncDownloaded")}</span><strong>{driveSyncSummary.downloadedFiles}</strong></div>
-                    <div className="settings-drive-activity-row"><span>{t("driveSyncDeleted")}</span><strong>{driveSyncSummary.deletedFiles}</strong></div>
-                    <div className="settings-drive-activity-row"><span>{t("driveReadableUpdated")}</span><strong>{driveSyncSummary.readableUploadedFiles}</strong></div>
-                    <div className="settings-drive-activity-row"><span>{t("driveReadableRemoved")}</span><strong>{driveSyncSummary.readableDeletedFiles}</strong></div>
+                  {(driveSyncSummary || driveSyncStatus?.lastSyncedAt) && <>
+                    <div className="settings-drive-activity-row"><span>{t("driveSyncUploaded")}</span><strong>{driveSyncSummary?.uploadedFiles ?? driveSyncStatus?.lastUploadedFiles ?? 0}</strong></div>
+                    <div className="settings-drive-activity-row"><span>{t("driveSyncDownloaded")}</span><strong>{driveSyncSummary?.downloadedFiles ?? driveSyncStatus?.lastDownloadedFiles ?? 0}</strong></div>
+                    <div className="settings-drive-activity-row"><span>{t("driveSyncDeleted")}</span><strong>{driveSyncSummary?.deletedFiles ?? driveSyncStatus?.lastDeletedFiles ?? 0}</strong></div>
+                    <div className="settings-drive-activity-row"><span>{t("driveReadableUpdated")}</span><strong>{driveSyncSummary?.readableUploadedFiles ?? driveSyncStatus?.lastReadableUploadedFiles ?? 0}</strong></div>
+                    <div className="settings-drive-activity-row"><span>{t("driveReadableRemoved")}</span><strong>{driveSyncSummary?.readableDeletedFiles ?? driveSyncStatus?.lastReadableDeletedFiles ?? 0}</strong></div>
                   </>}
                   {!driveSyncStatus?.lastSyncedAt && !driveSyncSummary && <p>{t("driveNoSyncYet")}</p>}
                   <p>{t("driveConflicts")}: {currentDriveConflicts.length}</p>

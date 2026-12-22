@@ -62,6 +62,11 @@ export interface NativeDriveSyncProgress {
 
 export interface NativeDriveSyncStatus {
   lastSyncedAt: number | null;
+  lastUploadedFiles: number;
+  lastDownloadedFiles: number;
+  lastDeletedFiles: number;
+  lastReadableUploadedFiles: number;
+  lastReadableDeletedFiles: number;
   conflicts: NativeDriveSyncConflict[];
 }
 
