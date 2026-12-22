@@ -874,7 +874,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     if (!isNativeDesktop() || choosingLibrary || uploading || backupBusy || driveBusy) return;
     const selected = await chooseNativeLibraryFolder(t("chooseLocalFolder"));
     if (!selected) return;
-    const current = nativeStorageSettings?.localLibraryRoot ?? libraryRoot;
+    const current = nativeStorageSettings?.activeLibraryRoot ?? libraryRoot;
     if (current && current.toLowerCase() === selected.toLowerCase()) return;
     setAppDialog({
       title: t("libraryFolderChangeTitle"),
