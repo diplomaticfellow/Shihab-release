@@ -392,7 +392,15 @@ const messages = {
     shihabOverview: "Shihab overview",
     libraryOverview: "Library overview",
     couldNotCreateLibrary: "Could not create the Shihab library.",
-    graphTypeTags: "Tags"
+    graphTypeTags: "Tags",
+    privacyHeading: "Privacy",
+    telemetryOptIn: "Share anonymous usage counts",
+    telemetrySettingsDescription: "Optional daily heartbeat. Off by default. No account or library content is sent.",
+    telemetryExactFields: "The request contains only a random install ID, app version, operating system and architecture. It never contains filenames, PDFs, notes, annotations or Google account details.",
+    developerHeading: "Developer preview",
+    developerDescription: "Preview first-run setup or the returning-user loading screen. These controls do not change your library data.",
+    previewOnboarding: "Reset setup and preview onboarding",
+    previewSplash: "Preview splash screen"
   },
   ar: {
     languageLabel: "لغة الواجهة",
@@ -782,7 +790,15 @@ const messages = {
     shihabOverview: "نظرة عامة على شهاب",
     libraryOverview: "نظرة عامة على المكتبة",
     couldNotCreateLibrary: "تعذّر إنشاء مكتبة شهاب.",
-    graphTypeTags: "وسوم"
+    graphTypeTags: "وسوم",
+    privacyHeading: "الخصوصية",
+    telemetryOptIn: "مشاركة إحصاءات استخدام مجهولة",
+    telemetrySettingsDescription: "إشارة يومية اختيارية. معطّلة افتراضيًا. لا يُرسل أي حساب أو محتوى من مكتبتك.",
+    telemetryExactFields: "يحتوي الطلب على معرّف تثبيت عشوائي وإصدار التطبيق ونظام التشغيل والمعمارية فقط. لا تُرسل أسماء الملفات أو ملفات PDF أو الملاحظات أو التعليقات أو بيانات حساب Google.",
+    developerHeading: "معاينة للمطوّرين",
+    developerDescription: "عاين إعداد التشغيل الأول أو شاشة التحميل للمستخدم العائد. لا تغيّر هذه الخيارات بيانات مكتبتك.",
+    previewOnboarding: "إعادة الإعداد ومعاينة شاشة الترحيب",
+    previewSplash: "معاينة شاشة التحميل"
   }
 } as const;
 
