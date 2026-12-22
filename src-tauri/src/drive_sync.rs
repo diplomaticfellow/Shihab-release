@@ -250,7 +250,7 @@ fn collect_files(
     Ok(())
 }
 
-fn sha256_reader(reader: &mut impl Read) -> Result<String, String> {fn sha256_reader(reader: &mut impl Read) -> Result<String, String> {
+fn sha256_reader(reader: &mut impl Read) -> Result<String, String> {
     let mut hasher = Sha256::new();
     let mut buffer = [0_u8; 128 * 1024];
     loop {
