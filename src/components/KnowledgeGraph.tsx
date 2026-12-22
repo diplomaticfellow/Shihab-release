@@ -299,7 +299,7 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
       context.fillStyle = colour;
       context.fill();
       context.lineWidth = (isHovered ? 2.7 : isConnected ? 2.1 : 1.35) / camera.k;
-      context.strokeStyle = isHovered ? #F4F4F5 : isConnected ? rgba(focusColour, .96) : "rgba(12,12,14,.94)";
+      context.strokeStyle = isHovered ? "#F4F4F5" : isConnected ? rgba(focusColour, .96) : "rgba(12,12,14,.94)";
       context.stroke();
 
       if (node.type === "pdf" || node.type === "note") {
@@ -315,7 +315,7 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
         context.font = (isHovered || isConnected ? "600 " : "500 ") + (11 / camera.k) + "px Inter, system-ui, sans-serif";
         context.textAlign = "center";
         context.textBaseline = "top";
-        context.fillStyle = isConnected ? "#ffffff" : #F4F4F5;
+        context.fillStyle = isConnected ? "#FFFFFF" : "#F4F4F5";
         context.fillText(shortLabel(node.label, 32), x, y + radius + 7 / camera.k, 176 / camera.k);
         context.globalAlpha = 1;
       }
