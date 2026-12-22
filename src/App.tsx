@@ -15,7 +15,7 @@ import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks"
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
-import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection } from "./utils/nativeLibrary";
+import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
@@ -751,6 +751,25 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       setDriveError(error instanceof Error ? error.message : String(error));
     } finally {
       setDriveSyncRunning(false);
+      setDriveBusy(false);
+    }
+  };
+
+  const updateDriveReadableScope = async (key: "books" | "notes" | "studyNotes", enabled: boolean) => {
+    if (!isNativeDesktop() || !nativeStorageSettings || driveBusy || driveSyncRunning) return;
+    const scope = {
+      books: nativeStorageSettings.readableBooks,
+      notes: nativeStorageSettings.readableNotes,
+      studyNotes: nativeStorageSettings.readableStudyNotes
+    };
+    scope[key] = enabled;
+    setDriveBusy(true);
+    setDriveError("");
+    try {
+      setNativeStorageSettings(await setNativeDriveReadableScope(scope));
+    } catch (error) {
+      setDriveError(error instanceof Error ? error.message : String(error));
+    } finally {
       setDriveBusy(false);
     }
   };
@@ -2651,6 +2670,13 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                 <span className="library-storage-status">{!nativeStorageSettings?.driveConfigured ? t("notAvailable") : nativeStorageSettings.driveConnected ? t("driveConnectedLabel") : t("driveNotConnected")}</span>
               </div>
               <p>{t("driveSetupDescription")}</p>
+              {nativeStorageSettings?.driveConnected && (
+                <div className="settings-drive-account">
+                  <span>{t("driveAccountMetadata")}</span>
+                  <strong>{nativeStorageSettings.driveAccountName || nativeStorageSettings.driveAccountEmail || t("driveConnectedLabel")}</strong>
+                  {nativeStorageSettings.driveAccountEmail && <code>{nativeStorageSettings.driveAccountEmail}</code>}
+                </div>
+              )}
               {!nativeStorageSettings?.driveConfigured ? (
                 <p className="settings-privacy-note" role="status">{t("driveNotReady")}</p>
               ) : !nativeStorageSettings.driveConnected ? (
@@ -2683,6 +2709,15 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                   {driveSyncProgress.currentFileTotalBytes > 0 && (
                     <small>{(driveSyncProgress.currentFileBytes / 1048576).toFixed(1)} / {(driveSyncProgress.currentFileTotalBytes / 1048576).toFixed(1)} MB</small>
                   )}
+                </div>
+              )}
+              {nativeStorageSettings?.driveConnected && (
+                <div className="settings-drive-scope">
+                  <strong>{t("driveBackupScope")}</strong>
+                  <p>{t("driveScopeExplanation")}</p>
+                  <label><input type="checkbox" checked={nativeStorageSettings.readableBooks} disabled={driveBusy || driveSyncRunning} onChange={event => void updateDriveReadableScope("books", event.target.checked)}/><span>Books</span></label>
+                  <label><input type="checkbox" checked={nativeStorageSettings.readableNotes} disabled={driveBusy || driveSyncRunning} onChange={event => void updateDriveReadableScope("notes", event.target.checked)}/><span>Notes</span></label>
+                  <label><input type="checkbox" checked={nativeStorageSettings.readableStudyNotes} disabled={driveBusy || driveSyncRunning} onChange={event => void updateDriveReadableScope("studyNotes", event.target.checked)}/><span>Study Notes</span></label>
                 </div>
               )}
               {nativeStorageSettings?.driveConnected && (
