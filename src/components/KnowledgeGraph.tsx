@@ -193,14 +193,14 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
     if (!context) return;
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
     context.clearRect(0, 0, width, height);
-    context.fillStyle = "#151a27";
+    context.fillStyle = "#141417";
     context.fillRect(0, 0, width, height);
 
     const camera = cameraRef.current;
     const spacing = 38;
     const offsetX = ((camera.x % spacing) + spacing) % spacing;
     const offsetY = ((camera.y % spacing) + spacing) % spacing;
-    context.fillStyle = "rgba(150,166,202,.17)";
+    context.fillStyle = "rgba(180,180,188,.085)";
     for (let x = offsetX; x < width; x += spacing) {
       for (let y = offsetY; y < height; y += spacing) context.fillRect(x, y, 1.1, 1.1);
     }
@@ -224,7 +224,7 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
         }
       }
     }
-    const focusColour = hovered ? nodeColour(hovered.node, colours) : "#eaebea";
+    const focusColour = hovered ? nodeColour(hovered.node, colours) : "#F4F4F5";
 
     for (const edge of visibleEdges) {
       const source = positions.get(edge.source), target = positions.get(edge.target);
@@ -299,13 +299,13 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
       context.fillStyle = colour;
       context.fill();
       context.lineWidth = (isHovered ? 2.7 : isConnected ? 2.1 : 1.35) / camera.k;
-      context.strokeStyle = isHovered ? "#ffffff" : isConnected ? rgba(focusColour, .96) : "rgba(12,16,26,.92)";
+      context.strokeStyle = isHovered ? #F4F4F5 : isConnected ? rgba(focusColour, .96) : "rgba(12,12,14,.94)";
       context.stroke();
 
       if (node.type === "pdf" || node.type === "note") {
         context.beginPath();
         context.arc(x, y, radius * .43, 0, Math.PI * 2);
-        context.strokeStyle = "rgba(16,20,32,.78)";
+        context.strokeStyle = "rgba(20,20,23,.88)";
         context.lineWidth = 1.4 / camera.k;
         context.stroke();
       }
@@ -315,7 +315,7 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
         context.font = (isHovered || isConnected ? "600 " : "500 ") + (11 / camera.k) + "px Inter, system-ui, sans-serif";
         context.textAlign = "center";
         context.textBaseline = "top";
-        context.fillStyle = isConnected ? "#ffffff" : "#d8e1f5";
+        context.fillStyle = isConnected ? "#ffffff" : #F4F4F5;
         context.fillText(shortLabel(node.label, 32), x, y + radius + 7 / camera.k, 176 / camera.k);
         context.globalAlpha = 1;
       }
