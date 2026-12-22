@@ -1016,3 +1016,30 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+/* Keep compact controls legible without forcing their containers wider. */
+.app-shell :is(button,input,select,textarea) { font-size: max(13px, 1em); }
+.app-shell label { font-size: max(13px, .94em); }
+.app-shell small {
+  color: var(--shihab-text-secondary);
+  font-size: max(12px, .88em);
+  line-height: 1.5;
+}
+.app-shell :is(.dashboard-eyebrow,.knowledge-eyebrow,.knowledge-heading-copy > span,.note-field-label) {
+  font-size: max(12px, .88em);
+}
+.app-shell :is(.reader-toolbar,.reader-controls,.annotation-toolbar,.revision-guide,.reader-footer) {
+  color: var(--shihab-text-secondary);
+}
+.app-shell :is(.reader-toolbar,.annotation-toolbar) button,
+.app-shell :is(.reader-toolbar,.annotation-toolbar) label {
+  font-size: max(13px, .92em);
+}
+.app-shell[dir="rtl"] .library-footer,
+.app-shell[dir="rtl"] .settings-path-block code {
+  line-height: 1.75;
+}
+@media (max-width: 680px) {
+  .app-shell :is(.library-page,.knowledge-page) { padding-inline: 12px; }
+  .app-shell .dashboard-hero-copy p { font-size: 13px; }
+}
