@@ -123,6 +123,14 @@ export function getNativeLibraryRoot(): Promise<string | null> {
   return invoke<string | null>("get_library_root");
 }
 
+export function getNativeDefaultLibraryPath(): Promise<string> {
+  return invoke<string>("get_default_library_path");
+}
+
+export function getNativeTelemetryEnvironment(): Promise<{ os: string; arch: string }> {
+  return invoke<{ os: string; arch: string }>("get_telemetry_environment");
+}
+
 export function setNativeLibraryRoot(path: string): Promise<string> {
   return invoke<string>("set_library_root", { path });
 }
