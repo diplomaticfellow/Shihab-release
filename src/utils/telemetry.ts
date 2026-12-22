@@ -1,8 +1,9 @@
 import { isNativeDesktop, getNativeTelemetryEnvironment } from "./nativeLibrary";
 import { loadStartupConfig, updateStartupConfig } from "./startupConfig";
+import packageJson from "../../package.json";
 
 const HEARTBEAT_INTERVAL_MS = 24 * 60 * 60 * 1000;
-const APP_VERSION = "1.0.0";
+const APP_VERSION = packageJson.version;
 
 function telemetryEndpoint(): string {
   return (import.meta.env.VITE_SHIHAB_TELEMETRY_ENDPOINT || "").trim();
@@ -14,7 +15,7 @@ function telemetryEndpoint(): string {
  */
 export async function sendDailyAnonymousHeartbeat(): Promise<void> {
   const config = loadStartupConfig();
-  if (!config.telemetryOptIn || !config.installId) return;
+  if (!isNativeDesktop() || !config.telemetryOptIn || !config.installId) return;
   const endpoint = telemetryEndpoint();
   if (!endpoint || !/^https:\/\//i.test(endpoint)) return;
 
@@ -25,9 +26,7 @@ export async function sendDailyAnonymousHeartbeat(): Promise<void> {
   // request storm on every launch. A later launch retries after the interval.
   updateStartupConfig({ lastHeartbeatAt: now });
   try {
-    const environment = isNativeDesktop()
-      ? await getNativeTelemetryEnvironment()
-      : { os: "unknown", arch: "unknown" };
+    const environment = await getNativeTelemetryEnvironment();
     const payload = {
       installId: config.installId,
       appVersion: APP_VERSION,
