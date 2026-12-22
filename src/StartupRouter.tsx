@@ -10,7 +10,6 @@ import {
   getNativeStorageSettings,
   isNativeDesktop,
   setNativeLibraryRoot,
-  syncNativeGoogleDrive
 } from "./utils/nativeLibrary";
 import { getTextDirection, savePreferredLanguage, type AppLanguage } from "./utils/preferences";
 import { loadStartupConfig, saveStartupConfig, useStartupConfig, type StartupConfig } from "./utils/startupConfig";
@@ -31,7 +30,7 @@ const copy = {
     browse: "Choose folder",
     defaultPath: "Use default location",
     drive: "OPTIONAL · BACKUP & SYNC",
-    driveDesc: "Connect your own Google Drive to back up this library and keep it in sync across your devices. This is not a Shihab account and is never required.",
+    driveDesc: "Connect your own Google Drive to back up your PDFs, annotations, notes and revision history (commits) across devices. This is not a Shihab account and is never required.",
     connect: "Connect Google Drive",
     connected: "Google Drive connected",
     driveReady: "Your Drive connection is ready. You can start sync from Settings after entering the workspace.",
@@ -63,7 +62,7 @@ const copy = {
     browse: "اختيار مجلد",
     defaultPath: "استخدام الموقع الافتراضي",
     drive: "اختياري · النسخ الاحتياطي والمزامنة",
-    driveDesc: "اربط Google Drive الخاص بك لنسخ مكتبتك احتياطيًا ومزامنتها بين أجهزتك. هذا ليس حسابًا في شهاب، ولا يلزم استخدامه مطلقًا.",
+    driveDesc: "اربط Google Drive الخاص بك لنسخ ملفات PDF والتعليقات والملاحظات وسجل المراجعات (commits) احتياطيًا ومزامنتها بين أجهزتك. هذا ليس حسابًا في شهاب، ولا يلزم استخدامه مطلقًا.",
     connect: "ربط Google Drive",
     connected: "تم ربط Google Drive",
     driveReady: "اتصال Drive جاهز. يمكنك بدء المزامنة من الإعدادات بعد دخول مساحة العمل.",
@@ -208,15 +207,6 @@ function Onboarding({
       });
       savePreferredLanguage(language);
       onFinish(next);
-      // The explicit Drive opt-in starts its first sync after the workspace has
-      // mounted. Local setup never waits on a network call.
-      if (next.driveSyncEnabled && isNativeDesktop()) {
-        window.setTimeout(() => {
-          void syncNativeGoogleDrive().catch(reason => {
-            console.warn("Initial optional Drive sync could not start.", reason);
-          });
-        }, 900);
-      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
       setFinishing(false);
@@ -376,7 +366,7 @@ export default function StartupRouter() {
     if (screen !== "splash") return;
     setWorkspaceReady(false);
     setMinimumSplashElapsed(false);
-    const minTimer = window.setTimeout(() => setMinimumSplashElapsed(true), 1950);
+    const minTimer = window.setTimeout(() => setMinimumSplashElapsed(true), 2050);
     const hardCapTimer = window.setTimeout(() => setScreen("workspace"), 2800);
     return () => {
       window.clearTimeout(minTimer);
