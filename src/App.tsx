@@ -20,6 +20,7 @@ import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeS
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import { AppDialog, type AppDialogConfig } from "./components/AppDialog";
+import { useStartupConfig } from "./utils/startupConfig";
 
 interface PDFEntry {
   id: string;
@@ -221,12 +222,13 @@ async function hydrateNativeLibrary(): Promise<{
   return { files, pins, marks };
 }
 
-function App() {
+export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [files, setFiles] = useState<PDFEntry[]>(initialFiles);
   const [pinsByFile, setPinsByFile] = useState<Record<string, StudyPin[]>>({});
   const [marksByFile, setMarksByFile] = useState<Record<string, PDFMark[]>>({});
   const [pdfSources, setPdfSources] = useState<Record<string, PDFRangeSource>>({});
   const [ready, setReady] = useState(false);
+  const [startupConfig, setStartupConfig] = useStartupConfig();
   const [language, setLanguage] = useState<AppLanguage>(() => loadPreferredLanguage());
   const t = (key: TranslationKey) => translate(language, key);
   const [libraryRoot, setLibraryRoot] = useState<string | null>(null);
@@ -312,6 +314,12 @@ function App() {
     savePreferredLanguage(language);
   }, [language]);
 
+  useEffect(() => {
+    if (startupConfig.language !== language || startupConfig.textDirection !== getTextDirection(language)) {
+      setStartupConfig({ language, textDirection: getTextDirection(language) });
+    }
+  }, [language]);
+
   // Route Ctrl+wheel only to the PDF under the pointer. This supports a
   // mouse wheel or Ctrl+two-finger trackpad scrolling without scaling the app.
   useEffect(() => {
@@ -349,6 +357,10 @@ function App() {
       document.removeEventListener("keydown", blockApplicationZoomShortcuts, true);
     };
   }, []);
+
+  useEffect(() => {
+    if (ready) onReady?.();
+  }, [ready, onReady]);
 
   useEffect(() => {
     let cancelled = false;
@@ -2728,6 +2740,36 @@ function App() {
               )}
               {nativeStorageSettings?.driveConfigured && <p className="settings-privacy-note">{t("driveConflictSafety")}</p>}
             </div>
+            <div className="settings-section">
+              <h3>{t("privacyHeading")}</h3>
+              <label className="settings-telemetry-option">
+                <input
+                  type="checkbox"
+                  checked={startupConfig.telemetryOptIn}
+                  onChange={event => setStartupConfig({
+                    telemetryOptIn: event.target.checked,
+                    installId: event.target.checked ? (startupConfig.installId || crypto.randomUUID()) : null,
+                    lastHeartbeatAt: event.target.checked ? startupConfig.lastHeartbeatAt : null
+                  })}
+                />
+                <span>
+                  <strong>{t("telemetryOptIn")}</strong>
+                  <small>{t("telemetrySettingsDescription")}</small>
+                </span>
+              </label>
+              <p className="settings-privacy-note">{t("telemetryExactFields")}</p>
+            </div>
+            <div className="settings-section">
+              <h3>{t("developerHeading")}</h3>
+              <p className="settings-privacy-note">{t("developerDescription")}</p>
+              <div className="settings-drive-actions">
+                <button type="button" className="quiet-button" onClick={() => {
+                  setStartupConfig({ onboardingCompleted: false });
+                  window.dispatchEvent(new CustomEvent("shihab:preview-startup", { detail: { screen: "onboarding" } }));
+                }}>{t("previewOnboarding")}</button>
+                <button type="button" className="quiet-button" onClick={() => window.dispatchEvent(new CustomEvent("shihab:preview-startup", { detail: { screen: "splash" } }))}>{t("previewSplash")}</button>
+              </div>
+            </div>
             <footer className="folder-action-footer">
               <button type="button" className="quiet-button" onClick={() => setSettingsOpen(false)}>{t("settingsClose")}</button>
             </footer>
@@ -2827,4 +2869,3 @@ function App() {
   );
 }
 
-export default App;
