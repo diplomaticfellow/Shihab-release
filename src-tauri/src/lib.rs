@@ -45,11 +45,26 @@ struct StoragePreferences {
     local_library_root: Option<String>,
     drive_cache_root: Option<String>,
     drive_folder_id: Option<String>,
+    drive_account_email: Option<String>,
+    drive_account_name: Option<String>,
+    readable_books: bool,
+    readable_notes: bool,
+    readable_study_notes: bool,
 }
 
 impl Default for StoragePreferences {
     fn default() -> Self {
-        Self { mode: "local".to_string(), local_library_root: None, drive_cache_root: None, drive_folder_id: None }
+        Self {
+            mode: "local".to_string(),
+            local_library_root: None,
+            drive_cache_root: None,
+            drive_folder_id: None,
+            drive_account_email: None,
+            drive_account_name: None,
+            readable_books: true,
+            readable_notes: true,
+            readable_study_notes: true,
+        }
     }
 }
 
@@ -60,6 +75,11 @@ struct StorageSettingsView {
     local_library_root: Option<String>,
     drive_cache_root: Option<String>,
     drive_folder_id: Option<String>,
+    drive_account_email: Option<String>,
+    drive_account_name: Option<String>,
+    readable_books: bool,
+    readable_notes: bool,
+    readable_study_notes: bool,
     active_library_root: Option<String>,
     drive_connected: bool,
     drive_configured: bool,
@@ -352,10 +372,30 @@ fn storage_settings_view(app: &AppHandle) -> Result<StorageSettingsView, String>
         local_library_root: preferences.local_library_root,
         drive_cache_root: preferences.drive_cache_root,
         drive_folder_id: preferences.drive_folder_id,
+        drive_account_email: preferences.drive_account_email,
+        drive_account_name: preferences.drive_account_name,
+        readable_books: preferences.readable_books,
+        readable_notes: preferences.readable_notes,
+        readable_study_notes: preferences.readable_study_notes,
         active_library_root: active,
         drive_connected: drive::has_refresh_token(),
         drive_configured: drive::is_configured(),
     })
+}
+
+#[tauri::command]
+fn set_drive_readable_scope(
+    app: AppHandle,
+    books: bool,
+    notes: bool,
+    study_notes: bool,
+) -> Result<StorageSettingsView, String> {
+    let mut preferences = read_storage_preferences(&app)?;
+    preferences.readable_books = books;
+    preferences.readable_notes = notes;
+    preferences.readable_study_notes = study_notes;
+    write_storage_preferences(&app, &preferences)?;
+    storage_settings_view(&app)
 }
 
 #[tauri::command]
@@ -376,6 +416,8 @@ async fn connect_google_drive(app: AppHandle) -> Result<StorageSettingsView, Str
         let connection = drive::connect(&client_id)?;
         let mut preferences = read_storage_preferences(&app)?;
         preferences.drive_folder_id = Some(connection.folder_id);
+        preferences.drive_account_email = connection.account_email;
+        preferences.drive_account_name = connection.account_name;
         if preferences.drive_cache_root.is_none() {
             preferences.drive_cache_root = preferences.local_library_root.clone();
         }
@@ -395,6 +437,8 @@ async fn disconnect_google_drive(app: AppHandle) -> Result<StorageSettingsView, 
         let mut preferences = read_storage_preferences(&app)?;
         preferences.mode = "local".to_string();
         preferences.drive_folder_id = None;
+        preferences.drive_account_email = None;
+        preferences.drive_account_name = None;
         write_storage_preferences(&app, &preferences)?;
         storage_settings_view(&app)
     })
@@ -407,12 +451,18 @@ fn perform_drive_sync_unlocked(app: &AppHandle) -> Result<drive_sync::DriveSyncS
         return Err("Connect a Google account before syncing this library.".to_string());
     }
     let preferences = read_storage_preferences(app)?;
+    let readable_scope = readable_mirror::ReadableMirrorScope {
+        books: preferences.readable_books,
+        notes: preferences.readable_notes,
+        study_notes: preferences.readable_study_notes,
+    };
     let folder_id = preferences.drive_folder_id
         .ok_or_else(|| "The Shihab Library Drive folder has not been created. Connect Google Drive again.".to_string())?;
     let root = library_root(app)?;
     let summary = drive_sync::sync_library(
         &root,
         &folder_id,
+        readable_scope,
         |progress| { let _ = app.emit("shihab-drive-sync-progress", progress); },
         || DRIVE_SYNC_PAUSED.load(Ordering::Relaxed),
     )?;
@@ -1102,6 +1152,7 @@ pub fn run() {
             get_default_library_path,
             get_telemetry_environment,
             get_storage_settings,
+            set_drive_readable_scope,
             set_drive_sync_paused,
             prepare_drive_library,
             connect_google_drive,
