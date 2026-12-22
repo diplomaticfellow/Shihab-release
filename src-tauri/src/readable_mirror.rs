@@ -1,6 +1,6 @@
 use crate::drive::{DriveSession, RemoteDriveFile};
 use crate::drive_sync::DriveSyncProgress;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
