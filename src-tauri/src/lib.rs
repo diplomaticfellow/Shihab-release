@@ -181,6 +181,75 @@ fn write_json_safely<T: Serialize>(path: &Path, value: &T) -> Result<(), String>
     Ok(())
 }
 
+fn copy_library_tree(source: &Path, destination: &Path) -> Result<(), String> {
+    fs::create_dir_all(destination).map_err(|error| format!("Could not create the migration folder: {error}"))?;
+    for entry in fs::read_dir(source).map_err(|error| format!("Could not read the current library: {error}"))? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let kind = entry.file_type().map_err(|error| error.to_string())?;
+        let target = destination.join(entry.file_name());
+        if kind.is_symlink() {
+            return Err("The library contains a symbolic link. Shihab stopped the copy rather than following it outside the library.".into());
+        }
+        if kind.is_dir() {
+            copy_library_tree(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            fs::copy(entry.path(), &target).map_err(|error| format!("Could not copy a library file: {error}"))?;
+        }
+    }
+    Ok(())
+}
+
+fn copy_library_folder_safely(source: &Path, destination: &Path) -> Result<PathBuf, String> {
+    let source = source.canonicalize().map_err(|error| format!("Could not resolve the current library folder: {error}"))?;
+    if !source.is_dir() {
+        return Err("The current Shihab library folder is unavailable.".into());
+    }
+
+    let requested = if destination.is_absolute() {
+        destination.to_path_buf()
+    } else {
+        std::env::current_dir().map_err(|error| error.to_string())?.join(destination)
+    };
+    let file_name = requested.file_name()
+        .ok_or_else(|| "Choose a named destination folder.".to_string())?
+        .to_os_string();
+    let parent = requested.parent().ok_or_else(|| "Choose a valid destination folder.".to_string())?;
+    fs::create_dir_all(parent).map_err(|error| format!("Could not prepare the destination parent folder: {error}"))?;
+    let parent = parent.canonicalize().map_err(|error| error.to_string())?;
+    let target = parent.join(file_name);
+
+    if target.exists() {
+        if !target.is_dir() {
+            return Err("The destination exists but is not a folder.".into());
+        }
+        if fs::read_dir(&target).map_err(|error| error.to_string())?.next().is_some() {
+            return Err("The destination folder is not empty. Choose an empty folder so existing files are never overwritten.".into());
+        }
+    }
+    if target == source || source.starts_with(&target) || target.starts_with(&source) {
+        return Err("The destination must be outside the current Shihab library folder.".into());
+    }
+
+    let temporary = parent.join(format!(".shihab-library-copy-{}", uuid::Uuid::new_v4()));
+    if temporary.exists() {
+        fs::remove_dir_all(&temporary).map_err(|error| error.to_string())?;
+    }
+    let copy_result = copy_library_tree(&source, &temporary);
+    if let Err(error) = copy_result {
+        let _ = fs::remove_dir_all(&temporary);
+        return Err(error);
+    }
+
+    if target.exists() {
+        fs::remove_dir(&target).map_err(|error| format!("Could not prepare the empty destination folder: {error}"))?;
+    }
+    if let Err(error) = fs::rename(&temporary, &target) {
+        let _ = fs::remove_dir_all(&temporary);
+        return Err(format!("Could not complete the library copy: {error}"));
+    }
+    Ok(target)
+}
+
 fn upload_path(folder: &Path, kind: &str) -> Result<PathBuf, String> {
     let filename = match kind {
         "original" => "original.uploading",
@@ -551,6 +620,19 @@ fn open_drive_conflicts_folder(app: AppHandle) -> Result<(), String> {
         return Err("There are no saved Drive conflict copies in this library.".to_string());
     }
     open::that(&conflicts).map_err(|error| format!("Could not open the Conflicts folder: {error}"))
+}
+
+#[tauri::command]
+async fn copy_library_to_folder(app: AppHandle, path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
+        let source = library_root(&app)?;
+        let destination = copy_library_folder_safely(&source, &PathBuf::from(path))?;
+        Ok(destination.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -1164,6 +1246,7 @@ pub fn run() {
             open_drive_library_folder,
             open_drive_conflicts_folder,
             set_library_root,
+            copy_library_to_folder,
             list_library_documents,
             delete_library_document,
             save_library_document,
