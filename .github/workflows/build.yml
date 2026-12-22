@@ -1,4 +1,6 @@
 name: Build
+env:
+  VITE_SHIHAB_TELEMETRY_ENDPOINT: ${{ vars.VITE_SHIHAB_TELEMETRY_ENDPOINT }}
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
