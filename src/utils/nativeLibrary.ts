@@ -148,6 +148,10 @@ export function setNativeLibraryRoot(path: string): Promise<string> {
   return invoke<string>("set_library_root", { path });
 }
 
+export function copyNativeLibraryToFolder(path: string): Promise<string> {
+  return invoke<string>("copy_library_to_folder", { path });
+}
+
 export function listNativeDocuments(): Promise<NativeLibraryDocument[]> {
   return invoke<NativeLibraryDocument[]>("list_library_documents");
 }
