@@ -705,6 +705,11 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       await flushNativeLibraryWrites();
       const summary = await syncNativeGoogleDrive();
       setDriveSyncSummary(summary);
+      setStartupConfig({
+        storageMode: "drive",
+        driveSyncEnabled: true,
+        localStoragePath: nativeStorageSettings?.localLibraryRoot ?? libraryRoot
+      });
       setNativeStorageSettings(await getNativeStorageSettings());
       setDriveSyncStatus(await getNativeDriveSyncStatus());
       if (!summary.paused) await refreshDriveLibraryInView();
@@ -774,6 +779,25 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     }
   };
 
+  const switchGoogleDriveAccount = async () => {
+    if (!isNativeDesktop() || driveBusy || driveSyncRunning) return;
+    setDriveBusy(true);
+    setDriveError("");
+    setDriveSyncSummary(null);
+    try {
+      const disconnected = await disconnectNativeGoogleDrive();
+      setNativeStorageSettings(disconnected);
+      setStartupConfig({ storageMode: "local", driveSyncEnabled: false });
+      const connected = await connectNativeGoogleDrive();
+      setNativeStorageSettings(connected);
+    } catch (error) {
+      setNativeStorageSettings(await getNativeStorageSettings().catch(() => nativeStorageSettings));
+      setDriveError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
   const disconnectGoogleDrive = async () => {
     if (!isNativeDesktop() || driveBusy || driveSyncRunning) return;
     setDriveBusy(true);
@@ -782,6 +806,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       const settings = await disconnectNativeGoogleDrive();
       setNativeStorageSettings(settings);
       setDriveSyncSummary(null);
+      setStartupConfig({ storageMode: "local", driveSyncEnabled: false });
     } catch (error) {
       setDriveError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -2746,6 +2771,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                 <div className="settings-drive-actions">
                   <button type="button" className="primary-button" onClick={() => void syncGoogleDrive()} disabled={driveBusy || driveSyncRunning || !ready}>
                     <Cloud size={15}/>{driveBusy || driveSyncRunning ? t("driveSyncing") : nativeStorageSettings.mode === "drive" ? t("driveSyncNow") : t("driveSyncAndEnable")}
+                  </button>
+                  <button type="button" className="quiet-button" onClick={() => void switchGoogleDriveAccount()} disabled={driveBusy || driveSyncRunning}>
+                    {t("driveSwitchAccount")}
                   </button>
                   <button type="button" className="quiet-button" onClick={() => void disconnectGoogleDrive()} disabled={driveBusy || driveSyncRunning}>
                     {t("driveDisconnect")}
