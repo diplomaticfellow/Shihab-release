@@ -12,6 +12,20 @@ use std::{
 
 const READABLE_ROLE: &str = "readable-copy";
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadableMirrorScope {
+    pub books: bool,
+    pub notes: bool,
+    pub study_notes: bool,
+}
+
+impl Default for ReadableMirrorScope {
+    fn default() -> Self {
+        Self { books: true, notes: true, study_notes: true }
+    }
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct ReadableMirrorSummary {
     pub uploaded_files: usize,
@@ -375,6 +389,7 @@ pub fn sync_readable_library<F, P>(
     session: &DriveSession,
     root: &Path,
     library_folder_id: &str,
+    scope: ReadableMirrorScope,
     mut report: F,
     should_pause: P,
 ) -> Result<ReadableMirrorSummary, String>
@@ -389,9 +404,18 @@ where
     let (books, study_notes) = collect_books(root)?;
     let notes = collect_notes(root)?;
     let mut groups = vec![
-        MirrorGroup { folder_name: "Books", folder_id: books_folder, items: books, existing: HashMap::new() },
-        MirrorGroup { folder_name: "Notes", folder_id: notes_folder, items: notes, existing: HashMap::new() },
-        MirrorGroup { folder_name: "Study Notes", folder_id: study_folder, items: study_notes, existing: HashMap::new() },
+        MirrorGroup {
+            folder_name: "Books", folder_id: books_folder,
+            items: if scope.books { books } else { Vec::new() }, existing: HashMap::new(),
+        },
+        MirrorGroup {
+            folder_name: "Notes", folder_id: notes_folder,
+            items: if scope.notes { notes } else { Vec::new() }, existing: HashMap::new(),
+        },
+        MirrorGroup {
+            folder_name: "Study Notes", folder_id: study_folder,
+            items: if scope.study_notes { study_notes } else { Vec::new() }, existing: HashMap::new(),
+        },
     ];
 
     let mut total = 0usize;
