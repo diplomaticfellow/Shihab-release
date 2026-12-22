@@ -191,6 +191,26 @@ impl DriveSession {
         mime_type: &str,
         app_properties: Value,
         content_length: u64,
+        reader: R,
+        on_progress: F,
+    ) -> Result<String, String>
+    where
+        R: Read + Seek + Send + 'static,
+        F: FnMut(u64, u64),
+    {
+        self.upload_reader_to_file(
+            parent_id, None, name, mime_type, app_properties, content_length, reader, on_progress
+        )
+    }
+
+    pub fn upload_reader_to_file<R, F>(
+        &self,
+        parent_id: &str,
+        file_id: Option<&str>,
+        name: &str,
+        mime_type: &str,
+        app_properties: Value,
+        content_length: u64,
         mut reader: R,
         mut on_progress: F,
     ) -> Result<String, String>
@@ -208,7 +228,17 @@ impl DriveSession {
             "parents": [parent_id],
             "appProperties": app_properties
         });
-        let initiate = self.client.post(format!("{DRIVE_UPLOAD_API}/files"))
+        let initiate_url = match file_id {
+            Some(id) if !id.is_empty() => format!("{DRIVE_UPLOAD_API}/files/{id}"),
+            Some(_) => return Err("Invalid Google Drive file identifier.".into()),
+            None => format!("{DRIVE_UPLOAD_API}/files"),
+        };
+        let initiate_request = if file_id.is_some() {
+            self.client.patch(initiate_url)
+        } else {
+            self.client.post(initiate_url)
+        };
+        let initiate = initiate_request
             .bearer_auth(&self.access_token)
             .query(&[("uploadType", "resumable"), ("fields", "id,name,mimeType,appProperties")])
             .header("X-Upload-Content-Type", mime_type)
@@ -356,6 +386,39 @@ impl DriveSession {
     ) -> Result<String, String> {
         let length = bytes.len() as u64;
         self.upload_reader(parent_id, name, mime_type, app_properties, length, Cursor::new(bytes))
+    }
+
+    pub fn upload_bytes_to_file(
+        &self,
+        parent_id: &str,
+        file_id: Option<&str>,
+        name: &str,
+        mime_type: &str,
+        app_properties: Value,
+        bytes: Vec<u8>,
+    ) -> Result<String, String> {
+        let length = bytes.len() as u64;
+        self.upload_reader_to_file(
+            parent_id, file_id, name, mime_type, app_properties, length, Cursor::new(bytes), |_, _| {}
+        )
+    }
+
+    pub fn trash_file(&self, file_id: &str) -> Result<(), String> {
+        if file_id.is_empty() || !file_id.chars().all(|character|
+            character.is_ascii_alphanumeric() || character == '-' || character == '_'
+        ) {
+            return Err("Invalid Google Drive file identifier.".into());
+        }
+        let response = self.client.patch(format!("{DRIVE_API}/files/{file_id}"))
+            .bearer_auth(&self.access_token)
+            .query(&[("fields", "id,trashed")])
+            .json(&json!({ "trashed": true }))
+            .send()
+            .map_err(|error| format!("Could not remove an obsolete Shihab Drive copy: {error}"))?;
+        if !response.status().is_success() {
+            return Err(google_error(response, "Could not remove an obsolete Shihab Drive copy"));
+        }
+        Ok(())
     }
 
     pub fn download_bytes(&self, file_id: &str) -> Result<Vec<u8>, String> {

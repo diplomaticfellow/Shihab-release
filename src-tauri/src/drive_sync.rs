@@ -39,6 +39,8 @@ pub struct DriveSyncSummary {
     pub uploaded_files: usize,
     pub downloaded_files: usize,
     pub deleted_files: usize,
+    pub readable_uploaded_files: usize,
+    pub readable_deleted_files: usize,
     pub conflicts: Vec<SyncConflictRecord>,
     pub synced_at: u64,
     pub paused: bool,
@@ -939,6 +941,17 @@ where
         }
     }
 
+    let readable_summary = if paused {
+        crate::readable_mirror::ReadableMirrorSummary::default()
+    } else {
+        crate::readable_mirror::sync_readable_library(
+            &session, root, library_folder_id, &mut report, &should_pause,
+        )?
+    };
+    if readable_summary.paused {
+        paused = true;
+    }
+
     if paused {
         let mut remaining_conflicts: Vec<_> = state.conflicts.iter()
             .filter(|existing| !processed_paths.contains(&existing.relative_path))
@@ -960,7 +973,14 @@ where
 
     let synced_at = state.last_synced_at.unwrap_or_else(now_unix_seconds);
     let summary = DriveSyncSummary {
-        uploaded_files, downloaded_files, deleted_files, conflicts, synced_at, paused,
+        uploaded_files,
+        downloaded_files,
+        deleted_files,
+        readable_uploaded_files: readable_summary.uploaded_files,
+        readable_deleted_files: readable_summary.deleted_files,
+        conflicts,
+        synced_at,
+        paused,
     };
     report(DriveSyncProgress {
         phase: if paused { "paused" } else { "complete" }.into(),

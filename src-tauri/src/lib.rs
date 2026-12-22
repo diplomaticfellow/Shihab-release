@@ -1,5 +1,6 @@
 mod drive;
 mod drive_sync;
+mod readable_mirror;
 mod sync_engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -459,6 +460,20 @@ async fn get_drive_sync_status(app: AppHandle) -> Result<drive_sync::DriveSyncSt
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+fn open_drive_library_folder(app: AppHandle) -> Result<(), String> {
+    let preferences = read_storage_preferences(&app)?;
+    let folder_id = preferences.drive_folder_id
+        .ok_or_else(|| "Connect Google Drive before opening the Shihab Library folder.".to_string())?;
+    if folder_id.is_empty() || !folder_id.chars().all(|character|
+        character.is_ascii_alphanumeric() || character == '-' || character == '_'
+    ) {
+        return Err("The saved Google Drive folder identifier is invalid.".into());
+    }
+    open::that(format!("https://drive.google.com/drive/folders/{folder_id}"))
+        .map_err(|error| format!("Could not open the Shihab Library folder in Google Drive: {error}"))
 }
 
 #[tauri::command]
@@ -1076,6 +1091,7 @@ pub fn run() {
             sync_google_drive,
             resolve_google_drive_conflicts,
             get_drive_sync_status,
+            open_drive_library_folder,
             open_drive_conflicts_folder,
             set_library_root,
             list_library_documents,
