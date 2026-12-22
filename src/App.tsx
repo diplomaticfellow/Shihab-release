@@ -789,6 +789,62 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     }
   };
 
+  const copyLocalLibraryFolder = async () => {
+    if (!isNativeDesktop() || choosingLibrary || uploading || backupBusy || driveBusy || !libraryRoot) return;
+    const selected = await chooseNativeLibraryFolder(t("chooseLocalFolder"));
+    if (!selected) return;
+    const current = nativeStorageSettings?.activeLibraryRoot ?? libraryRoot;
+    if (current.toLowerCase() === selected.toLowerCase()) return;
+    if (!window.confirm(t("copyLibraryConfirm"))) return;
+
+    setChoosingLibrary(true);
+    setLibrarySetupError("");
+    const previousActiveRoot = current;
+    try {
+      await flushNativeLibraryWrites();
+      await copyNativeLibraryToFolder(selected);
+      const root = await setNativeLibraryRoot(selected);
+      try {
+        const [storage, restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
+          getNativeStorageSettings(),
+          hydrateNativeLibrary(),
+          loadNativeNotes(),
+          loadNativeFolderCollection("pdf"),
+          loadNativeFolderCollection("note")
+        ]);
+        setLibraryRoot(root);
+        setNativeStorageSettings(storage);
+        setFiles(restored.files);
+        setPinsByFile(restored.pins);
+        setMarksByFile(restored.marks);
+        setPdfSources({});
+        setNotes(sanitizeStandaloneNotes(storedNotes));
+        setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
+        setNoteFolderState(sanitizeFolderCollection(storedNoteFolders));
+        setSelectedSource("");
+        setSelectedNoteId(null);
+        setSelectedTag(null);
+        setSelectedPdfFolderId(null);
+        setSelectedNoteFolderId(null);
+        setNoteDraftTitle("");
+        setNoteDraftContent("");
+        setMode("library");
+        setUploadStatus(t("libraryCopied"));
+        setReady(true);
+        setStartupConfig({ localStoragePath: root, storageMode: "local" });
+      } catch (error) {
+        await setNativeLibraryRoot(previousActiveRoot);
+        setNativeStorageSettings(await getNativeStorageSettings());
+        throw error;
+      }
+    } catch (error) {
+      setLibrarySetupError(error instanceof Error ? error.message : String(error));
+      setUploadStatus(error instanceof Error ? error.message : String(error));
+    } finally {
+      setChoosingLibrary(false);
+    }
+  };
+
   const changeLocalLibraryFolder = async () => {
     if (!isNativeDesktop() || choosingLibrary || uploading || backupBusy || driveBusy) return;
     const selected = await chooseNativeLibraryFolder(t("chooseLocalFolder"));
@@ -2660,6 +2716,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                 <code>{nativeStorageSettings?.localLibraryRoot || libraryRoot || t("noLibraryFolder")}</code>
                 <button type="button" className="quiet-button" onClick={() => void changeLocalLibraryFolder()} disabled={choosingLibrary || uploading || backupBusy || driveBusy}>
                   <FolderOpen size={14}/>{choosingLibrary ? t("preparingLibrary") : t("changeLocalFolder")}
+                </button>
+                <button type="button" className="quiet-button" onClick={() => void copyLocalLibraryFolder()} disabled={choosingLibrary || uploading || backupBusy || driveBusy || !libraryRoot}>
+                  <FolderOpen size={14}/>{t("copyLibraryButton")}
                 </button>
               </div>
               <p className="settings-privacy-note">{t("settingsLocalPrivacy")}</p>
