@@ -258,6 +258,8 @@ function App() {
       downloading: "Downloading",
       publishing_deletion: "Syncing deletion",
       deleting_local: "Applying remote deletion",
+      publishing_readable_copies: "Updating readable Drive copies",
+      removing_readable_copies: "Removing obsolete Drive copies",
       paused: "Paused",
       complete: "Complete"
     };

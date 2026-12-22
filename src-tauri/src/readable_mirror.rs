@@ -253,7 +253,12 @@ fn collect_books(root: &Path) -> Result<(Vec<MirrorItem>, Vec<MirrorItem>), Stri
         let entry = entry.map_err(|error| error.to_string())?;
         if !entry.file_type().map_err(|error| error.to_string())?.is_dir() { continue; }
         let id = entry.file_name().to_string_lossy().to_string();
-        if !safe_document_id(&id) || id.starts_with(".shihab-deleted-") { continue; }
+        if !safe_document_id(&id)
+            || id.starts_with(".shihab-deleted-")
+            || crate::drive_sync::is_document_deletion_pending(root, &id)
+        {
+            continue;
+        }
         let folder = entry.path();
         let metadata_path = folder.join("document.json");
         let original = folder.join("original.pdf");
