@@ -130,6 +130,7 @@ function Onboarding({
       setLibraryPath(current => current || root || fallback);
       setDriveConnected(storage?.driveConnected ?? false);
       setDriveConfigured(storage?.driveConfigured ?? false);
+      if (storage?.mode === "drive" && storage.driveConnected) setDriveEnabled(true);
     });
     return () => { cancelled = true; };
   }, []);
