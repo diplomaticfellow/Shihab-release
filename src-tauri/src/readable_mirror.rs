@@ -346,7 +346,7 @@ where
                 |bytes, total_bytes| report(DriveSyncProgress {
                     phase: "publishing_readable_copies".into(),
                     current_file: Some(progress_name.clone()),
-                    completed_files: completed, total_files,
+                    completed_files: completed, total_files: total,
                     uploaded_files: uploaded, downloaded_files: 0, deleted_files: 0,
                     current_file_bytes: bytes, current_file_total_bytes: total_bytes,
                 }),
