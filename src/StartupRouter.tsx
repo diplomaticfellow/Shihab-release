@@ -179,7 +179,7 @@ function Onboarding({
     }
   };
 
-  const finish = async () => {
+  const finish = async (localOnly = false) => {
     if (finishing) return;
     if (isNativeDesktop() && !libraryPath.trim()) {
       setError(t.pathRequired);
@@ -198,9 +198,9 @@ function Onboarding({
         onboardingCompleted: true,
         language,
         textDirection: dir,
-        storageMode: driveEnabled && driveConnected ? "drive" : "local",
+        storageMode: !localOnly && driveEnabled && driveConnected ? "drive" : "local",
         localStoragePath: path,
-        driveSyncEnabled: driveEnabled && driveConnected,
+        driveSyncEnabled: !localOnly && driveEnabled && driveConnected,
         telemetryOptIn: telemetryEnabled,
         installId: telemetryId,
         lastHeartbeatAt: telemetryEnabled ? config.lastHeartbeatAt : null
@@ -283,7 +283,12 @@ function Onboarding({
               {driveBusy ? (language === "en" ? "Connecting…" : "جارٍ الاتصال…") : t.connect}
             </button>
           )}
-          <p className="startup-inline-note">{t.driveSkip}</p>
+          <button
+            type="button"
+            className="startup-secondary-button startup-local-only-button"
+            onClick={() => void finish(true)}
+            disabled={finishing}
+          >{t.driveSkip}</button>
         </section>
 
         <section className="onboarding-card onboarding-privacy-card">
