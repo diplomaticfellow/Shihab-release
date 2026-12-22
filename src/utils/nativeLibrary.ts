@@ -16,10 +16,23 @@ export interface NativeStorageSettings {
   driveConnected: boolean;
   driveConfigured: boolean;
   driveFolderId: string | null;
+  driveAccountEmail: string | null;
+  driveAccountName: string | null;
+  readableBooks: boolean;
+  readableNotes: boolean;
+  readableStudyNotes: boolean;
 }
 
 export function getNativeStorageSettings(): Promise<NativeStorageSettings> {
   return invoke<NativeStorageSettings>("get_storage_settings");
+}
+
+export function setNativeDriveReadableScope(scope: {
+  books: boolean;
+  notes: boolean;
+  studyNotes: boolean;
+}): Promise<NativeStorageSettings> {
+  return invoke<NativeStorageSettings>("set_drive_readable_scope", scope);
 }
 
 export function setNativeDriveSyncPaused(paused: boolean): Promise<void> {
