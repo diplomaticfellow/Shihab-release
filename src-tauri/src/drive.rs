@@ -222,12 +222,14 @@ impl DriveSession {
             return Err("Shihab does not upload empty content objects.".into());
         }
         const CHUNK_SIZE: u64 = 8 * 1024 * 1024; // A multiple of Google's 256 KiB alignment.
-        let metadata = json!({
+        let mut metadata = json!({
             "name": name,
             "mimeType": mime_type,
-            "parents": [parent_id],
             "appProperties": app_properties
         });
+        if file_id.is_none() {
+            metadata["parents"] = json!([parent_id]);
+        }
         let initiate_url = match file_id {
             Some(id) if !id.is_empty() => format!("{DRIVE_UPLOAD_API}/files/{id}"),
             Some(_) => return Err("Invalid Google Drive file identifier.".into()),

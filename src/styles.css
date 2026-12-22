@@ -2895,3 +2895,53 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 @media (max-width: 720px) {
   .drive-sync-indicator { flex: 1 1 100%; max-width: 100%; }
 }
+
+
+/* Human-readable Google Drive projection and account activity. */
+.settings-drive-overview {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(234,235,234,.025);
+}
+.settings-drive-overview-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.settings-drive-overview-heading > div { display: grid; gap: 5px; }
+.settings-drive-overview-heading strong { color: var(--bright); font-size: 12px; }
+.settings-drive-overview-heading p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.55; }
+.settings-drive-folder-grid {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 8px;
+}
+.settings-drive-folder-grid > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: rgba(0,0,0,.13);
+}
+.settings-drive-folder-grid strong { color: var(--bright); font-size: 11px; }
+.settings-drive-folder-grid span { color: var(--muted); font-size: 9px; line-height: 1.45; }
+.settings-drive-result-heading,
+.settings-drive-activity-row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.settings-drive-result-heading strong { color:var(--bright); font-size:11px; }
+.settings-drive-result-heading span { color:var(--muted); font-size:9px; }
+.settings-drive-activity-row { padding:4px 0; border-bottom:1px solid rgba(234,235,234,.07); }
+.settings-drive-activity-row span { color:var(--muted); font-size:10px; }
+.settings-drive-activity-row strong { color:var(--bright); font-size:11px; font-variant-numeric:tabular-nums; }
+.app-shell[dir="rtl"] .settings-drive-overview-heading,
+.app-shell[dir="rtl"] .settings-drive-result-heading,
+.app-shell[dir="rtl"] .settings-drive-activity-row { direction:rtl; }
+@media(max-width:600px) {
+  .settings-drive-overview-heading { flex-direction:column; align-items:stretch; }
+  .settings-drive-folder-grid { grid-template-columns:1fr; }
+}

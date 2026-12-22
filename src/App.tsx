@@ -15,7 +15,7 @@ import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks"
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
-import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection } from "./utils/nativeLibrary";
+import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
@@ -698,6 +698,15 @@ function App() {
       setDriveError(error instanceof Error ? error.message : String(error));
     } finally {
       setDriveSyncRunning(false);
+    }
+  };
+
+  const openDriveLibraryFolder = async () => {
+    if (!isNativeDesktop()) return;
+    try {
+      await openNativeDriveLibraryFolder();
+    } catch (error) {
+      setDriveError(error instanceof Error ? error.message : String(error));
     }
   };
 
@@ -2662,14 +2671,40 @@ function App() {
                   )}
                 </div>
               )}
+              {nativeStorageSettings?.driveConnected && (
+                <div className="settings-drive-overview">
+                  <div className="settings-drive-overview-heading">
+                    <div>
+                      <strong>{t("driveReadableLibrary")}</strong>
+                      <p>{t("driveReadableDescription")}</p>
+                    </div>
+                    <button type="button" className="quiet-button" onClick={() => void openDriveLibraryFolder()}>
+                      <FolderOpen size={14}/>{t("driveOpenLibrary")}
+                    </button>
+                  </div>
+                  <div className="settings-drive-folder-grid">
+                    <div><strong>Books</strong><span>{files.length} PDF</span></div>
+                    <div><strong>Notes</strong><span>{notes.length} {t("driveNoteCountLabel")}</span></div>
+                    <div><strong>Study Notes</strong><span>{t("driveStudyNotesLabel")}</span></div>
+                  </div>
+                  <p className="settings-privacy-note">{t("driveReadableWarning")}</p>
+                </div>
+              )}
               {(driveSyncSummary || driveSyncStatus) && (
                 <div className="settings-drive-result" role="status" aria-live="polite">
+                  <div className="settings-drive-result-heading">
+                    <strong>{t("driveRecentActivity")}</strong>
+                    {driveSyncStatus?.lastSyncedAt && <span>{new Date(driveSyncStatus.lastSyncedAt * 1000).toLocaleString()}</span>}
+                  </div>
                   {driveSyncSummary && <>
-                    <p>{t("driveSyncFinished")}</p>
-                    <p>{t("driveSyncUploaded")}: {driveSyncSummary.uploadedFiles} · {t("driveSyncDownloaded")}: {driveSyncSummary.downloadedFiles} · {t("driveSyncDeleted")}: {driveSyncSummary.deletedFiles}</p>
+                    <div className="settings-drive-activity-row"><span>{t("driveSyncUploaded")}</span><strong>{driveSyncSummary.uploadedFiles}</strong></div>
+                    <div className="settings-drive-activity-row"><span>{t("driveSyncDownloaded")}</span><strong>{driveSyncSummary.downloadedFiles}</strong></div>
+                    <div className="settings-drive-activity-row"><span>{t("driveSyncDeleted")}</span><strong>{driveSyncSummary.deletedFiles}</strong></div>
+                    <div className="settings-drive-activity-row"><span>{t("driveReadableUpdated")}</span><strong>{driveSyncSummary.readableUploadedFiles}</strong></div>
+                    <div className="settings-drive-activity-row"><span>{t("driveReadableRemoved")}</span><strong>{driveSyncSummary.readableDeletedFiles}</strong></div>
                   </>}
+                  {!driveSyncStatus?.lastSyncedAt && !driveSyncSummary && <p>{t("driveNoSyncYet")}</p>}
                   <p>{t("driveConflicts")}: {currentDriveConflicts.length}</p>
-                  {driveSyncStatus?.lastSyncedAt && <p>{t("driveLastSynced").replace("{date}", new Date(driveSyncStatus.lastSyncedAt * 1000).toLocaleString())}</p>}
                   {currentDriveConflicts.slice(0, 4).map(conflict => (
                     <code key={conflict.relativePath}>{conflict.relativePath} · {conflict.reason}</code>
                   ))}

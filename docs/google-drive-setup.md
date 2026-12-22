@@ -48,6 +48,17 @@ The local library format remains the offline cache and the reader never depends 
 
 The local cache is loaded into the app before the initial network reconciliation starts. Initial sync then runs in the background while the library remains usable. The header shows sync activity; Settings shows the current phase, file count, current path and per-file transfer bytes.
 
+### Human-readable Drive folders
+
+Alongside the private Shihab synchronization store, the app maintains three ordinary folders under `Shihab Library`:
+
+- `Books/`: the original PDFs, retaining their display filenames.
+- `Notes/`: standalone knowledge notes exported as Markdown (`.md`).
+- `Study Notes/`: a readable Markdown summary per book containing numbered pin notes and textual PDF annotations.
+
+These are convenience copies for browsing, opening and downloading directly in Google Drive. The full editable study data, annotation geometry, embedded images, prepared reading copies and conflict-safe revision history remain in `_objects` and `_events`. The internal store is authoritative. Edit the library inside Shihab; edits made directly to the human-readable copies in Drive are not imported into Shihab and may be replaced on the next sync. Shihab updates managed copies in place and moves obsolete copies to Drive trash when the corresponding library item is deleted.
+
+
 Background sync runs periodically while Drive mode is enabled and is paused while the app is not ready, the user is reading/editing, a library operation is active, or settings are open. Active sync yields at file boundaries when the user starts reading or another operation needs the library lock. Manual sync remains available from Settings.
 
 Local PDF deletion does not wait for Drive. Shihab writes a separate pending-deletion journal, removes the document from the visible index using a same-volume directory rename, and cleans up the quarantined directory off the UI path. The sync engine excludes journalled paths from uploads and publishes remote deletion tombstones during reconciliation. If a delete races a sync, the journal is retained until the corresponding remote state is safely reconciled; divergent remote history is preserved as a conflict rather than silently erased.

@@ -15,6 +15,7 @@ export interface NativeStorageSettings {
   activeLibraryRoot: string | null;
   driveConnected: boolean;
   driveConfigured: boolean;
+  driveFolderId: string | null;
 }
 
 export function getNativeStorageSettings(): Promise<NativeStorageSettings> {
@@ -40,6 +41,8 @@ export interface NativeDriveSyncSummary {
   uploadedFiles: number;
   downloadedFiles: number;
   deletedFiles: number;
+  readableUploadedFiles: number;
+  readableDeletedFiles: number;
   conflicts: NativeDriveSyncConflict[];
   syncedAt: number;
   paused: boolean;
@@ -80,6 +83,10 @@ export function resolveNativeDriveConflicts(): Promise<number> {
 
 export function getNativeDriveSyncStatus(): Promise<NativeDriveSyncStatus> {
   return invoke<NativeDriveSyncStatus>("get_drive_sync_status");
+}
+
+export function openNativeDriveLibraryFolder(): Promise<void> {
+  return invoke<void>("open_drive_library_folder");
 }
 
 export function openNativeDriveConflictsFolder(): Promise<void> {
