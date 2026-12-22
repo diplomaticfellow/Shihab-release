@@ -666,6 +666,7 @@ fn preserve_remote_conflict(
 pub fn sync_library<F, P>(
     root: &Path,
     library_folder_id: &str,
+    readable_scope: crate::readable_mirror::ReadableMirrorScope,
     mut report: F,
     should_pause: P,
 ) -> Result<DriveSyncSummary, String>
@@ -965,7 +966,7 @@ where
         crate::readable_mirror::ReadableMirrorSummary::default()
     } else {
         crate::readable_mirror::sync_readable_library(
-            &session, root, library_folder_id, &mut report, &should_pause,
+            &session, root, library_folder_id, readable_scope, &mut report, &should_pause,
         )?
     };
     if readable_summary.paused {
