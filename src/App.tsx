@@ -820,7 +820,12 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     if (!selected) return;
     const current = nativeStorageSettings?.activeLibraryRoot ?? libraryRoot;
     if (current.toLowerCase() === selected.toLowerCase()) return;
-    if (!window.confirm(t("copyLibraryConfirm"))) return;
+    setAppDialog({
+      title: t("copyLibraryTitle"),
+      message: t("copyLibraryConfirm"),
+      confirmLabel: t("copyLibraryButton"),
+      cancelLabel: t("dialogCancel"),
+      onConfirm: async () => {
 
     setChoosingLibrary(true);
     setLibrarySetupError("");
@@ -865,11 +870,11 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     } catch (error) {
       setLibrarySetupError(error instanceof Error ? error.message : String(error));
       setUploadStatus(error instanceof Error ? error.message : String(error));
-    } finally {
-      setChoosingLibrary(false);
-    }
+      } finally {
+        setChoosingLibrary(false);
+      }
+    });
   };
-
   const changeLocalLibraryFolder = async () => {
     if (!isNativeDesktop() || choosingLibrary || uploading || backupBusy || driveBusy) return;
     const selected = await chooseNativeLibraryFolder(t("chooseLocalFolder"));
