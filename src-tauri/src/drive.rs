@@ -959,7 +959,7 @@ mod tests {
     }
 
     #[test]
-    fn authorization_url_requests_only_the_drive_file_scope() {
+    fn authorization_url_requests_drive_and_userinfo_scopes() {
         let url = make_authorization_url(
             "public-client-id",
             "http://127.0.0.1:54321/oauth2callback",
@@ -970,7 +970,10 @@ mod tests {
         let params: std::collections::HashMap<String, String> = parsed.query_pairs()
             .map(|(key, value)| (key.into_owned(), value.into_owned()))
             .collect();
-        assert_eq!(params.get("scope").map(String::as_str), Some(DRIVE_SCOPE));
+        assert_eq!(
+            params.get("scope").map(String::as_str),
+            Some("https://www.googleapis.com/auth/drive.file openid email profile")
+        );
         assert_eq!(params.get("code_challenge_method").map(String::as_str), Some("S256"));
         assert_eq!(params.get("state").map(String::as_str), Some("state-value"));
         assert_eq!(params.get("redirect_uri").map(String::as_str), Some("http://127.0.0.1:54321/oauth2callback"));
