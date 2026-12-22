@@ -2825,3 +2825,73 @@ button:disabled { cursor: not-allowed; opacity: .42; }
   padding-bottom: 64px;
   margin-bottom: 24px;
 }
+
+
+/* Google Drive sync feedback: visible in the library header and Settings. */
+.drive-sync-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: min(320px, 38vw);
+  min-height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.drive-sync-indicator i {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #68b98a;
+  box-shadow: 0 0 0 3px rgba(104,185,138,.12);
+}
+.drive-sync-indicator span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.drive-sync-indicator small {
+  color: var(--bright);
+  font-variant-numeric: tabular-nums;
+}
+.drive-sync-progress {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(234,235,234,.025);
+}
+.drive-sync-progress-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.drive-sync-progress-heading strong { color: var(--bright); font-size: 11px; }
+.drive-sync-progress-heading span,
+.drive-sync-progress small { color: var(--muted); font-size: 10px; }
+.drive-sync-progress-track {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(234,235,234,.10);
+}
+.drive-sync-progress-track > div {
+  height: 100%;
+  border-radius: inherit;
+  background: #68b98a;
+  transition: width .18s ease;
+}
+.drive-sync-progress code {
+  color: var(--muted);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .drive-sync-indicator { flex: 1 1 100%; max-width: 100%; }
+}

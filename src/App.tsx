@@ -15,7 +15,7 @@ import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks"
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
-import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection } from "./utils/nativeLibrary";
+import { chooseNativeLibraryFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
@@ -233,10 +233,36 @@ function App() {
   const [nativeStorageSettings, setNativeStorageSettings] = useState<NativeStorageSettings | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [driveBusy, setDriveBusy] = useState(false);
+  const [driveSyncRunning, setDriveSyncRunning] = useState(false);
+  const [driveSyncProgress, setDriveSyncProgress] = useState<NativeDriveSyncProgress | null>(null);
   const [driveError, setDriveError] = useState("");
   const [driveSyncSummary, setDriveSyncSummary] = useState<NativeDriveSyncSummary | null>(null);
   const [driveSyncStatus, setDriveSyncStatus] = useState<NativeDriveSyncStatus | null>(null);
   const currentDriveConflicts = driveSyncStatus?.conflicts ?? driveSyncSummary?.conflicts ?? [];
+  const driveProgressPercent = driveSyncProgress && driveSyncProgress.totalFiles > 0
+    ? Math.min(100, Math.round((
+        driveSyncProgress.completedFiles +
+        (driveSyncProgress.currentFileTotalBytes > 0
+          ? driveSyncProgress.currentFileBytes / driveSyncProgress.currentFileTotalBytes
+          : 0)
+      ) / driveSyncProgress.totalFiles * 100))
+    : 0;
+  const driveProgressPhaseLabel = (phase: string) => {
+    const labels: Record<string, string> = {
+      connecting: "Connecting to Drive",
+      scanning_local: "Checking local files",
+      reading_remote_history: "Reading Drive history",
+      listing_remote_objects: "Listing Drive files",
+      processing: "Processing library",
+      uploading: "Uploading",
+      downloading: "Downloading",
+      publishing_deletion: "Syncing deletion",
+      deleting_local: "Applying remote deletion",
+      paused: "Paused",
+      complete: "Complete"
+    };
+    return labels[phase] || "Syncing with Drive";
+  };
   const [librarySetupError, setLibrarySetupError] = useState("");
   const [choosingLibrary, setChoosingLibrary] = useState(false);
   const [selectedSource, setSelectedSource] = useState("");
@@ -399,13 +425,14 @@ function App() {
   // starting a long network pass during reading, editing, uploads or settings.
   useEffect(() => {
     if (!isNativeDesktop()) return;
-    const pause = !ready || !libraryRoot || driveBusy || uploading || backupBusy
-      || choosingLibrary || settingsOpen || mode !== "library"
-      || Boolean(selectedSource) || Boolean(selectedNoteId) || folderDialog !== null;
+    const pause = !ready || !libraryRoot || uploading || backupBusy || choosingLibrary
+      || ((driveBusy || settingsOpen) && !driveSyncRunning)
+      || mode !== "library" || Boolean(selectedSource) || Boolean(selectedNoteId)
+      || folderDialog !== null;
     void setNativeDriveSyncPaused(pause).catch(error => {
       console.warn("Could not update background Drive sync scheduling.", error);
     });
-  }, [backupBusy, choosingLibrary, driveBusy, folderDialog, libraryRoot, mode, ready, selectedSource, selectedNoteId, settingsOpen, uploading]);
+  }, [backupBusy, choosingLibrary, driveBusy, driveSyncRunning, folderDialog, libraryRoot, mode, ready, selectedSource, selectedNoteId, settingsOpen, uploading]);
 
   // All three-dot menus share one portal, one active state and one dismissal
   // policy. Pointer-down inside a trigger is allowed through so its click can
@@ -490,7 +517,7 @@ function App() {
   };
 
   const startGoogleDriveSetup = async () => {
-    if (!isNativeDesktop() || driveBusy || choosingLibrary) return;
+    if (!isNativeDesktop() || driveBusy || choosingLibrary || driveSyncRunning) return;
     setDriveBusy(true);
     setDriveError("");
     setLibrarySetupError("");
@@ -499,20 +526,17 @@ function App() {
       const settings = await prepareNativeDriveLibrary();
       const root = settings.activeLibraryRoot;
       if (!root) throw new Error("Shihab could not prepare the local Drive cache.");
+
+      // The app becomes usable as soon as the local cache is ready. Network
+      // synchronization runs afterwards and never blocks the first library view.
       setLibraryRoot(root);
       setNativeStorageSettings(settings);
-      try {
-        const summary = await syncNativeGoogleDrive();
-        setDriveSyncSummary(summary);
-        setNativeStorageSettings(await getNativeStorageSettings());
-        setDriveSyncStatus(await getNativeDriveSyncStatus());
-      } catch (syncError) {
-        // Keep the chosen local cache usable even if Drive is currently offline.
-        setDriveError(syncError instanceof Error ? syncError.message : String(syncError));
-      }
-      const [restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
-        hydrateNativeLibrary(), loadNativeNotes(),
-        loadNativeFolderCollection("pdf"), loadNativeFolderCollection("note")
+      const [restored, storedNotes, storedPdfFolders, storedNoteFolders, status] = await Promise.all([
+        hydrateNativeLibrary(),
+        loadNativeNotes(),
+        loadNativeFolderCollection("pdf"),
+        loadNativeFolderCollection("note"),
+        getNativeDriveSyncStatus()
       ]);
       setNotes(sanitizeStandaloneNotes(storedNotes));
       setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
@@ -520,9 +544,29 @@ function App() {
       setFiles(restored.files);
       setPinsByFile(restored.pins);
       setMarksByFile(restored.marks);
-      setDriveSyncStatus(await getNativeDriveSyncStatus());
+      setDriveSyncStatus(status);
       setReady(true);
       setDriveBusy(false);
+
+      setDriveSyncRunning(true);
+      setDriveSyncProgress(null);
+      void (async () => {
+        try {
+          await setNativeDriveSyncPaused(false);
+          const summary = await syncNativeGoogleDrive();
+          setDriveSyncSummary(summary);
+          setNativeStorageSettings(await getNativeStorageSettings());
+          setDriveSyncStatus(await getNativeDriveSyncStatus());
+          if (summary.paused) {
+            setDriveSyncProgress(current => current ? { ...current, phase: "paused" } : null);
+          }
+        } catch (syncError) {
+          setDriveError(syncError instanceof Error ? syncError.message : String(syncError));
+          setDriveSyncProgress(null);
+        } finally {
+          setDriveSyncRunning(false);
+        }
+      })();
     } catch (error) {
       setDriveError(error instanceof Error ? error.message : String(error));
       setDriveBusy(false);
@@ -555,6 +599,8 @@ function App() {
     void listen<NativeDriveSyncSummary>("shihab-drive-sync-completed", event => {
       if (!active) return;
       setDriveSyncSummary(event.payload);
+      setDriveSyncProgress(null);
+      setDriveSyncRunning(false);
       void Promise.all([getNativeStorageSettings(), getNativeDriveSyncStatus()])
         .then(([storage, status]) => {
           if (!active) return;
@@ -583,8 +629,45 @@ function App() {
     };
   }, [backupBusy, choosingLibrary, driveBusy, mode, selectedNoteId, uploading]);
 
+  useEffect(() => {
+    if (!isNativeDesktop()) return;
+    let active = true;
+    let unlisteners: Array<() => void> = [];
+    void Promise.all([
+      listen<NativeDriveSyncProgress>("shihab-drive-sync-progress", event => {
+        if (!active) return;
+        setDriveSyncProgress(event.payload);
+        setDriveSyncRunning(true);
+      }),
+      listen<NativeDriveSyncSummary>("shihab-drive-sync-paused", event => {
+        if (!active) return;
+        setDriveSyncSummary(event.payload);
+        setDriveSyncProgress(current => current ? { ...current, phase: "paused" } : current);
+        setDriveSyncRunning(false);
+        void getNativeDriveSyncStatus().then(setDriveSyncStatus).catch(error => {
+          setDriveError(error instanceof Error ? error.message : String(error));
+        });
+      }),
+      listen<string>("shihab-drive-sync-failed", event => {
+        if (!active) return;
+        setDriveError(event.payload);
+        setDriveSyncProgress(null);
+        setDriveSyncRunning(false);
+      })
+    ]).then(dispose => {
+      if (active) unlisteners = dispose;
+      else dispose.forEach(unlisten => unlisten());
+    }).catch(error => {
+      if (active) setDriveError(error instanceof Error ? error.message : String(error));
+    });
+    return () => {
+      active = false;
+      unlisteners.forEach(unlisten => unlisten());
+    };
+  }, []);
+
   const connectGoogleDrive = async () => {
-    if (!isNativeDesktop() || driveBusy) return;
+    if (!isNativeDesktop() || driveBusy || driveSyncRunning) return;
     setDriveBusy(true);
     setDriveError("");
     try {
@@ -599,20 +682,22 @@ function App() {
   };
 
   const syncGoogleDrive = async () => {
-    if (!isNativeDesktop() || driveBusy) return;
-    setDriveBusy(true);
+    if (!isNativeDesktop() || driveBusy || driveSyncRunning) return;
+    setDriveSyncRunning(true);
+    setDriveSyncProgress(null);
     setDriveError("");
     try {
+      await setNativeDriveSyncPaused(false);
       await flushNativeLibraryWrites();
       const summary = await syncNativeGoogleDrive();
       setDriveSyncSummary(summary);
       setNativeStorageSettings(await getNativeStorageSettings());
       setDriveSyncStatus(await getNativeDriveSyncStatus());
-      await refreshDriveLibraryInView();
+      if (!summary.paused) await refreshDriveLibraryInView();
     } catch (error) {
       setDriveError(error instanceof Error ? error.message : String(error));
     } finally {
-      setDriveBusy(false);
+      setDriveSyncRunning(false);
     }
   };
 
@@ -626,26 +711,29 @@ function App() {
   };
 
   const resolveDriveConflictsUsingLocal = async () => {
-    if (!isNativeDesktop() || driveBusy) return;
+    if (!isNativeDesktop() || driveBusy || driveSyncRunning) return;
     setDriveBusy(true);
+    setDriveSyncRunning(true);
     setDriveError("");
     try {
+      await setNativeDriveSyncPaused(false);
       await flushNativeLibraryWrites();
       await resolveNativeDriveConflicts();
       const summary = await syncNativeGoogleDrive();
       setDriveSyncSummary(summary);
       setNativeStorageSettings(await getNativeStorageSettings());
       setDriveSyncStatus(await getNativeDriveSyncStatus());
-      await refreshDriveLibraryInView();
+      if (!summary.paused) await refreshDriveLibraryInView();
     } catch (error) {
       setDriveError(error instanceof Error ? error.message : String(error));
     } finally {
+      setDriveSyncRunning(false);
       setDriveBusy(false);
     }
   };
 
   const disconnectGoogleDrive = async () => {
-    if (!isNativeDesktop() || driveBusy) return;
+    if (!isNativeDesktop() || driveBusy || driveSyncRunning) return;
     setDriveBusy(true);
     setDriveError("");
     try {
@@ -2156,6 +2244,15 @@ function App() {
             </div>
             <div className="library-header-actions">
               <LanguageSwitcher language={language} onChange={setLanguage}/>
+              {isNativeDesktop() && driveSyncRunning && (
+                <span className="drive-sync-indicator" role="status" title={driveSyncProgress?.currentFile || "Google Drive synchronization"}>
+                  <i/>
+                  <span>{driveSyncProgress ? driveProgressPhaseLabel(driveSyncProgress.phase) : "Syncing with Drive"}</span>
+                  {driveSyncProgress && driveSyncProgress.totalFiles > 0 && (
+                    <small>{driveSyncProgress.completedFiles}/{driveSyncProgress.totalFiles}</small>
+                  )}
+                </span>
+              )}
               {isNativeDesktop() && <button type="button" className="settings-button" onClick={() => void openSettings()} title={t("settingsButton")} aria-label={t("settingsButton")}><Settings size={16}/></button>}
               <label className="upload-button">
                 <Upload size={16}/><span>{uploading ? t("importing") : t("uploadPdfs")}</span>
@@ -2539,15 +2636,32 @@ function App() {
                 </button>
               ) : (
                 <div className="settings-drive-actions">
-                  <button type="button" className="primary-button" onClick={() => void syncGoogleDrive()} disabled={driveBusy || !ready}>
-                    <Cloud size={15}/>{driveBusy ? t("driveSyncing") : nativeStorageSettings.mode === "drive" ? t("driveSyncNow") : t("driveSyncAndEnable")}
+                  <button type="button" className="primary-button" onClick={() => void syncGoogleDrive()} disabled={driveBusy || driveSyncRunning || !ready}>
+                    <Cloud size={15}/>{driveBusy || driveSyncRunning ? t("driveSyncing") : nativeStorageSettings.mode === "drive" ? t("driveSyncNow") : t("driveSyncAndEnable")}
                   </button>
-                  <button type="button" className="quiet-button" onClick={() => void disconnectGoogleDrive()} disabled={driveBusy}>
+                  <button type="button" className="quiet-button" onClick={() => void disconnectGoogleDrive()} disabled={driveBusy || driveSyncRunning}>
                     {t("driveDisconnect")}
                   </button>
                 </div>
               )}
               {driveError && <p className="settings-drive-error" role="alert">{driveError}</p>}
+              {driveSyncRunning && driveSyncProgress && (
+                <div className="drive-sync-progress" role="status" aria-live="polite">
+                  <div className="drive-sync-progress-heading">
+                    <strong>{driveProgressPhaseLabel(driveSyncProgress.phase)}</strong>
+                    <span>{driveSyncProgress.totalFiles > 0
+                      ? `${driveSyncProgress.completedFiles} / ${driveSyncProgress.totalFiles} files`
+                      : "Preparing sync…"}</span>
+                  </div>
+                  <div className="drive-sync-progress-track">
+                    <div style={{ width: driveSyncProgress.totalFiles > 0 ? `${driveProgressPercent}%` : "24%" }}/>
+                  </div>
+                  {driveSyncProgress.currentFile && <code>{driveSyncProgress.currentFile}</code>}
+                  {driveSyncProgress.currentFileTotalBytes > 0 && (
+                    <small>{(driveSyncProgress.currentFileBytes / 1048576).toFixed(1)} / {(driveSyncProgress.currentFileTotalBytes / 1048576).toFixed(1)} MB</small>
+                  )}
+                </div>
+              )}
               {(driveSyncSummary || driveSyncStatus) && (
                 <div className="settings-drive-result" role="status" aria-live="polite">
                   {driveSyncSummary && <>
@@ -2567,8 +2681,8 @@ function App() {
                         <button type="button" className="quiet-button" onClick={() => void openDriveConflictsFolder()}>
                           <FolderOpen size={14}/>{t("driveOpenConflictsFolder")}
                         </button>
-                        <button type="button" className="quiet-button" onClick={() => void resolveDriveConflictsUsingLocal()} disabled={driveBusy}>
-                          {driveBusy ? t("driveSyncing") : t("driveResolveUsingLocal")}
+                        <button type="button" className="quiet-button" onClick={() => void resolveDriveConflictsUsingLocal()} disabled={driveBusy || driveSyncRunning}>
+                          {driveBusy || driveSyncRunning ? t("driveSyncing") : t("driveResolveUsingLocal")}
                         </button>
                       </div>
                     </>

@@ -241,7 +241,7 @@ fn scan_document_metadata(root: &Path) -> Result<Vec<LibraryDocument>, String> {
         let entry = entry.map_err(|e| e.to_string())?;
         if !entry.file_type().map_err(|e| e.to_string())?.is_dir() { continue; }
         let id = entry.file_name().to_string_lossy().to_string();
-        if safe_id(&id).is_err() { continue; }
+        if safe_id(&id).is_err() || drive_sync::is_document_deletion_pending(root, &id) { continue; }
         let metadata = entry.path().join("document.json");
         if !metadata.is_file() { continue; }
         let raw = fs::read_to_string(metadata).map_err(|e| e.to_string())?;
@@ -264,7 +264,7 @@ fn read_index(root: &Path) -> Result<Vec<LibraryDocument>, String> {
     let discovered = scan_document_metadata(root)?;
     let mut merged = Vec::new();
     for document in indexed.into_iter().chain(discovered.into_iter()) {
-        if safe_id(&document.id).is_err() { continue; }
+        if safe_id(&document.id).is_err() || drive_sync::is_document_deletion_pending(root, &document.id) { continue; }
         let folder = root.join("documents").join(&document.id);
         if !has_document_pdf(&folder) { continue; }
         if !merged.iter().any(|existing: &LibraryDocument| existing.id == document.id) {
@@ -393,15 +393,24 @@ fn perform_drive_sync_unlocked(app: &AppHandle) -> Result<drive_sync::DriveSyncS
     let folder_id = preferences.drive_folder_id
         .ok_or_else(|| "The Shihab Library Drive folder has not been created. Connect Google Drive again.".to_string())?;
     let root = library_root(app)?;
-    drive_sync::sync_library(&root, &folder_id)
+    let summary = drive_sync::sync_library(
+        &root,
+        &folder_id,
+        |progress| { let _ = app.emit("shihab-drive-sync-progress", progress); },
+        || DRIVE_SYNC_PAUSED.load(Ordering::Relaxed),
+    )?;
+    if summary.paused {
+        let _ = app.emit("shihab-drive-sync-paused", summary.clone());
+    } else {
+        let _ = app.emit("shihab-drive-sync-completed", summary.clone());
+    }
+    Ok(summary)
 }
 
 fn perform_drive_sync(app: &AppHandle) -> Result<drive_sync::DriveSyncSummary, String> {
     let _guard = DRIVE_SYNC_LOCK.lock()
         .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
-    let summary = perform_drive_sync_unlocked(app)?;
-    let _ = app.emit("shihab-drive-sync-completed", summary.clone());
-    Ok(summary)
+    perform_drive_sync_unlocked(app)
 }
 
 #[tauri::command]
@@ -493,14 +502,46 @@ async fn list_library_documents(app: AppHandle) -> Result<Vec<LibraryDocument>, 
 
 fn remove_library_document(root: &Path, id: &str) -> Result<(), String> {
     let id = safe_id(id)?;
-    let folder = root.join("documents").join(id);
+    let documents_root = root.join("documents");
+    let folder = documents_root.join(id);
     if !folder.is_dir() || !folder.join("document.json").is_file() {
         return Err("This PDF is no longer present in the selected library.".to_string());
     }
-    // Delete only the selected document's own directory; never accept a path from the UI.
-    fs::remove_dir_all(&folder).map_err(|error| format!("Could not remove this PDF from the library: {error}"))?;
-    // Rebuild the index from remaining per-document metadata after the deletion.
-    let _ = read_index(root)?;
+
+    // Persist the deletion intent first. The sync engine immediately excludes
+    // these files from upload and publishes Drive tombstones when it can.
+    let pending_paths: Vec<String> = ["document.json", "original.pdf", "reading.pdf", "study.json"]
+        .iter()
+        .filter(|name| folder.join(name).is_file())
+        .map(|name| format!("documents/{id}/{name}"))
+        .collect();
+    drive_sync::record_local_deletions(root, &pending_paths)?;
+
+    // A same-volume rename removes a large PDF from the visible library without
+    // recursively deleting it on the command's critical path.
+    let quarantine = documents_root.join(format!(
+        ".shihab-deleted-{id}-{}",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let cleanup_target = match fs::rename(&folder, &quarantine) {
+        Ok(()) => quarantine,
+        Err(_) => folder,
+    };
+
+    // The index scanner respects the deletion journal even when Windows keeps
+    // a reader handle open and temporarily prevents the rename.
+    let _ = read_index(root);
+
+    // Physical cleanup runs off the UI thread and retries if a file is still open.
+    thread::spawn(move || {
+        for _ in 0..60 {
+            if !cleanup_target.exists() { return; }
+            match fs::remove_dir_all(&cleanup_target) {
+                Ok(()) => return,
+                Err(_) => thread::sleep(Duration::from_secs(1)),
+            }
+        }
+    });
     Ok(())
 }
 
@@ -508,8 +549,6 @@ fn remove_library_document(root: &Path, id: &str) -> Result<(), String> {
 async fn delete_library_document(app: AppHandle, id: String) -> Result<(), String> {
     let id = safe_id(&id)?.to_string();
     tauri::async_runtime::spawn_blocking(move || {
-        let _guard = DRIVE_SYNC_LOCK.lock()
-            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
         let root = library_root(&app)?;
         remove_library_document(&root, &id)
     }).await.map_err(|error| error.to_string())?
@@ -980,6 +1019,7 @@ pub fn run() {
                         Ok(_) => retry_delay = Duration::from_secs(60),
                         Err(error) => {
                             eprintln!("Background Google Drive sync was deferred: {error}");
+                            let _ = background_app.emit("shihab-drive-sync-failed", error.clone());
                             retry_delay = (retry_delay * 2).min(Duration::from_secs(900));
                         }
                     }

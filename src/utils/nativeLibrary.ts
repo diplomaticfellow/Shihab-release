@@ -42,6 +42,19 @@ export interface NativeDriveSyncSummary {
   deletedFiles: number;
   conflicts: NativeDriveSyncConflict[];
   syncedAt: number;
+  paused: boolean;
+}
+
+export interface NativeDriveSyncProgress {
+  phase: string;
+  currentFile: string | null;
+  completedFiles: number;
+  totalFiles: number;
+  uploadedFiles: number;
+  downloadedFiles: number;
+  deletedFiles: number;
+  currentFileBytes: number;
+  currentFileTotalBytes: number;
 }
 
 export interface NativeDriveSyncStatus {

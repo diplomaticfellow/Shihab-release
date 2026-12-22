@@ -46,7 +46,11 @@ The local library format remains the offline cache and the reader never depends 
 - Re-checks remote history before publishing explicit local conflict resolutions.
 - Keeps the full history so offline devices can reconcile after reconnecting.
 
-Background sync runs periodically while Drive mode is enabled and is paused while the app is not ready, the user is reading/editing, a library operation is active, or settings are open. Manual sync remains available from Settings.
+The local cache is loaded into the app before the initial network reconciliation starts. Initial sync then runs in the background while the library remains usable. The header shows sync activity; Settings shows the current phase, file count, current path and per-file transfer bytes.
+
+Background sync runs periodically while Drive mode is enabled and is paused while the app is not ready, the user is reading/editing, a library operation is active, or settings are open. Active sync yields at file boundaries when the user starts reading or another operation needs the library lock. Manual sync remains available from Settings.
+
+Local PDF deletion does not wait for Drive. Shihab writes a separate pending-deletion journal, removes the document from the visible index using a same-volume directory rename, and cleans up the quarantined directory off the UI path. The sync engine excludes journalled paths from uploads and publishes remote deletion tombstones during reconciliation. If a delete races a sync, the journal is retained until the corresponding remote state is safely reconciled; divergent remote history is preserved as a conflict rather than silently erased.
 
 ## Configure the Google OAuth client
 

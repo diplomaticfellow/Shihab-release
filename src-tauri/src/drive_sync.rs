@@ -13,13 +13,16 @@ use std::{
     fs::{self, File},
     io::{Read, Write},
     path::{Path, PathBuf},
+    sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
 };
 use uuid::Uuid;
 
 const SYNC_STATE_FILE: &str = ".shihab-sync-state.json";
+const PENDING_DELETIONS_FILE: &str = ".shihab-pending-deletions.json";
 const OBJECT_ROLE: &str = "content-object";
 const EVENT_ROLE: &str = "revision-event";
+static PENDING_DELETIONS_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,6 +41,21 @@ pub struct DriveSyncSummary {
     pub deleted_files: usize,
     pub conflicts: Vec<SyncConflictRecord>,
     pub synced_at: u64,
+    pub paused: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveSyncProgress {
+    pub phase: String,
+    pub current_file: Option<String>,
+    pub completed_files: usize,
+    pub total_files: usize,
+    pub uploaded_files: usize,
+    pub downloaded_files: usize,
+    pub deleted_files: usize,
+    pub current_file_bytes: u64,
+    pub current_file_total_bytes: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -105,6 +123,75 @@ fn sync_state_path(root: &Path) -> PathBuf {
     root.join(SYNC_STATE_FILE)
 }
 
+fn pending_deletions_path(root: &Path) -> PathBuf {
+    root.join(PENDING_DELETIONS_FILE)
+}
+
+fn read_pending_deletions_unlocked(root: &Path) -> Result<HashSet<String>, String> {
+    let path = pending_deletions_path(root);
+    if !path.is_file() {
+        return Ok(HashSet::new());
+    }
+    let bytes = fs::read(path).map_err(|error| format!("Could not read pending local deletions: {error}"))?;
+    let entries: Vec<String> = serde_json::from_slice(&bytes)
+        .map_err(|error| format!("Pending local deletion history is invalid: {error}"))?;
+    let mut paths = HashSet::new();
+    for relative in entries {
+        crate::sync_engine::validate_relative_path(&relative)?;
+        paths.insert(relative);
+    }
+    Ok(paths)
+}
+
+fn write_pending_deletions_unlocked(root: &Path, paths: &HashSet<String>) -> Result<(), String> {
+    let path = pending_deletions_path(root);
+    if paths.is_empty() {
+        match fs::remove_file(path) {
+            Ok(()) => return Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(format!("Could not clear pending local deletions: {error}")),
+        }
+    }
+    let mut ordered: Vec<_> = paths.iter().cloned().collect();
+    ordered.sort();
+    let mut temp = tempfile::NamedTempFile::new_in(root).map_err(|error| error.to_string())?;
+    serde_json::to_writer(&mut temp, &ordered).map_err(|error| error.to_string())?;
+    temp.flush().map_err(|error| error.to_string())?;
+    temp.as_file().sync_all().map_err(|error| error.to_string())?;
+    temp.persist(path).map_err(|error| format!("Could not persist pending local deletions: {}", error.error))?;
+    Ok(())
+}
+
+/// Records explicit local document deletions independently from sync state. This
+/// journal survives a deletion that races an in-flight sync or an app restart.
+pub fn record_local_deletions(root: &Path, relative_paths: &[String]) -> Result<(), String> {
+    let _guard = PENDING_DELETIONS_LOCK.lock()
+        .map_err(|_| "The pending deletion journal is unavailable.".to_string())?;
+    let mut pending = read_pending_deletions_unlocked(root)?;
+    for relative in relative_paths {
+        crate::sync_engine::validate_relative_path(relative)?;
+        pending.insert(relative.clone());
+    }
+    write_pending_deletions_unlocked(root, &pending)
+}
+
+/// Called after a sync has durably recorded the matching remote tombstones.
+fn clear_pending_deletions(root: &Path, processed: &HashSet<String>) -> Result<(), String> {
+    if processed.is_empty() { return Ok(()); }
+    let _guard = PENDING_DELETIONS_LOCK.lock()
+        .map_err(|_| "The pending deletion journal is unavailable.".to_string())?;
+    let mut pending = read_pending_deletions_unlocked(root)?;
+    for relative in processed { pending.remove(relative); }
+    write_pending_deletions_unlocked(root, &pending)
+}
+
+pub fn is_document_deletion_pending(root: &Path, document_id: &str) -> bool {
+    let Ok(_guard) = PENDING_DELETIONS_LOCK.lock() else { return false; };
+    read_pending_deletions_unlocked(root)
+        .map(|pending| pending.iter().any(|path| path.starts_with(&format!("documents/{document_id}/"))))
+        .unwrap_or(false)
+}
+
 fn load_state(root: &Path) -> Result<DeviceSyncState, String> {
     let path = sync_state_path(root);
     let mut state = if path.exists() {
@@ -133,34 +220,37 @@ fn save_state(root: &Path, state: &DeviceSyncState) -> Result<(), String> {
     Ok(())
 }
 
-fn collect_files(root: &Path, current: &Path, files: &mut HashMap<String, PathBuf>) -> Result<(), String> {
+fn collect_files(
+    root: &Path,
+    current: &Path,
+    files: &mut HashMap<String, PathBuf>,
+    pending_deletions: &HashSet<String>,
+) -> Result<(), String> {
     for entry in fs::read_dir(current).map_err(|error| format!("Could not scan the local library: {error}"))? {
         let entry = entry.map_err(|error| error.to_string())?;
         let file_type = entry.file_type().map_err(|error| error.to_string())?;
-        if file_type.is_symlink() {
-            continue;
-        }
-        let path = entry.path();
-        if file_type.is_dir() {
-            collect_files(root, &path, files)?;
-            continue;
-        }
-        if !file_type.is_file() {
-            continue;
-        }
+        if file_type.is_symlink() { continue; }
         let name = entry.file_name().to_string_lossy().to_string();
-        if name == SYNC_STATE_FILE || name.starts_with(".tmp") || name.ends_with(".uploading") {
+        if file_type.is_dir() {
+            if name.starts_with(".shihab-deleted-") { continue; }
+            collect_files(root, &entry.path(), files, pending_deletions)?;
             continue;
         }
-        let relative = path.strip_prefix(root).map_err(|error| error.to_string())?
+        if !file_type.is_file() { continue; }
+        if name == SYNC_STATE_FILE || name == PENDING_DELETIONS_FILE
+            || name.starts_with(".tmp") || name.ends_with(".uploading") {
+            continue;
+        }
+        let relative = entry.path().strip_prefix(root).map_err(|error| error.to_string())?
             .to_string_lossy().replace('\\', "/");
         crate::sync_engine::validate_relative_path(&relative)?;
-        files.insert(relative, path);
+        if pending_deletions.contains(&relative) { continue; }
+        files.insert(relative, entry.path());
     }
     Ok(())
 }
 
-fn sha256_reader(reader: &mut impl Read) -> Result<String, String> {
+fn sha256_reader(reader: &mut impl Read) -> Result<String, String> {fn sha256_reader(reader: &mut impl Read) -> Result<String, String> {
     let mut hasher = Sha256::new();
     let mut buffer = [0_u8; 128 * 1024];
     loop {
@@ -335,12 +425,20 @@ fn remote_events(
     session: &DriveSession,
     event_folder_id: &str,
     state: &mut DeviceSyncState,
+    report: &mut dyn FnMut(DriveSyncProgress),
 ) -> Result<Vec<RemoteRevisionEvent>, String> {
     let files = session.list_role_files(event_folder_id, EVENT_ROLE)?;
-    let mut events = Vec::with_capacity(files.len());
+    let total_files = files.len();
+    let mut events = Vec::with_capacity(total_files);
     let mut seen_revision_ids = HashSet::new();
 
-    for file in files {
+    for (index, file) in files.into_iter().enumerate() {
+        report(DriveSyncProgress {
+            phase: "reading_remote_history".into(), current_file: Some(file.name.clone()),
+            completed_files: index, total_files,
+            uploaded_files: 0, downloaded_files: 0, deleted_files: 0,
+            current_file_bytes: 0, current_file_total_bytes: 0,
+        });
         let revision_id = file.name
             .strip_prefix("event-")
             .and_then(|name| name.strip_suffix(".json"))
@@ -383,6 +481,12 @@ fn remote_events(
         }
         validate_remote_event(&event, &file.name)?;
         events.push(event);
+        report(DriveSyncProgress {
+            phase: "reading_remote_history".into(), current_file: None,
+            completed_files: index + 1, total_files,
+            uploaded_files: 0, downloaded_files: 0, deleted_files: 0,
+            current_file_bytes: 0, current_file_total_bytes: 0,
+        });
     }
 
     if let Some(missing_id) = state.remote_event_cache.keys()
@@ -421,6 +525,7 @@ fn ensure_object(
     hash: &str,
     local_path: &Path,
     known_objects: &mut HashMap<String, String>,
+    on_progress: &mut dyn FnMut(u64, u64),
 ) -> Result<String, String> {
     if let Some(id) = known_objects.get(hash) {
         return Ok(id.clone());
@@ -440,13 +545,14 @@ fn ensure_object(
     let length = snapshot.as_file().metadata().map_err(|error| error.to_string())?.len();
     let reader = snapshot.reopen().map_err(|error| error.to_string())?;
     let name = format!("object-{hash}");
-    let id = session.upload_reader(
+    let id = session.upload_reader_with_progress(
         object_folder_id,
         &name,
         "application/octet-stream",
         app_properties(OBJECT_ROLE, Some(hash)),
         length,
         reader,
+        on_progress,
     )?;
     known_objects.insert(hash.to_string(), id.clone());
     Ok(id)
@@ -535,29 +641,74 @@ fn preserve_remote_conflict(
 /// and revision events. Downloads are checksum-verified and atomically installed.
 /// Concurrent edits are preserved as visible copies under the Conflicts folder;
 /// the original local file is never silently overwritten.
-pub fn sync_library(root: &Path, library_folder_id: &str) -> Result<DriveSyncSummary, String> {
+pub fn sync_library<F, P>(
+    root: &Path,
+    library_folder_id: &str,
+    mut report: F,
+    should_pause: P,
+) -> Result<DriveSyncSummary, String>
+where
+    F: FnMut(DriveSyncProgress),
+    P: Fn() -> bool,
+{
     if !root.is_dir() {
         return Err("The local Shihab library folder is unavailable. Choose the library folder again.".into());
     }
+    report(DriveSyncProgress {
+        phase: "connecting".into(), current_file: None, completed_files: 0, total_files: 0,
+        uploaded_files: 0, downloaded_files: 0, deleted_files: 0,
+        current_file_bytes: 0, current_file_total_bytes: 0,
+    });
     let session = DriveSession::new(library_folder_id)?;
     let event_folder_id = session.ensure_child_folder(library_folder_id, "_events", "events-folder")?;
     let object_folder_id = session.ensure_child_folder(library_folder_id, "_objects", "objects-folder")?;
 
     let mut state = load_state(root)?;
+    let mut pending_deletions = {
+        let _guard = PENDING_DELETIONS_LOCK.lock()
+            .map_err(|_| "The pending deletion journal is unavailable.".to_string())?;
+        read_pending_deletions_unlocked(root)?
+    };
+
     let mut local_files = HashMap::new();
-    collect_files(root, root, &mut local_files)?;
+    collect_files(root, root, &mut local_files, &pending_deletions)?;
+    let total_local_files = local_files.len();
     let previous_fingerprints = std::mem::take(&mut state.local_fingerprints);
     let mut local_fingerprints = HashMap::new();
     let mut local_hashes = HashMap::new();
-    for (relative, path) in &local_files {
+    for (index, (relative, path)) in local_files.iter().enumerate() {
+        report(DriveSyncProgress {
+            phase: "scanning_local".into(), current_file: Some(relative.clone()),
+            completed_files: index, total_files: total_local_files,
+            uploaded_files: 0, downloaded_files: 0, deleted_files: 0,
+            current_file_bytes: 0, current_file_total_bytes: 0,
+        });
         let fingerprint = fingerprint_file(path, previous_fingerprints.get(relative))?;
         local_hashes.insert(relative.clone(), fingerprint.sha256.clone());
         local_fingerprints.insert(relative.clone(), fingerprint);
     }
     state.local_fingerprints = local_fingerprints;
 
-    let events = remote_events(&session, &event_folder_id, &mut state)?;
+    report(DriveSyncProgress {
+        phase: "reading_remote_history".into(), current_file: None,
+        completed_files: 0, total_files: 0,
+        uploaded_files: 0, downloaded_files: 0, deleted_files: 0,
+        current_file_bytes: 0, current_file_total_bytes: 0,
+    });
+    let events = remote_events(&session, &event_folder_id, &mut state, &mut report)?;
+    report(DriveSyncProgress {
+        phase: "listing_remote_objects".into(), current_file: None,
+        completed_files: 0, total_files: events.len(),
+        uploaded_files: 0, downloaded_files: 0, deleted_files: 0,
+        current_file_bytes: 0, current_file_total_bytes: 0,
+    });
     let remote_object_files = session.list_role_files(&object_folder_id, OBJECT_ROLE)?;
+    // A delete may have arrived while remote history was being listed.
+    {
+        let _guard = PENDING_DELETIONS_LOCK.lock()
+            .map_err(|_| "The pending deletion journal is unavailable.".to_string())?;
+        pending_deletions.extend(read_pending_deletions_unlocked(root)?);
+    }
     let mut known_objects: HashMap<String, String> = remote_object_files.into_iter()
         .filter_map(|file| {
             let hash = file.app_properties.get("shihabHash").and_then(Value::as_str)?.to_string();
@@ -567,44 +718,124 @@ pub fn sync_library(root: &Path, library_folder_id: &str) -> Result<DriveSyncSum
     let mut all_paths: BTreeSet<String> = local_files.keys().cloned().collect();
     all_paths.extend(state.baselines.keys().cloned());
     all_paths.extend(events.iter().map(|event| event.relative_path.clone()));
+    all_paths.extend(pending_deletions.iter().cloned());
+    let total_files = all_paths.len();
 
     let mut uploaded_files = 0usize;
     let mut downloaded_files = 0usize;
     let mut deleted_files = 0usize;
     let mut conflicts = Vec::new();
+    let mut resolved_pending_deletions = HashSet::new();
+    let mut processed_paths = HashSet::new();
+    let mut paused = false;
 
-    for relative_path in all_paths {
+    for (completed_before, relative_path) in all_paths.into_iter().enumerate() {
+        if should_pause() {
+            paused = true;
+            break;
+        }
         crate::sync_engine::validate_relative_path(&relative_path)?;
         let local_path = root.join(PathBuf::from(&relative_path));
-        let local_snapshot = match local_hashes.get(&relative_path) {
-            Some(hash) => LocalFileSnapshot::Present { sha256: hash.clone() },
-            None => LocalFileSnapshot::Missing,
+        // Refresh the tiny deletion journal at each path boundary. A delete
+        // issued during the scan must override the earlier local-file snapshot.
+        {
+            let _guard = PENDING_DELETIONS_LOCK.lock()
+                .map_err(|_| "The pending deletion journal is unavailable.".to_string())?;
+            pending_deletions.extend(read_pending_deletions_unlocked(root)?);
+        }
+        let is_pending_delete = pending_deletions.contains(&relative_path);
+        let local_snapshot = if is_pending_delete {
+            LocalFileSnapshot::Missing
+        } else {
+            match local_hashes.get(&relative_path) {
+                Some(hash) => LocalFileSnapshot::Present { sha256: hash.clone() },
+                None => LocalFileSnapshot::Missing,
+            }
         };
         let baseline = state.baselines.get(&relative_path);
-        let decision = plan_file_sync(&relative_path, &local_snapshot, baseline, &events)?;
+
+        // A local deletion can race the first sync before this device has a
+        // baseline. Do not interpret an absent file as permission to redownload
+        // a remote copy; preserve that copy as a conflict for explicit review.
+        let decision = if is_pending_delete && baseline.is_none() {
+            let path_events: Vec<_> = events.iter()
+                .filter(|event| event.relative_path == relative_path)
+                .cloned()
+                .collect();
+            let heads = crate::sync_engine::revision_heads(&path_events);
+            if heads.is_empty() {
+                resolved_pending_deletions.insert(relative_path.clone());
+                SyncDecision::NoChange { revision_id: None }
+            } else if heads.len() == 1 && heads[0].deleted {
+                SyncDecision::AdoptRemote {
+                    revision_id: heads[0].revision_id.clone(),
+                    sha256: None,
+                    deleted: true,
+                }
+            } else {
+                SyncDecision::Conflict {
+                    reason: if heads.len() > 1 {
+                        crate::sync_engine::SyncConflictReason::MultipleRemoteHeads
+                    } else {
+                        crate::sync_engine::SyncConflictReason::IndependentInitialCopies
+                    },
+                    local_sha256: None,
+                    remote_revision_ids: heads.iter().map(|event| event.revision_id.clone()).collect(),
+                }
+            }
+        } else {
+            plan_file_sync(&relative_path, &local_snapshot, baseline, &events)?
+        };
+
+        report(DriveSyncProgress {
+            phase: "processing".into(), current_file: Some(relative_path.clone()),
+            completed_files: completed_before, total_files,
+            uploaded_files, downloaded_files, deleted_files,
+            current_file_bytes: 0, current_file_total_bytes: 0,
+        });
 
         match decision {
             SyncDecision::NoChange { .. } => {}
             SyncDecision::UploadLocal { parent_revision_id, sha256 } => {
                 let path = local_files.get(&relative_path)
                     .ok_or_else(|| format!("The local file disappeared during sync: {relative_path}"))?;
-                let object_id = ensure_object(&session, &object_folder_id, &sha256, path, &mut known_objects)?;
+                report(DriveSyncProgress {
+                    phase: "uploading".into(), current_file: Some(relative_path.clone()),
+                    completed_files: completed_before, total_files,
+                    uploaded_files, downloaded_files, deleted_files,
+                    current_file_bytes: 0, current_file_total_bytes: 0,
+                });
+                let mut progress = |bytes, total| report(DriveSyncProgress {
+                    phase: "uploading".into(), current_file: Some(relative_path.clone()),
+                    completed_files: completed_before, total_files,
+                    uploaded_files, downloaded_files, deleted_files,
+                    current_file_bytes: bytes, current_file_total_bytes: total,
+                });
+                let object_id = ensure_object(
+                    &session, &object_folder_id, &sha256, path, &mut known_objects, &mut progress
+                )?;
                 let event = new_revision(
                     &relative_path, parent_revision_id, Some(sha256.clone()),
                     Some(object_id), false, &state.device_id,
                 );
                 publish_event(&session, &event_folder_id, &event)?;
                 state.remote_event_cache.insert(event.revision_id.clone(), event.clone());
-                state.baselines.insert(relative_path, baseline_for(&event));
+                state.baselines.insert(relative_path.clone(), baseline_for(&event));
                 uploaded_files += 1;
             }
             SyncDecision::UploadDelete { parent_revision_id } => {
+                report(DriveSyncProgress {
+                    phase: "publishing_deletion".into(), current_file: Some(relative_path.clone()),
+                    completed_files: completed_before, total_files,
+                    uploaded_files, downloaded_files, deleted_files,
+                    current_file_bytes: 0, current_file_total_bytes: 0,
+                });
                 let event = new_revision(
                     &relative_path, Some(parent_revision_id), None, None, true, &state.device_id,
                 );
                 publish_event(&session, &event_folder_id, &event)?;
                 state.remote_event_cache.insert(event.revision_id.clone(), event.clone());
-                state.baselines.insert(relative_path, baseline_for(&event));
+                state.baselines.insert(relative_path.clone(), baseline_for(&event));
                 uploaded_files += 1;
             }
             SyncDecision::DownloadRemote { revision_id, object_id, sha256 } => {
@@ -612,17 +843,37 @@ pub fn sync_library(root: &Path, library_folder_id: &str) -> Result<DriveSyncSum
                     LocalFileSnapshot::Present { sha256 } => Some(sha256.as_str()),
                     LocalFileSnapshot::Missing => None,
                 };
-                session.download_verified(&object_id, &local_path, &sha256, expected_current_hash)?;
+                report(DriveSyncProgress {
+                    phase: "downloading".into(), current_file: Some(relative_path.clone()),
+                    completed_files: completed_before, total_files,
+                    uploaded_files, downloaded_files, deleted_files,
+                    current_file_bytes: 0, current_file_total_bytes: 0,
+                });
+                session.download_verified_with_progress(
+                    &object_id, &local_path, &sha256, expected_current_hash,
+                    |bytes, total| report(DriveSyncProgress {
+                        phase: "downloading".into(), current_file: Some(relative_path.clone()),
+                        completed_files: completed_before, total_files,
+                        uploaded_files, downloaded_files, deleted_files,
+                        current_file_bytes: bytes, current_file_total_bytes: total,
+                    }),
+                )?;
                 let event = events.iter().find(|event| event.revision_id == revision_id)
                     .ok_or_else(|| "A remote revision disappeared from the sync history.".to_string())?;
                 state.local_fingerprints.insert(
                     relative_path.clone(),
                     fingerprint_file(&local_path, None)?,
                 );
-                state.baselines.insert(relative_path, baseline_for(event));
+                state.baselines.insert(relative_path.clone(), baseline_for(event));
                 downloaded_files += 1;
             }
             SyncDecision::DeleteLocal { revision_id } => {
+                report(DriveSyncProgress {
+                    phase: "deleting_local".into(), current_file: Some(relative_path.clone()),
+                    completed_files: completed_before, total_files,
+                    uploaded_files, downloaded_files, deleted_files,
+                    current_file_bytes: 0, current_file_total_bytes: 0,
+                });
                 if local_path.is_file() {
                     let expected = match &local_snapshot {
                         LocalFileSnapshot::Present { sha256 } => sha256,
@@ -637,13 +888,16 @@ pub fn sync_library(root: &Path, library_folder_id: &str) -> Result<DriveSyncSum
                 let event = events.iter().find(|event| event.revision_id == revision_id)
                     .ok_or_else(|| "A remote deletion disappeared from the sync history.".to_string())?;
                 state.local_fingerprints.remove(&relative_path);
-                state.baselines.insert(relative_path, baseline_for(event));
+                state.baselines.insert(relative_path.clone(), baseline_for(event));
                 deleted_files += 1;
             }
-            SyncDecision::AdoptRemote { revision_id, .. } => {
+            SyncDecision::AdoptRemote { revision_id, sha256: _, deleted } => {
                 let event = events.iter().find(|event| event.revision_id == revision_id)
                     .ok_or_else(|| "A remote revision disappeared from the sync history.".to_string())?;
-                state.baselines.insert(relative_path, baseline_for(event));
+                state.baselines.insert(relative_path.clone(), baseline_for(event));
+                if deleted && is_pending_delete {
+                    resolved_pending_deletions.insert(relative_path.clone());
+                }
             }
             SyncDecision::Conflict { reason, local_sha256, remote_revision_ids } => {
                 let event_set: HashSet<&str> = remote_revision_ids.iter().map(String::as_str).collect();
@@ -653,27 +907,68 @@ pub fn sync_library(root: &Path, library_folder_id: &str) -> Result<DriveSyncSum
                     preserve_remote_conflict(&session, root, event)?;
                 }
                 conflicts.push(SyncConflictRecord {
-                    relative_path,
+                    relative_path: relative_path.clone(),
                     reason: format!("{reason:?}"),
                     local_sha256,
                     remote_revision_ids,
                 });
             }
         }
+
+        if is_pending_delete && state.baselines.get(&relative_path).is_some_and(|baseline| baseline.deleted) {
+            resolved_pending_deletions.insert(relative_path.clone());
+        }
+        processed_paths.insert(relative_path.clone());
+        report(DriveSyncProgress {
+            phase: "processing".into(), current_file: None,
+            completed_files: completed_before + 1, total_files,
+            uploaded_files, downloaded_files, deleted_files,
+            current_file_bytes: 0, current_file_total_bytes: 0,
+        });
     }
 
-    let synced_at = now_unix_seconds();
-    state.conflicts = conflicts.clone();
-    state.last_synced_at = Some(synced_at);
-    save_state(root, &state)?;
+    // If a deletion arrived after the path set was assembled, abort this pass
+    // without committing a misleading sync baseline. The next pass will include
+    // the newly journalled paths and reconcile them normally.
+    {
+        let _guard = PENDING_DELETIONS_LOCK.lock()
+            .map_err(|_| "The pending deletion journal is unavailable.".to_string())?;
+        let latest_pending = read_pending_deletions_unlocked(root)?;
+        if !paused && latest_pending.iter().any(|path| !processed_paths.contains(path)) {
+            return Err("The library changed during Drive sync because a PDF was deleted. The deletion was kept locally; sync again to finish reconciliation.".into());
+        }
+    }
 
-    Ok(DriveSyncSummary {
-        uploaded_files,
-        downloaded_files,
-        deleted_files,
-        conflicts,
-        synced_at,
-    })
+    if paused {
+        let mut remaining_conflicts: Vec<_> = state.conflicts.iter()
+            .filter(|existing| !processed_paths.contains(&existing.relative_path))
+            .cloned()
+            .collect();
+        for conflict in conflicts.drain(..) {
+            if !remaining_conflicts.iter().any(|existing| existing.relative_path == conflict.relative_path) {
+                remaining_conflicts.push(conflict);
+            }
+        }
+        conflicts = remaining_conflicts;
+    }
+    state.conflicts = conflicts.clone();
+    if !paused {
+        state.last_synced_at = Some(now_unix_seconds());
+    }
+    save_state(root, &state)?;
+    clear_pending_deletions(root, &resolved_pending_deletions)?;
+
+    let synced_at = state.last_synced_at.unwrap_or_else(now_unix_seconds);
+    let summary = DriveSyncSummary {
+        uploaded_files, downloaded_files, deleted_files, conflicts, synced_at, paused,
+    };
+    report(DriveSyncProgress {
+        phase: if paused { "paused" } else { "complete" }.into(),
+        current_file: None, completed_files: processed_paths.len(), total_files,
+        uploaded_files, downloaded_files, deleted_files,
+        current_file_bytes: 0, current_file_total_bytes: 0,
+    });
+    Ok(summary)
 }
 
 /// Publishes an explicit merge revision for each outstanding conflict. The
@@ -688,7 +983,8 @@ pub fn resolve_conflicts_using_local(root: &Path, library_folder_id: &str) -> Re
     if state.conflicts.is_empty() {
         return Ok(0);
     }
-    let events = remote_events(&session, &event_folder_id, &mut state)?;
+    let mut no_progress = |_| {};
+    let events = remote_events(&session, &event_folder_id, &mut state, &mut no_progress)?;
     let remote_object_files = session.list_role_files(&object_folder_id, OBJECT_ROLE)?;
     let mut known_objects: HashMap<String, String> = remote_object_files.into_iter()
         .filter_map(|file| {
@@ -730,8 +1026,9 @@ pub fn resolve_conflicts_using_local(root: &Path, library_folder_id: &str) -> Re
         let exists = local_path.is_file();
         let (sha256, object_id) = if exists {
             let hash = sha256_path(&local_path)?;
+            let mut no_progress = |_, _| {};
             let object = ensure_object(
-                &session, &object_folder_id, &hash, &local_path, &mut known_objects
+                &session, &object_folder_id, &hash, &local_path, &mut known_objects, &mut no_progress
             )?;
             (Some(hash), Some(object))
         } else {
@@ -791,10 +1088,26 @@ mod tests {
         fs::write(directory.path().join(".shihab-sync-state.json"), b"{}").unwrap();
         fs::write(directory.path().join("documents/book/original.uploading"), b"partial").unwrap();
         let mut files = HashMap::new();
-        collect_files(directory.path(), directory.path(), &mut files).unwrap();
+        collect_files(directory.path(), directory.path(), &mut files, &HashSet::new()).unwrap();
         assert!(files.contains_key("documents/book/original.pdf"));
         assert!(!files.contains_key(SYNC_STATE_FILE));
+        assert!(!files.contains_key(PENDING_DELETIONS_FILE));
         assert!(!files.contains_key("documents/book/original.uploading"));
+    }
+
+    #[test]
+    fn pending_deletion_journal_is_durable_and_can_be_cleared_incrementally() {
+        let directory = tempdir().unwrap();
+        let paths = vec![
+            "documents/book/original.pdf".to_string(),
+            "documents/book/reading.pdf".to_string(),
+        ];
+        record_local_deletions(directory.path(), &paths).unwrap();
+        let pending = read_pending_deletions_unlocked(directory.path()).unwrap();
+        assert_eq!(pending.len(), 2);
+        clear_pending_deletions(directory.path(), &HashSet::from([paths[0].clone()])).unwrap();
+        let remaining = read_pending_deletions_unlocked(directory.path()).unwrap();
+        assert_eq!(remaining, HashSet::from([paths[1].clone()]));
     }
 
     #[test]

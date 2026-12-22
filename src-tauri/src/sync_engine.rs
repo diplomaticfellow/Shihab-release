@@ -67,6 +67,7 @@ pub fn validate_relative_path(path: &str) -> Result<(), String> {
     }
     let filename = path.rsplit('/').next().unwrap_or_default();
     if filename == ".shihab-sync-state.json"
+        || filename == ".shihab-pending-deletions.json"
         || filename.starts_with(".tmp")
         || filename.ends_with(".uploading")
     {

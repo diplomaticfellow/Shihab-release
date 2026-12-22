@@ -177,8 +177,27 @@ impl DriveSession {
         mime_type: &str,
         app_properties: Value,
         content_length: u64,
-        mut reader: R,
+        reader: R,
     ) -> Result<String, String> {
+        self.upload_reader_with_progress(
+            parent_id, name, mime_type, app_properties, content_length, reader, |_, _| {}
+        )
+    }
+
+    pub fn upload_reader_with_progress<R, F>(
+        &self,
+        parent_id: &str,
+        name: &str,
+        mime_type: &str,
+        app_properties: Value,
+        content_length: u64,
+        mut reader: R,
+        mut on_progress: F,
+    ) -> Result<String, String>
+    where
+        R: Read + Seek + Send + 'static,
+        F: FnMut(u64, u64),
+    {
         if content_length == 0 {
             return Err("Shihab does not upload empty content objects.".into());
         }
@@ -246,15 +265,18 @@ impl DriveSession {
                         session_url = location.to_string();
                     }
                     offset = next_offset;
+                    on_progress(offset, content_length);
                 }
                 Ok(response) if response.status().is_success() => {
                     let file: DriveFile = response.json()
                         .map_err(|error| format!("Google Drive returned invalid uploaded-file metadata: {error}"))?;
+                    on_progress(content_length, content_length);
                     return Ok(file.id);
                 }
                 Ok(response) if response.status().is_server_error() => {
                     let (next_offset, completed, updated_location) = self.query_upload_status(&session_url, content_length)?;
                     if let Some(file) = completed {
+                        on_progress(content_length, content_length);
                         return Ok(file.id);
                     }
                     if let Some(location) = updated_location { session_url = location; }
@@ -270,6 +292,7 @@ impl DriveSession {
                         attempts_without_progress = 0;
                     }
                     offset = next_offset;
+                    on_progress(offset, content_length);
                 }
                 Ok(response) => {
                     return Err(google_error(response, "Google Drive could not finish the file upload"));
@@ -277,6 +300,7 @@ impl DriveSession {
                 Err(_) => {
                     let (next_offset, completed, updated_location) = self.query_upload_status(&session_url, content_length)?;
                     if let Some(file) = completed {
+                        on_progress(content_length, content_length);
                         return Ok(file.id);
                     }
                     if let Some(location) = updated_location { session_url = location; }
@@ -354,6 +378,22 @@ impl DriveSession {
         expected_sha256: &str,
         expected_current_sha256: Option<&str>,
     ) -> Result<(), String> {
+        self.download_verified_with_progress(
+            file_id, destination, expected_sha256, expected_current_sha256, |_, _| {}
+        )
+    }
+
+    pub fn download_verified_with_progress<F>(
+        &self,
+        file_id: &str,
+        destination: &std::path::Path,
+        expected_sha256: &str,
+        expected_current_sha256: Option<&str>,
+        mut on_progress: F,
+    ) -> Result<(), String>
+    where
+        F: FnMut(u64, u64),
+    {
         let parent = destination.parent().ok_or_else(|| "Invalid download destination.".to_string())?;
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         let response = self.client.get(format!("{DRIVE_API}/files/{file_id}"))
@@ -365,8 +405,20 @@ impl DriveSession {
             return Err(google_error(response, "Google Drive could not download a Shihab file"));
         }
         let mut response = response;
+        let total_bytes = response.content_length().unwrap_or(0);
+        let mut downloaded_bytes = 0_u64;
+        let mut buffer = [0_u8; 128 * 1024];
         let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|error| error.to_string())?;
-        std::io::copy(&mut response, &mut temp).map_err(|error| format!("Could not save the downloaded file: {error}"))?;
+        on_progress(0, total_bytes);
+        loop {
+            let count = response.read(&mut buffer)
+                .map_err(|error| format!("Could not read the downloaded file: {error}"))?;
+            if count == 0 { break; }
+            temp.write_all(&buffer[..count])
+                .map_err(|error| format!("Could not save the downloaded file: {error}"))?;
+            downloaded_bytes += count as u64;
+            on_progress(downloaded_bytes, total_bytes);
+        }
         temp.flush().map_err(|error| error.to_string())?;
         let actual = hash_path(temp.path())?;
         if actual != expected_sha256 {
