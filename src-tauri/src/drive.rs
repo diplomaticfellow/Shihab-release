@@ -23,6 +23,7 @@ const REVOKE_ENDPOINT: &str = "https://oauth2.googleapis.com/revoke";
 const DRIVE_API: &str = "https://www.googleapis.com/drive/v3";
 const DRIVE_UPLOAD_API: &str = "https://www.googleapis.com/upload/drive/v3";
 const DRIVE_SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
+const USERINFO_ENDPOINT: &str = "https://openidconnect.googleapis.com/v1/userinfo";
 const ROOT_FOLDER_NAME: &str = "Shihab Library";
 const ROOT_FOLDER_MIME: &str = "application/vnd.google-apps.folder";
 
@@ -30,6 +31,14 @@ const ROOT_FOLDER_MIME: &str = "application/vnd.google-apps.folder";
 #[serde(rename_all = "camelCase")]
 pub struct DriveConnection {
     pub folder_id: String,
+    pub account_email: Option<String>,
+    pub account_name: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GoogleAccountProfile {
+    email: Option<String>,
+    name: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -609,7 +618,7 @@ fn make_authorization_url(
         .append_pair("client_id", client_id)
         .append_pair("redirect_uri", redirect_uri)
         .append_pair("response_type", "code")
-        .append_pair("scope", DRIVE_SCOPE)
+        .append_pair("scope", &format!("{DRIVE_SCOPE} openid email profile"))
         .append_pair("state", state)
         .append_pair("code_challenge", challenge)
         .append_pair("code_challenge_method", "S256")
@@ -873,7 +882,19 @@ pub fn connect(client_id: &str) -> Result<DriveConnection, String> {
     store_refresh_token(&refresh_token)?;
 
     let folder_id = find_or_create_library_folder(&client, &tokens.access_token)?;
-    Ok(DriveConnection { folder_id })
+    // Account identity is optional Drive metadata for Settings only. A profile
+    // lookup failure must not prevent an otherwise successful Drive connection.
+    let profile = client.get(USERINFO_ENDPOINT)
+        .bearer_auth(&tokens.access_token)
+        .send()
+        .ok()
+        .and_then(|response| response.error_for_status().ok())
+        .and_then(|response| response.json::<GoogleAccountProfile>().ok());
+    Ok(DriveConnection {
+        folder_id,
+        account_email: profile.as_ref().and_then(|value| value.email.clone()),
+        account_name: profile.and_then(|value| value.name),
+    })
 }
 
 pub fn disconnect() -> Result<(), String> {
