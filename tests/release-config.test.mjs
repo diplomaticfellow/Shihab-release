@@ -30,7 +30,6 @@ test("build and tag-release workflows use the committed lockfile and Shihab exec
   const build = read(".github/workflows/build.yml");
   const release = read(".github/workflows/release.yml");
   assert.match(build, /npm ci/);
-  assert.match(build, /cargo generate-lockfile --manifest-path src-tauri\/Cargo\.toml/);
   assert.match(build, /cargo test --locked --manifest-path src-tauri\/Cargo\.toml/);
   assert.match(build, /shihab\.exe/);
   assert.match(release, /npm ci/);
@@ -72,7 +71,6 @@ test("release workflows use Node 24 actions and the built-in GitHub CLI", () => 
   }
   assert.match(build, /actions\/setup-node@v7/);
   assert.match(build, /actions\/upload-artifact@v7/);
-  assert.match(build, /actions\/download-artifact@v7/);
   assert.match(release, /"release", "create"/);
   assert.match(release, /"--verify-tag"/);
   assert.match(release, /"--draft"/);
@@ -80,12 +78,14 @@ test("release workflows use Node 24 actions and the built-in GitHub CLI", () => 
   assert.doesNotMatch(release, /softprops\/action-gh-release/);
 });
 
-test("Windows PR CI commits its generated Cargo lockfile back to same-repository branches", () => {
+test("the Rust dependency lockfile is committed and enforced in CI and release builds", () => {
+  const cargoLock = read("src-tauri/Cargo.lock");
   const build = read(".github/workflows/build.yml");
-  assert.match(build, /branches: \[main\]/);
-  assert.match(build, /name: Commit Rust dependency lockfile/);
-  assert.match(build, /actions\/download-artifact@v7/);
-  assert.match(build, /contents: write/);
-  assert.match(build, /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
-  assert.match(build, /git push origin "HEAD:\$\{GITHUB_HEAD_REF\}"/);
+  const release = read(".github/workflows/release.yml");
+  assert.match(cargoLock, /^version = 4$/m);
+  assert.match(cargoLock, /\[\[package\]\]\nname = "shihab"\nversion = "1.0.0"/);
+  assert.match(build, /cargo test --locked --manifest-path src-tauri\\/Cargo\\.toml/);
+  assert.match(release, /cargo test --locked --manifest-path src-tauri\\/Cargo\\.toml/);
+  assert.doesNotMatch(build, /cargo generate-lockfile/);
+  assert.doesNotMatch(build, /commit-rust-lockfile/);
 });
