@@ -48,22 +48,21 @@ jobs:
           } else {
             Write-Host "Google Drive OAuth configuration is present. Building the Drive-enabled installer."
           }
-          npm run desktop:build -- --bundles nsis,msi
-      - name: Create a draft GitHub Release with installers
+          npm run desktop:build -- --bundles nsis
+      - name: Create a draft GitHub Release with the standalone Windows installer
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          $assets = @((Resolve-Path "src-tauri/target/release/shihab.exe").Path)
-          $assets += Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -File | ForEach-Object { $_.FullName }
-          $assets += Get-ChildItem "src-tauri/target/release/bundle/msi" -Filter "*.msi" -File | ForEach-Object { $_.FullName }
-          if ($assets.Count -ne 3) {
-            throw "Expected the Shihab executable, one NSIS installer and one MSI installer. Found $($assets.Count) files."
+          $installers = @(Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -File)
+          if ($installers.Count -ne 1) {
+            throw "Expected exactly one standalone NSIS setup installer. Found $($installers.Count)."
           }
+          $assets = @($installers[0].FullName)
           $notes = @"
           **TEST BUILD — NOT SIGNED**
 
-          This is an unsigned draft build for release acceptance. Windows may display an unknown-publisher SmartScreen warning. Do not publish this release to users until Shihab has an approved code-signing certificate or a Microsoft Store MSIX distribution path.
+          This draft contains one standalone Windows setup installer (.exe), so users will not need to extract an archive. It is unsigned and is for release acceptance only. Do not publish it to users until Shihab's installer has an approved Authenticode code-signing signature and the final Windows installation checks pass. The Microsoft Store MSIX remains a separate distribution route.
           "@
           $arguments = @(
             "release", "create", $env:GITHUB_REF_NAME,
