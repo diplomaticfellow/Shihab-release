@@ -54,6 +54,18 @@ export interface KnowledgeGraphFolderCollection {
  * links, but never crosses into a PDF outside the folder or annotations owned
  * by a PDF outside the folder.
  */
+export function isKnowledgeHoverEdgeVisible(
+  hoveredNode: Pick<KnowledgeNode, "id" | "type">,
+  edge: KnowledgeEdge,
+  highlightedNodeIds: ReadonlySet<string>
+): boolean {
+  // A normal node reveals only its own incoming/outgoing edges. Folder hovers
+  // reveal the edges inside the folder's bounded network.
+  return hoveredNode.type === "folder"
+    ? highlightedNodeIds.has(edge.source) && highlightedNodeIds.has(edge.target)
+    : edge.source === hoveredNode.id || edge.target === hoveredNode.id;
+}
+
 export function findKnowledgeHoverNodeIds(
   startId: string,
   nodes: readonly KnowledgeNode[],

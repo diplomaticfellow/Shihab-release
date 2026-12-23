@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Minus, Plus, RotateCcw, Search, X } from "lucide-react";
-import { findKnowledgeHoverNodeIds, type KnowledgeGraphData, type KnowledgeNode, type KnowledgeNodeType } from "../utils/knowledge";
+import { findKnowledgeHoverNodeIds, isKnowledgeHoverEdgeVisible, type KnowledgeGraphData, type KnowledgeNode, type KnowledgeNodeType } from "../utils/knowledge";
 import { layoutKnowledgeGraph, relaxKnowledgeGraph, type GraphPoint } from "../utils/graphLayout";
 import { translate, type AppLanguage, type TranslationKey } from "../utils/preferences";
 
@@ -259,12 +259,16 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
       context.lineTo(x2, y2);
       const isFocusedEdge = !!hoverId && (edge.source === hoverId || edge.target === hoverId);
       const isFolderHover = hovered?.node.type === "folder";
-      const insideFocus = !hasHoverFocus || (isFolderHover
-        ? hoverFocusIds.has(edge.source) && hoverFocusIds.has(edge.target)
-        : edge.source === hoverId || edge.target === hoverId);
+      const insideFocus = !hasHoverFocus || (!!hovered && isKnowledgeHoverEdgeVisible(hovered.node, edge, hoverFocusIds));
+      const isHighlightedEdge = isFocusedEdge || (isFolderHover && insideFocus);
       context.globalAlpha = insideFocus ? 1 : .08;
-      context.lineWidth = (isFocusedEdge ? 2.15 : edge.type === "reference" || edge.type === "pdf-reference" ? 1.65 : 1.05) / camera.k;
+      context.lineWidth = (isHighlightedEdge ? 2.05 : edge.type === "reference" || edge.type === "pdf-reference" ? 1.65 : 1.05) / camera.k;
       context.strokeStyle = isFocusedEdge ? rgba(focusColour, .98)
+        : isFolderHover && insideFocus
+          ? edge.type === "tag" ? rgba("#bb9af7", .82)
+            : edge.type === "reference" ? rgba("#e0af68", .92)
+            : edge.type === "pdf-reference" ? rgba("#7294e8", .88)
+            : rgba("#8091b4", .72)
         : edge.type === "tag" ? rgba("#bb9af7", hoverId ? .17 : .52)
         : edge.type === "reference" ? rgba("#e0af68", hoverId ? .24 : .82)
         : edge.type === "pdf-reference" ? rgba("#7294e8", hoverId ? .2 : .72)
@@ -282,6 +286,8 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
         context.lineTo(x2 - Math.cos(angle + .48) * length, y2 - Math.sin(angle + .48) * length);
         context.closePath();
         context.fillStyle = isFocusedEdge ? rgba(focusColour, .98)
+          : isFolderHover && insideFocus
+            ? edge.type === "pdf-reference" ? rgba("#7294e8", .9) : rgba("#e0af68", .94)
           : edge.type === "pdf-reference" ? rgba("#7294e8", hoverId ? .2 : .8)
           : rgba("#e0af68", hoverId ? .24 : .9);
         context.fill();

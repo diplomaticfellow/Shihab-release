@@ -11,6 +11,7 @@ import {
   findPDFBacklinks,
   findNoteBacklinks,
   findKnowledgeHoverNodeIds,
+  isKnowledgeHoverEdgeVisible,
   extractNoteReferenceIds,
   extractPinReferenceIds,
   normalizeTag
@@ -268,4 +269,40 @@ test("a folder containing standalone notes reveals their linked notes and tags",
     [...findKnowledgeHoverNodeIds("folder:note:root", nodes, edges)].sort(),
     ["folder:note:root", "note:one", "note:two", "tag:aqeedah"].sort()
   );
+});
+
+test("ordinary node hover shows only its own edges, not links between its neighbours", () => {
+  const nodes = [
+    { id: "pdf:a", type: "pdf", label: "A" },
+    { id: "pin:a", type: "pin", fileId: "a", label: "Pin A" },
+    { id: "tag:a", type: "tag", tag: "a", label: "#A" },
+    { id: "note:a", type: "note", noteId: "a", label: "Note A" }
+  ];
+  const edges = [
+    { id: "1", source: "pdf:a", target: "pin:a", type: "contains" },
+    { id: "2", source: "pdf:a", target: "note:a", type: "pdf-reference" },
+    { id: "3", source: "pin:a", target: "tag:a", type: "tag" },
+    { id: "4", source: "tag:a", target: "note:a", type: "tag" }
+  ];
+  const highlighted = findKnowledgeHoverNodeIds("pdf:a", nodes, edges);
+  assert.equal(isKnowledgeHoverEdgeVisible(nodes[0], edges[0], highlighted), true);
+  assert.equal(isKnowledgeHoverEdgeVisible(nodes[0], edges[1], highlighted), true);
+  assert.equal(isKnowledgeHoverEdgeVisible(nodes[0], edges[2], highlighted), false);
+  assert.equal(isKnowledgeHoverEdgeVisible(nodes[0], edges[3], highlighted), false);
+});
+
+test("folder hover exposes edges within its expanded contained network", () => {
+  const nodes = [
+    { id: "folder:a", type: "folder", label: "A" },
+    { id: "pdf:a", type: "pdf", fileId: "a", label: "Book A" },
+    { id: "pin:a", type: "pin", fileId: "a", label: "Pin A" },
+    { id: "tag:a", type: "tag", tag: "a", label: "#A" }
+  ];
+  const edges = [
+    { id: "1", source: "folder:a", target: "pdf:a", type: "contains" },
+    { id: "2", source: "pdf:a", target: "pin:a", type: "contains" },
+    { id: "3", source: "pin:a", target: "tag:a", type: "tag" }
+  ];
+  const highlighted = findKnowledgeHoverNodeIds("folder:a", nodes, edges);
+  assert.ok(edges.every(edge => isKnowledgeHoverEdgeVisible(nodes[0], edge, highlighted)));
 });
