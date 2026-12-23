@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Minus, Plus, RotateCcw, Search, X } from "lucide-react";
-import { findConnectedKnowledgeNodeIds, type KnowledgeGraphData, type KnowledgeNode, type KnowledgeNodeType } from "../utils/knowledge";
+import { findKnowledgeHoverNodeIds, type KnowledgeGraphData, type KnowledgeNode, type KnowledgeNodeType } from "../utils/knowledge";
 import { layoutKnowledgeGraph, relaxKnowledgeGraph, type GraphPoint } from "../utils/graphLayout";
 import { translate, type AppLanguage, type TranslationKey } from "../utils/preferences";
 
@@ -158,12 +158,12 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
     ),
     [data.edges, visibleIds, showPDFNoteEdges]
   );
-  // Hovering a PDF or folder reveals its complete connected component, with
-  // no arbitrary hop limit. Manual graph filters still define visible edges.
+  // Ordinary nodes reveal only their immediate neighbours. Folder nodes
+  // expand their hierarchy and the bounded networks of their own contents.
   const hoverFocusIds = useMemo(() => {
-    if (!hovered || (hovered.node.type !== "pdf" && hovered.node.type !== "folder")) return new Set<string>();
-    return findConnectedKnowledgeNodeIds(hovered.node.id, visibleEdges);
-  }, [hovered?.node.id, hovered?.node.type, visibleEdges]);
+    if (!hovered) return new Set<string>();
+    return findKnowledgeHoverNodeIds(hovered.node.id, data.nodes, visibleEdges);
+  }, [hovered?.node.id, hovered?.node.type, data.nodes, visibleEdges]);
   const degree = useMemo(() => {
     const counts = new Map<string, number>();
     for (const edge of visibleEdges) {

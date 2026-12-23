@@ -10,7 +10,7 @@ import {
   extractPDFReferenceTargets,
   findPDFBacklinks,
   findNoteBacklinks,
-  findConnectedKnowledgeNodeIds,
+  findKnowledgeHoverNodeIds,
   extractNoteReferenceIds,
   extractPinReferenceIds,
   normalizeTag
@@ -193,17 +193,79 @@ test("folder nodes preserve nested hierarchy and connect assigned PDFs and stand
   assert.ok(graph.edges.some(edge => edge.source === "folder:note:study-notes" && edge.target === "note:note-a"));
 });
 
-test("hover neighbourhood traversal includes every connected degree, not only one or two hops", () => {
+test("ordinary PDF hover is one edge deep and does not include a PDF linked from its neighbour", () => {
+  const nodes = [
+    { id: "pdf:book-a", type: "pdf", fileId: "book-a", label: "Book A" },
+    { id: "pin:book-a:p1", type: "pin", fileId: "book-a", label: "Pin 1" },
+    { id: "tag:tawheed", type: "tag", label: "#Tawheed" },
+    { id: "note:one", type: "note", noteId: "one", label: "Related note" },
+    { id: "pdf:book-b", type: "pdf", fileId: "book-b", label: "Book B" }
+  ];
+  const edges = [
+    { id: "a", source: "pdf:book-a", target: "pin:book-a:p1", type: "contains" },
+    { id: "b", source: "pin:book-a:p1", target: "tag:tawheed", type: "tag" },
+    { id: "c", source: "tag:tawheed", target: "note:one", type: "tag" },
+    { id: "d", source: "note:one", target: "pdf:book-b", type: "pdf-reference" }
+  ];
+  assert.deepEqual(
+    [...findKnowledgeHoverNodeIds("pdf:book-a", nodes, edges)].sort(),
+    ["pdf:book-a", "pin:book-a:p1"].sort()
+  );
+  assert.deepEqual(
+    [...findKnowledgeHoverNodeIds("pin:book-a:p1", nodes, edges)].sort(),
+    ["pdf:book-a", "pin:book-a:p1", "tag:tawheed"].sort()
+  );
+});
+
+test("folder hover traverses its child folders and contained book network but stops at external PDFs", () => {
+  const nodes = [
+    { id: "folder:pdf:root", type: "folder", folderId: "root", label: "Creed" },
+    { id: "folder:pdf:child", type: "folder", folderId: "child", label: "Foundations" },
+    { id: "pdf:book-a", type: "pdf", fileId: "book-a", label: "Book A" },
+    { id: "pdf:book-b", type: "pdf", fileId: "book-b", label: "Book B" },
+    { id: "pin:book-a:p1", type: "pin", fileId: "book-a", label: "Pin 1" },
+    { id: "text:book-b:t1", type: "text", fileId: "book-b", label: "Text 1" },
+    { id: "tag:tawheed", type: "tag", label: "#Tawheed" },
+    { id: "note:one", type: "note", noteId: "one", label: "Related note" },
+    { id: "pdf:external", type: "pdf", fileId: "external", label: "Unrelated book" },
+    { id: "pin:external:p1", type: "pin", fileId: "external", label: "External pin" },
+    { id: "folder:pdf:sibling", type: "folder", folderId: "sibling", label: "Other subject" }
+  ];
   const edges = [
     { id: "a", source: "folder:pdf:root", target: "folder:pdf:child", type: "contains" },
     { id: "b", source: "folder:pdf:child", target: "pdf:book-a", type: "contains" },
-    { id: "c", source: "pdf:book-a", target: "pin:book-a:pin-a", type: "contains" },
-    { id: "d", source: "pin:book-a:pin-a", target: "tag:tawheed", type: "tag" },
-    { id: "e", source: "tag:tawheed", target: "note:note-a", type: "tag" },
-    { id: "f", source: "note:note-a", target: "pdf:book-b", type: "pdf-reference" }
+    { id: "c", source: "folder:pdf:root", target: "pdf:book-b", type: "contains" },
+    { id: "d", source: "pdf:book-a", target: "pin:book-a:p1", type: "contains" },
+    { id: "e", source: "pdf:book-b", target: "text:book-b:t1", type: "contains" },
+    { id: "f", source: "pin:book-a:p1", target: "tag:tawheed", type: "tag" },
+    { id: "g", source: "tag:tawheed", target: "note:one", type: "tag" },
+    { id: "h", source: "note:one", target: "pdf:external", type: "pdf-reference" },
+    { id: "i", source: "pdf:external", target: "pin:external:p1", type: "contains" },
+    { id: "j", source: "folder:pdf:sibling", target: "pdf:external", type: "contains" }
+  ];
+  const visible = findKnowledgeHoverNodeIds("folder:pdf:root", nodes, edges);
+  for (const id of ["folder:pdf:root", "folder:pdf:child", "pdf:book-a", "pdf:book-b", "pin:book-a:p1", "text:book-b:t1", "tag:tawheed", "note:one"]) {
+    assert.ok(visible.has(id), "expected folder network to contain " + id);
+  }
+  for (const id of ["pdf:external", "pin:external:p1", "folder:pdf:sibling"]) {
+    assert.equal(visible.has(id), false, "folder network must not leak into " + id);
+  }
+});
+
+test("a folder containing standalone notes reveals their linked notes and tags", () => {
+  const nodes = [
+    { id: "folder:note:root", type: "folder", folderId: "root", label: "Notes" },
+    { id: "note:one", type: "note", noteId: "one", label: "One" },
+    { id: "note:two", type: "note", noteId: "two", label: "Two" },
+    { id: "tag:aqeedah", type: "tag", label: "#Aqeedah" }
+  ];
+  const edges = [
+    { id: "a", source: "folder:note:root", target: "note:one", type: "contains" },
+    { id: "b", source: "note:one", target: "note:two", type: "reference" },
+    { id: "c", source: "note:two", target: "tag:aqeedah", type: "tag" }
   ];
   assert.deepEqual(
-    [...findConnectedKnowledgeNodeIds("folder:pdf:root", edges)].sort(),
-    ["folder:pdf:root", "folder:pdf:child", "pdf:book-a", "pin:book-a:pin-a", "tag:tawheed", "note:note-a", "pdf:book-b"].sort()
+    [...findKnowledgeHoverNodeIds("folder:note:root", nodes, edges)].sort(),
+    ["folder:note:root", "note:one", "note:two", "tag:aqeedah"].sort()
   );
 });

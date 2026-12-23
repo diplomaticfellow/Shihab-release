@@ -44,23 +44,90 @@ export interface KnowledgeGraphFolderCollection {
   assignments: Readonly<Record<string, string>>;
 }
 
-export function findConnectedKnowledgeNodeIds(
+/**
+ * Build the hover neighbourhood without allowing unrelated books to leak into
+ * one another through shared tags or notes.
+ *
+ * Ordinary nodes are deliberately one edge deep. A folder is a container:
+ * expand its nested folders and assigned PDFs/notes, then walk the networks
+ * belonging to those resources. Traversal may cross tags and standalone-note
+ * links, but never crosses into a PDF outside the folder or annotations owned
+ * by a PDF outside the folder.
+ */
+export function findKnowledgeHoverNodeIds(
   startId: string,
+  nodes: readonly KnowledgeNode[],
   edges: readonly KnowledgeEdge[]
 ): Set<string> {
-  const connected = new Set<string>([startId]);
-  const frontier = [startId];
-  while (frontier.length) {
-    const current = frontier.pop()!;
+  const nodeById = new Map(nodes.map(node => [node.id, node]));
+  const start = nodeById.get(startId);
+  const result = new Set<string>([startId]);
+  if (!start) return result;
+
+  if (start.type !== "folder") {
     for (const edge of edges) {
-      const neighbour = edge.source === current ? edge.target : edge.target === current ? edge.source : null;
-      if (neighbour && !connected.has(neighbour)) {
-        connected.add(neighbour);
-        frontier.push(neighbour);
+      if (edge.source === startId) result.add(edge.target);
+      else if (edge.target === startId) result.add(edge.source);
+    }
+    return result;
+  }
+
+  // Only descend into child folders. Do not pull in ancestors or sibling folders.
+  const folderIds = new Set<string>([startId]);
+  const pendingFolders = [startId];
+  while (pendingFolders.length) {
+    const current = pendingFolders.pop()!;
+    for (const edge of edges) {
+      if (edge.type !== "contains" || edge.source !== current) continue;
+      const child = nodeById.get(edge.target);
+      if (child?.type === "folder" && !folderIds.has(child.id)) {
+        folderIds.add(child.id);
+        pendingFolders.push(child.id);
       }
     }
   }
-  return connected;
+
+  const resourceIds = new Set<string>();
+  const memberPDFIds = new Set<string>();
+  for (const folderId of folderIds) {
+    for (const edge of edges) {
+      if (edge.type !== "contains" || edge.source !== folderId) continue;
+      const child = nodeById.get(edge.target);
+      if (!child || child.type === "folder") continue;
+      resourceIds.add(child.id);
+      if (child.type === "pdf") memberPDFIds.add(child.id);
+    }
+  }
+
+  const belongsToFolderNetwork = (node: KnowledgeNode): boolean => {
+    if (node.type === "folder") return folderIds.has(node.id);
+    if (node.type === "pdf") return resourceIds.has(node.id);
+    if (node.type === "pin" || node.type === "text") {
+      return Boolean(node.fileId && memberPDFIds.has("pdf:" + node.fileId));
+    }
+    // Standalone notes and tags can form meaningful links between contents.
+    return node.type === "note" || node.type === "tag";
+  };
+
+  // Seed all resources assigned anywhere under the hovered folder, then walk
+  // their allowed network. External PDFs and their page annotations are hard
+  // boundaries, even when an in-folder note links to them.
+  const visited = new Set<string>([...folderIds, ...resourceIds]);
+  const frontier = [...resourceIds];
+  while (frontier.length) {
+    const current = frontier.pop()!;
+    for (const edge of edges) {
+      const neighbourId = edge.source === current ? edge.target : edge.target === current ? edge.source : null;
+      if (!neighbourId || visited.has(neighbourId)) continue;
+      const neighbour = nodeById.get(neighbourId);
+      if (!neighbour || !belongsToFolderNetwork(neighbour)) continue;
+      visited.add(neighbourId);
+      frontier.push(neighbourId);
+    }
+  }
+
+  for (const id of visited) result.add(id);
+  return result;
 }
 
 export function stripMarkup(value: string): string {
