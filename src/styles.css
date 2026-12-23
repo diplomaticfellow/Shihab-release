@@ -3171,3 +3171,48 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .reader-pin:active {
   cursor: grabbing;
 }
+
+
+/* Knowledge links: derived backlinks and source citations. */
+.knowledge-backlinks-panel {
+  display: flex; flex-direction: column; gap: 7px; margin: 0 0 12px; padding: 11px;
+  border: 1px solid var(--border); border-radius: 9px; background: var(--surface);
+}
+.knowledge-backlinks-panel>strong { color: var(--bright); font-size: 10px; }
+.knowledge-backlinks-panel>button {
+  display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 7px 8px;
+  border: 1px solid var(--border); border-radius: 7px; background: var(--ground); color: var(--text);
+  text-align: left; cursor: pointer;
+}
+.knowledge-backlinks-panel>button:hover { border-color: var(--blue); }
+.knowledge-backlinks-panel>button span { font-size: 11px; font-weight: 650; }
+.knowledge-backlinks-panel>button small { color: var(--muted); font-size: 9px; }
+.knowledge-note-citation-summary {
+  margin: 0 0 8px; color: var(--muted); font-size: 10px; line-height: 1.5;
+}
+.reader-shell { position: relative; }
+.reader-backlinks-drawer {
+  position: absolute; z-index: 24; top: 64px; right: 14px; display: flex; width: min(340px, calc(100% - 28px));
+  max-height: min(62vh, 560px); flex-direction: column; gap: 7px; overflow: auto; padding: 12px;
+  border: 1px solid var(--border); border-radius: 11px; background: rgba(18,18,20,.98);
+  box-shadow: 0 14px 38px rgba(0,0,0,.42);
+}
+.reader-backlinks-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.reader-backlinks-heading strong { color: var(--bright); font-size: 11px; }
+.reader-backlink-item {
+  display: flex; width: 100%; flex-direction: column; gap: 3px; padding: 8px;
+  border: 1px solid var(--border); border-radius: 7px; background: var(--ground); color: var(--text);
+  text-align: left; cursor: pointer;
+}
+.reader-backlink-item:hover { border-color: var(--blue); }
+.reader-backlink-item span { font-size: 11px; font-weight: 650; }
+.reader-backlink-item small,.reader-backlinks-empty { color: var(--muted); font-size: 9px; }
+.knowledge-graph-tooltip { pointer-events: auto; }
+.graph-focus-actions { display: flex; gap: 5px; margin-top: 4px; }
+.graph-focus-actions button,.graph-focus-clear {
+  min-height: 25px; padding: 4px 7px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface-raised); color: var(--text); font-size: 9px; cursor: pointer;
+}
+.graph-focus-actions button:hover,.graph-focus-clear:hover { border-color: var(--blue); }
+.graph-focus-clear { margin-right: 4px; white-space: nowrap; }
+.knowledge-graph-legend i.pdf-reference { border-color: #7294e8; border-top-width: 2px; }
