@@ -67,6 +67,53 @@ jobs:
         with:
           version: v0.6.1
           github-token: ${{ github.token }}
+      - name: Build and verify the unsigned Store-submission MSIX
+        shell: pwsh
+        run: |
+          ./scripts/package-msix.ps1 -StoreSubmission
+          $packages = @(Get-ChildItem "artifacts/msix" -Filter "*.msix" -File)
+          if ($packages.Count -ne 1) {
+            throw "Expected exactly one unsigned Store-submission MSIX package; found $($packages.Count)."
+          }
+
+          $extract = Join-Path $env:RUNNER_TEMP "shihab-store-msix-identity-check"
+          if (Test-Path $extract) {
+            Remove-Item $extract -Recurse -Force
+          }
+          Expand-Archive -LiteralPath $packages[0].FullName -DestinationPath $extract -Force
+          $manifestPath = Join-Path $extract "AppxManifest.xml"
+          if (-not (Test-Path $manifestPath)) {
+            throw "The Store-submission MSIX does not contain AppxManifest.xml."
+          }
+
+          [xml]$manifest = Get-Content $manifestPath -Raw
+          $ns = New-Object System.Xml.XmlNamespaceManager($manifest.NameTable)
+          $ns.AddNamespace("f", "http://schemas.microsoft.com/appx/manifest/foundation/windows10")
+          $ns.AddNamespace("uap", "http://schemas.microsoft.com/appx/manifest/uap/windows10")
+          $identity = $manifest.SelectSingleNode("/f:Package/f:Identity", $ns)
+          $displayName = $manifest.SelectSingleNode("/f:Package/f:Properties/f:DisplayName", $ns)
+          $publisherDisplayName = $manifest.SelectSingleNode("/f:Package/f:Properties/f:PublisherDisplayName", $ns)
+          $visualElements = $manifest.SelectSingleNode("/f:Package/f:Applications/f:Application/uap:VisualElements", $ns)
+
+          if (-not $identity -or $identity.GetAttribute("Name") -ne "DanialJeelani.ShihabStudy") {
+            throw "MSIX Identity Name does not match Partner Center."
+          }
+          if ($identity.GetAttribute("Publisher") -ne "CN=2E4691EB-5CAE-4E18-919E-1AB6C3333D44") {
+            throw "MSIX Publisher does not match Partner Center."
+          }
+          if (-not $publisherDisplayName -or $publisherDisplayName.InnerText -ne "Danial Jeelani") {
+            throw "MSIX PublisherDisplayName does not match Partner Center."
+          }
+          if (-not $displayName -or $displayName.InnerText -ne "Shihab Study") {
+            throw "MSIX package DisplayName does not match the reserved Store name."
+          }
+          if (-not $visualElements -or $visualElements.GetAttribute("DisplayName") -ne "Shihab Study") {
+            throw "MSIX application DisplayName does not match the reserved Store name."
+          }
+          if (Test-Path "artifacts/msix/devcert.pfx") {
+            throw "A development certificate must not be included in a Store-submission build."
+          }
+          Write-Host "Store MSIX identity verification passed: Shihab Study / Danial Jeelani."
       - name: Build a development-signed Microsoft Store MSIX smoke package
         shell: pwsh
         env:
