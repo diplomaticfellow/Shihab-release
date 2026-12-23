@@ -2913,25 +2913,6 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               {nativeStorageSettings?.driveConfigured && <p className="settings-privacy-note">{t("driveConflictSafety")}</p>}
             </div>
             <div className="settings-section">
-              <h3>{t("privacyHeading")}</h3>
-              <label className="settings-telemetry-option">
-                <input
-                  type="checkbox"
-                  checked={startupConfig.telemetryOptIn}
-                  onChange={event => setStartupConfig({
-                    telemetryOptIn: event.target.checked,
-                    installId: event.target.checked ? (startupConfig.installId || crypto.randomUUID()) : null,
-                    lastHeartbeatAt: event.target.checked ? startupConfig.lastHeartbeatAt : null
-                  })}
-                />
-                <span>
-                  <strong>{t("telemetryOptIn")}</strong>
-                  <small>{t("telemetrySettingsDescription")}</small>
-                </span>
-              </label>
-              <p className="settings-privacy-note">{t("telemetryExactFields")}</p>
-            </div>
-            <div className="settings-section">
               <h3>{t("developerHeading")}</h3>
               <p className="settings-privacy-note">{t("developerDescription")}</p>
               <div className="settings-drive-actions">
