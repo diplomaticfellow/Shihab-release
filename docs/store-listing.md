@@ -75,8 +75,8 @@ Suggested terms (maximum seven; each no more than 40 characters):
 | Price | Free |
 | In-app purchases | None |
 | Advertisements | None |
-| Website | https://shihab-7o7.pages.dev/ |
-| Privacy policy | https://shihab-7o7.pages.dev/privacy.html |
+| Website | https://shihab-study.pages.dev/ |
+| Privacy policy | https://shihab-study.pages.dev/privacy.html |
 | Support | https://github.com/diplomaticfellow/Shihab-release/issues |
 | Release notes | Leave blank for the first submission, as Microsoft instructs. |
 | Package identity | `DanialJeelani.ShihabStudy` |
