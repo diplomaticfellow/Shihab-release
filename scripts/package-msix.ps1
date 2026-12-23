@@ -72,7 +72,7 @@ $tauriConfig = Get-Content (Join-Path $repoRoot "src-tauri/tauri.conf.json") -Ra
 $msixVersion = ConvertTo-AppxVersion ([string]$tauriConfig.version)
 $packageRoot = Join-Path $repoRoot "artifacts/msix"
 $distRoot = Join-Path $packageRoot "dist"
-$assetsRoot = Join-Path $packageRoot "Assets"
+$assetsRoot = Join-Path $distRoot "Assets"
 $logoPath = Join-Path $repoRoot "public/favicon/logo.png"
 
 if (-not (Test-Path $logoPath)) {
@@ -147,7 +147,7 @@ $manifest = $manifestTemplate.Replace("__IDENTITY_NAME__", $escapedIdentity)
 $manifest = $manifest.Replace("__PUBLISHER__", $escapedPublisher)
 $manifest = $manifest.Replace("__PUBLISHER_DISPLAY_NAME__", $escapedPublisherDisplayName)
 $manifest = $manifest.Replace("__VERSION__", $msixVersion)
-Set-Content -Path (Join-Path $packageRoot "Package.appxmanifest") -Value $manifest -Encoding utf8
+Set-Content -Path (Join-Path $distRoot "Package.appxmanifest") -Value $manifest -Encoding utf8
 
 $winapp = Get-Command "winapp" -ErrorAction SilentlyContinue
 if (-not $winapp) {

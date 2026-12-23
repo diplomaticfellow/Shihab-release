@@ -22,6 +22,8 @@ test("Microsoft Store MSIX packaging requires the reserved Partner Center identi
   assert.match(script, /SHIHAB_MSIX_PUBLISHER/);
   assert.match(script, /SHIHAB_MSIX_PUBLISHER_DISPLAY_NAME/);
   assert.match(script, /Package\.appxmanifest/);
+  assert.match(script, /Join-Path \$distRoot "Assets"/);
+  assert.match(script, /Join-Path \$distRoot "Package\.appxmanifest"/);
   assert.match(script, /winapp pack/);
   assert.match(script, /public\/favicon\/logo\.png/);
   assert.match(script, /\[switch\]\$StoreSubmission/);
