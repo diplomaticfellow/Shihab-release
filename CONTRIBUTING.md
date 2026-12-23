@@ -34,7 +34,7 @@ npm test
 For native changes, also run:
 
 ```bash
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --locked --manifest-path src-tauri/Cargo.toml
 npm run desktop:build -- --bundles nsis,msi
 ```
 
