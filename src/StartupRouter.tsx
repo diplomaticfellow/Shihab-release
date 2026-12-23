@@ -80,7 +80,9 @@ const copy = {
 function BrandLockup({ compact = false }: { compact?: boolean }) {
   return (
     <div className={compact ? "startup-brand startup-brand-compact" : "startup-brand"} aria-label="Shihab">
-      <span className="startup-brand-mark" aria-hidden="true">ش</span>
+      <span className="startup-brand-mark" aria-hidden="true">
+        <img src="/favicon/logo.png" alt="" draggable={false}/>
+      </span>
       <span className="startup-brand-copy">
         <strong>Shihab</strong>
         <small>شهاب</small>

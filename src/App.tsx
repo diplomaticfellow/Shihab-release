@@ -324,13 +324,30 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
 
   // Route Ctrl+wheel only to the PDF under the pointer. This supports a
   // mouse wheel or Ctrl+two-finger trackpad scrolling without scaling the app.
+  // Development diagnostics stay in the local console; no gesture data is sent anywhere.
   useEffect(() => {
+    let lastWheelDiagnosticAt = 0;
     const handleCtrlWheelZoom = (event: WheelEvent) => {
-      if (!event.ctrlKey || !event.cancelable) return;
       const target = event.target instanceof Element ? event.target : null;
       const reader = target?.closest<HTMLElement>(".reader-scroll");
-      if (!reader) return;
 
+      if (import.meta.env.DEV) {
+        const now = Date.now();
+        if (event.ctrlKey || (reader && now - lastWheelDiagnosticAt >= 300)) {
+          lastWheelDiagnosticAt = now;
+          console.debug("[Shihab input] wheel", {
+            ctrlKey: event.ctrlKey,
+            deltaX: event.deltaX,
+            deltaY: event.deltaY,
+            deltaMode: event.deltaMode,
+            target: target?.tagName.toLowerCase() ?? "unknown",
+            targetClass: target && typeof target.className === "string" ? target.className : "",
+            overPdfReader: Boolean(reader)
+          });
+        }
+      }
+
+      if (!event.ctrlKey || !event.cancelable || !reader) return;
       event.preventDefault();
       event.stopPropagation();
       reader.dispatchEvent(new CustomEvent("shihab:ctrl-wheel-zoom", {

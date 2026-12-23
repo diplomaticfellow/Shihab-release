@@ -14,6 +14,14 @@ import { MARK_MEANINGS } from "./pdfTypes";
 import { exportAnnotatedPdf } from "../utils/pdfExport";
 import { clampMarkPoint } from "../utils/pdfMarks";
 import { getLocalPDFJSAssetUrls } from "../utils/pdfjsAssets";
+import {
+  getPinchDistance,
+  getPinchMidpoint,
+  getPinchZoom,
+  MAX_READER_ZOOM,
+  MIN_READER_ZOOM,
+  type PinchPoint
+} from "../utils/pinchZoom";
 import { readPDFRangeSourceBlob, type PDFRangeSource } from "../utils/pdfRangeSource";
 import { RichTextEditor } from "./RichTextEditor";
 import { AppDialog, type AppDialogConfig } from "./AppDialog";
@@ -447,6 +455,20 @@ function PageSurface({
     }
   };
 
+  const cancelPointerInteraction = () => {
+    interactionRef.current = null;
+    setInteractionPreview(null);
+    setDrawStart(null);
+    setDrawPoint(null);
+  };
+
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    frame.addEventListener("shihab:cancel-pointer-interaction", cancelPointerInteraction);
+    return () => frame.removeEventListener("shihab:cancel-pointer-interaction", cancelPointerInteraction);
+  }, []);
+
   const handleClick = (event: React.MouseEvent<HTMLDivElement>) => {
     if (isAddingPin && !(event.target as HTMLElement).closest("[data-reader-marker],[data-reader-pin]")) {
       const point = pointFromEvent(event);
@@ -481,7 +503,7 @@ function PageSurface({
     <div ref={frameRef} className={"reader-page-frame" + (activeTool !== "select" || isAddingPin ? " page-placement-mode" : "")}
       style={{ width, height }} data-page-number={pageNumber}
       onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp}
-      onPointerCancel={() => { interactionRef.current = null; setInteractionPreview(null); setDrawStart(null); setDrawPoint(null); }}
+      onPointerCancel={cancelPointerInteraction} onLostPointerCapture={cancelPointerInteraction}
       onClick={handleClick}>
       {nearViewport && page ? <canvas ref={canvasRef} className="reader-canvas"/> : <div className="reader-page-placeholder" style={{ width, height }}/>}
       <div className="reader-annotation-layer" style={{ width, height, pointerEvents: activeTool === "select" ? "auto" : "none" }}>
@@ -569,6 +591,11 @@ export function PDFReader({
 }: Props) {
   const t = (key: TranslationKey) => translate(language, key);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const touchPointersRef = useRef<Map<number, PinchPoint>>(new Map());
+  const pinchGestureRef = useRef<{ pointerIds: [number, number]; startDistance: number; startZoom: number } | null>(null);
+  const pinchConsumedRef = useRef(false);
+  const suppressPinchClickRef = useRef(false);
+  const suppressPinchClickTimerRef = useRef<number | null>(null);
   const zoomAnchorRef = useRef<ZoomAnchor | null>(null);
   const zoomRef = useRef(1);
   const initialPage = useRef(pageNumber);
@@ -749,7 +776,7 @@ export function PDFReader({
   const setZoomAt = (nextZoom: number, viewportX: number, viewportY: number) => {
     const element = scrollRef.current;
     if (!element) return;
-    const next = Math.max(.5, Math.min(4, nextZoom));
+    const next = Math.max(MIN_READER_ZOOM, Math.min(MAX_READER_ZOOM, nextZoom));
     if (Math.abs(next - zoomRef.current) < .001) return;
     zoomAnchorRef.current = {
       fromZoom: zoomRef.current,
@@ -762,6 +789,138 @@ export function PDFReader({
     };
     zoomRef.current = next;
     setZoom(next);
+  };
+
+  const getReaderPointerPoint = (event: React.PointerEvent<HTMLDivElement>): PinchPoint => {
+    const rect = scrollRef.current?.getBoundingClientRect();
+    return rect
+      ? { x: event.clientX - rect.left, y: event.clientY - rect.top }
+      : { x: event.clientX, y: event.clientY };
+  };
+
+  const cancelPagePointerInteractions = (reader: HTMLDivElement) => {
+    reader.querySelectorAll<HTMLElement>(".reader-page-frame").forEach(frame => {
+      frame.dispatchEvent(new Event("shihab:cancel-pointer-interaction"));
+    });
+  };
+
+  const captureReaderPointer = (reader: HTMLDivElement, pointerId: number) => {
+    try {
+      if (!reader.hasPointerCapture(pointerId)) reader.setPointerCapture(pointerId);
+    } catch {
+      // Pointer events still bubble through .reader-scroll if a page currently owns capture.
+    }
+  };
+
+  const handleReaderPointerDownCapture = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch") return;
+    const reader = scrollRef.current;
+    if (!reader) return;
+
+    if (touchPointersRef.current.size === 0) {
+      suppressPinchClickRef.current = false;
+      if (suppressPinchClickTimerRef.current !== null) {
+        window.clearTimeout(suppressPinchClickTimerRef.current);
+        suppressPinchClickTimerRef.current = null;
+      }
+    }
+
+    touchPointersRef.current.set(event.pointerId, getReaderPointerPoint(event));
+    if (import.meta.env.DEV) {
+      console.debug("[Shihab input] touch pointerdown", {
+        pointerId: event.pointerId,
+        pointerType: event.pointerType,
+        isPrimary: event.isPrimary,
+        target: event.target instanceof Element ? event.target.tagName.toLowerCase() : "unknown"
+      });
+    }
+
+    if (pinchConsumedRef.current) {
+      event.preventDefault();
+      event.stopPropagation();
+      captureReaderPointer(reader, event.pointerId);
+      return;
+    }
+
+    if (touchPointersRef.current.size < 2) return;
+    const pointerIds = Array.from(touchPointersRef.current.keys()).slice(-2) as [number, number];
+    const first = touchPointersRef.current.get(pointerIds[0]);
+    const second = touchPointersRef.current.get(pointerIds[1]);
+    if (!first || !second) return;
+
+    const startDistance = Math.max(1, getPinchDistance(first, second));
+    pinchGestureRef.current = { pointerIds, startDistance, startZoom: zoomRef.current };
+    pinchConsumedRef.current = true;
+    suppressPinchClickRef.current = true;
+
+    event.preventDefault();
+    event.stopPropagation();
+    cancelPagePointerInteractions(reader);
+    pointerIds.forEach(pointerId => captureReaderPointer(reader, pointerId));
+
+    if (import.meta.env.DEV) {
+      console.debug("[Shihab input] two-pointer PDF pinch recognized", {
+        pointerIds,
+        startDistance,
+        startZoom: zoomRef.current
+      });
+    }
+  };
+
+  const handleReaderPointerMoveCapture = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch" || !touchPointersRef.current.has(event.pointerId)) return;
+    touchPointersRef.current.set(event.pointerId, getReaderPointerPoint(event));
+    if (!pinchConsumedRef.current) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    const gesture = pinchGestureRef.current;
+    if (!gesture) return;
+    const first = touchPointersRef.current.get(gesture.pointerIds[0]);
+    const second = touchPointersRef.current.get(gesture.pointerIds[1]);
+    if (!first || !second) return;
+
+    const center = getPinchMidpoint(first, second);
+    const nextZoom = getPinchZoom(
+      gesture.startZoom,
+      gesture.startDistance,
+      getPinchDistance(first, second)
+    );
+    setZoomAt(nextZoom, center.x, center.y);
+  };
+
+  const finishReaderPointer = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch" || !touchPointersRef.current.has(event.pointerId)) return;
+    const wasConsumedByPinch = pinchConsumedRef.current;
+    if (wasConsumedByPinch) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    touchPointersRef.current.delete(event.pointerId);
+
+    if (!wasConsumedByPinch) return;
+    pinchGestureRef.current = null;
+    if (touchPointersRef.current.size === 0) {
+      pinchConsumedRef.current = false;
+      if (suppressPinchClickTimerRef.current !== null) {
+        window.clearTimeout(suppressPinchClickTimerRef.current);
+      }
+      suppressPinchClickTimerRef.current = window.setTimeout(() => {
+        suppressPinchClickRef.current = false;
+        suppressPinchClickTimerRef.current = null;
+      }, 450);
+    }
+  };
+
+  const handleReaderClickCapture = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (!suppressPinchClickRef.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    suppressPinchClickRef.current = false;
+    if (suppressPinchClickTimerRef.current !== null) {
+      window.clearTimeout(suppressPinchClickTimerRef.current);
+      suppressPinchClickTimerRef.current = null;
+    }
   };
 
   // Ctrl+wheel is intercepted by App and routed here only when the pointer
@@ -1074,6 +1233,11 @@ export function PDFReader({
 
         <div ref={scrollRef} className={(isAddingPin || activeTool !== "select") ? "reader-scroll placing-pin" : "reader-scroll"}
           onScroll={handleScroll}
+          onPointerDownCapture={handleReaderPointerDownCapture}
+          onPointerMoveCapture={handleReaderPointerMoveCapture}
+          onPointerUpCapture={finishReaderPointer}
+          onPointerCancelCapture={finishReaderPointer}
+          onClickCapture={handleReaderClickCapture}
 >
           {loading && <div className="reader-state">{t("openingPdf")}</div>}
           {error && <div className="reader-state reader-error">{error}</div>}
