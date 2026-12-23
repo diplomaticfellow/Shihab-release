@@ -7,3 +7,9 @@ dist/
 !.env.example
 src-tauri/target/
 src-tauri/gen/
+
+# Microsoft Store MSIX staging and local development signing identity
+artifacts/msix/
+devcert.pfx
+*.pfx
+*.cer

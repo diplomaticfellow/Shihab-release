@@ -13,7 +13,10 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [ ] Final open-source licence / source publication decision.
 - [x] Tag-triggered GitHub workflow builds the Windows executable, NSIS and MSI and creates a clearly labelled unsigned draft release.
 - [ ] Do not publish direct-download NSIS/MSI until a compliant OV code-signing identity and protected signing service are configured, or until the Microsoft Store MSIX route is ready.
-- [ ] Reserve Shihab's Store package identity in Partner Center, then prepare and submit a Microsoft Store MSIX package (recommended free-signing route for an Indian individual developer).
+- [x] Add a reproducible WinApp CLI MSIX packaging script that generates package manifest/assets from the official Shihab logo and accepts Partner Center identity values.
+- [x] Add a local self-signed MSIX test mode and a separate Store-submission package mode.
+- [x] Add a local self-signed MSIX test mode and a separate Store-submission package mode.
+- [ ] Create a Microsoft Store developer account, reserve Shihab's package identity in Partner Center and validate the generated MSIX in Store certification (recommended free-signing route for an Indian individual developer).
 - [ ] Public website domain and download/support contact.
 - [ ] Final distribution and monetisation policy.
 

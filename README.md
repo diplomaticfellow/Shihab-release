@@ -59,6 +59,34 @@ npm run desktop:build
 
 The build produces the Windows executable and the configured NSIS and MSI installer bundles under `src-tauri/target/release/`.
 
+### Prepare a Microsoft Store MSIX package
+
+Install the Microsoft WinApp CLI on Windows:
+
+```powershell
+winget install Microsoft.winappcli --source winget
+```
+
+After reserving Shihab in Partner Center, set these environment variables to the exact values shown under the app's package identity:
+
+- `SHIHAB_MSIX_IDENTITY_NAME`
+- `SHIHAB_MSIX_PUBLISHER` (the full publisher distinguished name, usually beginning with `CN=`)
+- `SHIHAB_MSIX_PUBLISHER_DISPLAY_NAME`
+
+For a locally installable development package signed with a self-signed development certificate, run:
+
+```powershell
+npm run desktop:msix
+```
+
+For an MSIX package intended for Microsoft Store submission (Microsoft signs it after certification), run:
+
+```powershell
+npm run desktop:msix:store
+```
+
+The generated package is placed under `artifacts/msix/`. The development certificate is only for local testing; never distribute that package as a public release. See [Microsoft Store packaging](docs/microsoft-store.md) for the identity and submission requirements.
+
 ### Run automated checks
 
 ```powershell
@@ -89,6 +117,7 @@ For Google Drive publisher configuration, see [Google Drive setup](docs/google-d
 - [Release checklist](docs/release-checklist.md)
 - [Usage analytics](docs/usage-analytics.md)
 - [Windows code signing](docs/code-signing.md)
+- [Microsoft Store MSIX packaging](docs/microsoft-store.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security reporting](SECURITY.md)
 

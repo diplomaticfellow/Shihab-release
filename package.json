@@ -14,6 +14,8 @@
     "tauri": "tauri",
     "desktop:dev": "npm run icons:generate && tauri dev",
     "desktop:build": "npm run icons:generate && tauri build",
+    "desktop:msix": "npm run desktop:build -- --no-bundle && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-msix.ps1",
+    "desktop:msix:store": "npm run desktop:build -- --no-bundle && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-msix.ps1 -StoreSubmission",
     "pdfjs:assets": "node scripts/copy-pdfjs-assets.mjs",
     "icons:generate": "tauri icon public/favicon/logo.png --output src-tauri/icons"
   },

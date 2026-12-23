@@ -12,6 +12,20 @@ test("npm package and lockfile share the Shihab identity", () => {
   assert.equal(lock.packages[""].name, pkg.name);
   assert.match(pkg.scripts["icons:generate"], /tauri icon public\/favicon\/logo\.png/);
   assert.match(pkg.scripts["desktop:build"], /icons:generate/);
+  assert.match(pkg.scripts["desktop:msix"], /package-msix\.ps1/);
+  assert.match(pkg.scripts["desktop:msix:store"], /-StoreSubmission/);
+});
+
+test("Microsoft Store MSIX packaging requires the reserved Partner Center identity", () => {
+  const script = read("scripts/package-msix.ps1");
+  assert.match(script, /SHIHAB_MSIX_IDENTITY_NAME/);
+  assert.match(script, /SHIHAB_MSIX_PUBLISHER/);
+  assert.match(script, /SHIHAB_MSIX_PUBLISHER_DISPLAY_NAME/);
+  assert.match(script, /Package\.appxmanifest/);
+  assert.match(script, /winapp pack/);
+  assert.match(script, /public\/favicon\/logo\.png/);
+  assert.match(script, /-StoreSubmission/);
+  assert.match(script, /devcert\.pfx/);
 });
 
 test("the native executable and Tauri entry point are branded Shihab", () => {
