@@ -84,8 +84,8 @@ test("the Rust dependency lockfile is committed and enforced in CI and release b
   const release = read(".github/workflows/release.yml");
   assert.match(cargoLock, /^version = 4$/m);
   assert.match(cargoLock, /\[\[package\]\]\nname = "shihab"\nversion = "1.0.0"/);
-  assert.match(build, /cargo test --locked --manifest-path src-tauri\\/Cargo\\.toml/);
-  assert.match(release, /cargo test --locked --manifest-path src-tauri\\/Cargo\\.toml/);
+  assert.ok(build.includes("cargo test --locked --manifest-path src-tauri/Cargo.toml"));
+  assert.ok(release.includes("cargo test --locked --manifest-path src-tauri/Cargo.toml"));
   assert.doesNotMatch(build, /cargo generate-lockfile/);
   assert.doesNotMatch(build, /commit-rust-lockfile/);
 });
