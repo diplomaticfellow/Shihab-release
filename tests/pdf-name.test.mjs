@@ -15,7 +15,8 @@ test("PDF display names keep one app-managed .pdf extension", () => {
 
 test("PDF display names reject empty and Windows-invalid names", () => {
   assert.deepEqual(normalizePDFDisplayName("   "), { ok: false, reason: "required" });
-  for (const value of ["bad/name", "bad:name", "bad?.pdf", "trailing.", "trailing "]) {
+  assert.deepEqual(normalizePDFDisplayName(" Book title "), { ok: true, name: "Book title.pdf" });
+  for (const value of ["bad/name", "bad:name", "bad?.pdf", "trailing."]) {
     assert.deepEqual(normalizePDFDisplayName(value), { ok: false, reason: "invalid" });
   }
 });
