@@ -86,6 +86,8 @@ test("release workflows use Node 24 actions and the built-in GitHub CLI", () => 
     assert.doesNotMatch(workflow, /actions\/upload-artifact@v[456]/);
   }
   assert.match(build, /actions\/setup-node@v7/);
+  assert.match(build, /Validate Microsoft Store MSIX packaging script syntax/);
+  assert.match(build, /Parser\]::ParseFile/);
   assert.match(build, /actions\/upload-artifact@v7/);
   assert.match(release, /"release", "create"/);
   assert.match(release, /"--verify-tag"/);

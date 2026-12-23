@@ -37,6 +37,20 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
       - run: npm ci
+      - name: Validate Microsoft Store MSIX packaging script syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path "scripts/package-msix.ps1").Path,
+            [ref]$tokens,
+            [ref]$parseErrors
+          ) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | ForEach-Object { Write-Host $_.Message }
+            throw "The Microsoft Store MSIX PowerShell packaging script contains syntax errors."
+          }
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - name: Build the Windows executable and both installers
         shell: pwsh
