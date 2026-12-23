@@ -17,7 +17,7 @@ The first release is a **Windows desktop application** built with Tauri 2, React
 
 ## Download
 
-Windows installers will be published on the [GitHub Releases page](https://github.com/diplomaticfellow/Shihab-release/releases). When a stable release is available, download the `.exe` (NSIS) or `.msi` installer attached to that release.
+The first public distribution will be announced here once Windows installer signing or the Microsoft Store MSIX submission is ready. The current CI releases are unsigned test builds; do not treat them as public production installers.
 
 Shihab is still undergoing release acceptance. A successful automated build is not a substitute for testing installation, upgrades, data persistence and PDF behaviour on real Windows machines.
 

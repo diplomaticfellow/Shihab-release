@@ -1,32 +1,34 @@
-# Windows code signing and SmartScreen
+# Windows distribution, code signing and SmartScreen
 
 ## Why Windows displays "Unknown publisher"
 
-The current NSIS and MSI installers are unsigned. Windows therefore cannot display a verified publisher. This is separate from whether the application is malicious.
+The current NSIS and MSI installers are unsigned. Windows therefore cannot display a verified publisher. This is not a malware verdict, but users may see a serious SmartScreen prompt and some Windows 11 devices with Smart App Control may block the installer outright.
 
-For GitHub distribution, the release workflow now requires Microsoft Artifact Signing. It signs the application executable before Tauri bundles it, signs both installers, and verifies all three signatures before creating a draft release. Pull-request CI and development builds remain unsigned test builds.
+## The two legitimate first-release routes
 
-Signing identifies the publisher and gives Windows a stable publisher-reputation signal. It does **not** guarantee that the first version will never show a SmartScreen warning. Microsoft explains that reputation builds from both the publisher certificate and the file hash; a brand-new app can still be considered unrecognised until enough clean downloads accumulate. See [Microsoft's SmartScreen guidance](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
+### Route A — Microsoft Store (recommended, no signing-certificate purchase)
 
-Microsoft Artifact Signing (formerly Trusted Signing) is Microsoft's recommended service for non-Store distribution. The Basic plan is listed at USD 9.99/month for up to 5,000 signatures; identity verification is required. See [Artifact Signing pricing](https://azure.microsoft.com/en-in/products/artifact-signing/).
+Publish Shihab as an MSIX package through the Microsoft Store. Microsoft re-signs accepted MSIX submissions with its own trusted certificate. Users install Shihab from the Store without a browser-download SmartScreen warning, and Store distribution includes hosting and update delivery. A Microsoft Store developer account is currently free. Select an Individual account for a personal/hobby publication; select a Company account when the app is distributed as part of a business or profession.
 
-## One-time Azure setup
+Shihab currently bundles NSIS and MSI with Tauri. It does not yet have a Store-ready MSIX package. The next Store packaging task is to add a WinApp CLI manifest/assets template, build and test the MSIX, reserve the app identity in Partner Center, then submit it for certification. The MSIX `Publisher` and package `Identity Name` must match the values assigned by Partner Center; do not guess or hard-code them before reserving the app.
 
-The signing workflow is wired to GitHub Actions OpenID Connect. It does not require exporting a private-key file or storing a long-lived Azure client secret in GitHub.
+Microsoft's official Tauri + WinApp CLI guide: https://learn.microsoft.com/en-us/windows/apps/dev-tools/winapp-cli/guides/tauri
 
-1. Create an Azure Artifact Signing account and a public-trust certificate profile. Complete Microsoft's identity verification and note the region-specific endpoint.
-2. Create a Microsoft Entra app registration for the GitHub workflow.
-3. Add a federated identity credential to that app registration: provider/scenario **GitHub Actions**; repository `diplomaticfellow/Shihab-release`; entity type **Environment**; environment name `shihab-signing`; audience `api://AzureADTokenExchange`.
-4. Assign the app registration the **Artifact Signing Certificate Profile Signer** role on the certificate profile.
-5. In GitHub repository Settings → Secrets and variables → Actions, add these repository secrets: `SHIHAB_AZURE_CLIENT_ID`, `SHIHAB_AZURE_TENANT_ID`, and `SHIHAB_AZURE_SUBSCRIPTION_ID`.
-6. Add these repository variables: `SHIHAB_SIGNING_ENDPOINT`, `SHIHAB_SIGNING_ACCOUNT_NAME`, and `SHIHAB_CERTIFICATE_PROFILE_NAME`.
+### Route B — Direct GitHub download (paid signing identity)
 
-Never commit signing credentials or private keys. The workflow uses only the OIDC identity configured for the `shihab-signing` GitHub environment.
+For direct NSIS/MSI distribution, obtain a trusted OV code-signing certificate from a CA such as DigiCert or Sectigo. Microsoft's current overview gives a typical range of USD 150–300/year. The issuing CA verifies a legally registered organization and requires the signing private key to be protected by a compliant hardware security module or token. The provider must confirm eligibility and its supported signing integration.
 
-## Release behaviour
+Azure Artifact Signing is **not available to an individual developer in India**. Microsoft currently limits public-trust individual accounts to the United States and Canada, and public-trust organizations to the US, Canada, EU and UK. Do not create Azure Artifact Signing resources for this Indian individual account.
 
-- PR/CI workflows continue to create unsigned installers for testing.
-- A version-tagged production release stops before packaging if any signing setting is missing.
-- The release workflow builds the executable without bundling, signs it, bundles the signed executable without binary patching, signs the NSIS and MSI installers, validates all signatures, and only then creates a draft GitHub Release.
-- Keep using the same signing identity for every Shihab version so publisher reputation can accumulate.
-- Do not modify a signed executable or installer after signing.
+Even a validly signed first release may still show a SmartScreen warning while its publisher/file reputation is new. Use the same certificate for every release; there is no longer an EV instant-reputation bypass.
+
+## Current release-workflow behaviour
+
+The tag workflow builds the executable, NSIS and MSI and creates a **draft** GitHub Release. It explicitly labels the assets as unsigned test builds. Do not publish the draft as a public release while these direct-download installers remain unsigned.
+
+## References
+
+- Microsoft SmartScreen reputation: https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation
+- Microsoft code-signing choices: https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options
+- Microsoft Store app publishing: https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app
+- Tauri Windows signing: https://v2.tauri.app/distribute/sign/windows/

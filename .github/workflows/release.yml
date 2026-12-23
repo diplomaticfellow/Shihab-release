@@ -7,13 +7,11 @@ on:
 
 permissions:
   contents: write
-  id-token: write
 
 jobs:
   windows-release:
-    name: Build signed Windows installers
+    name: Build Windows installers (unsigned draft)
     runs-on: windows-latest
-    environment: shihab-signing
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,107 +38,40 @@ jobs:
         run: npm test
       - name: Run native tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
-      - name: Verify signing configuration
-        shell: pwsh
-        env:
-          SHIHAB_AZURE_CLIENT_ID: ${{ secrets.SHIHAB_AZURE_CLIENT_ID }}
-          SHIHAB_AZURE_TENANT_ID: ${{ secrets.SHIHAB_AZURE_TENANT_ID }}
-          SHIHAB_AZURE_SUBSCRIPTION_ID: ${{ secrets.SHIHAB_AZURE_SUBSCRIPTION_ID }}
-          SHIHAB_SIGNING_ENDPOINT: ${{ vars.SHIHAB_SIGNING_ENDPOINT }}
-          SHIHAB_SIGNING_ACCOUNT_NAME: ${{ vars.SHIHAB_SIGNING_ACCOUNT_NAME }}
-          SHIHAB_CERTIFICATE_PROFILE_NAME: ${{ vars.SHIHAB_CERTIFICATE_PROFILE_NAME }}
-        run: |
-          $required = @(
-            "SHIHAB_AZURE_CLIENT_ID",
-            "SHIHAB_AZURE_TENANT_ID",
-            "SHIHAB_AZURE_SUBSCRIPTION_ID",
-            "SHIHAB_SIGNING_ENDPOINT",
-            "SHIHAB_SIGNING_ACCOUNT_NAME",
-            "SHIHAB_CERTIFICATE_PROFILE_NAME"
-          )
-          foreach ($name in $required) {
-            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
-              throw "Missing signing configuration '$name'. Follow docs/code-signing.md before creating a release tag. Unsigned releases are blocked."
-            }
-          }
-      - name: Build the unbundled Windows executable
+      - name: Build the Windows executable, NSIS installer and MSI
         shell: pwsh
         env:
           SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET)) {
             Write-Host "::warning::SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET is not configured. This will be a local-only build; Google Drive sync will be unavailable."
+          } else {
+            Write-Host "Google Drive OAuth configuration is present. Building the Drive-enabled installer."
           }
-          npm run desktop:build -- --no-bundle
-      - name: Authenticate to Microsoft Azure
-        uses: azure/login@v3
-        with:
-          client-id: ${{ secrets.SHIHAB_AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.SHIHAB_AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.SHIHAB_AZURE_SUBSCRIPTION_ID }}
-      - name: Sign Shihab executable
-        uses: azure/artifact-signing-action@v2
-        with:
-          endpoint: ${{ vars.SHIHAB_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ vars.SHIHAB_SIGNING_ACCOUNT_NAME }}
-          certificate-profile-name: ${{ vars.SHIHAB_CERTIFICATE_PROFILE_NAME }}
-          files: ${{ github.workspace }}\src-tauri\target\release\shihab.exe
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-      - name: Bundle the signed executable
-        run: npm run tauri -- bundle --bundles nsis,msi --no-binary-patching
-      - name: Sign the NSIS and MSI installers
-        uses: azure/artifact-signing-action@v2
-        with:
-          endpoint: ${{ vars.SHIHAB_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ vars.SHIHAB_SIGNING_ACCOUNT_NAME }}
-          certificate-profile-name: ${{ vars.SHIHAB_CERTIFICATE_PROFILE_NAME }}
-          files-folder: ${{ github.workspace }}\src-tauri\target\release\bundle
-          files-folder-filter: exe,msi
-          files-folder-recurse: true
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-      - name: Verify signatures on all release files
-        shell: pwsh
-        run: |
-          $files = @("src-tauri/target/release/shihab.exe")
-          $files += Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -File | ForEach-Object { $_.FullName }
-          $files += Get-ChildItem "src-tauri/target/release/bundle/msi" -Filter "*.msi" -File | ForEach-Object { $_.FullName }
-          if ($files.Count -ne 3) {
-            throw "Expected exactly three signed release files (app EXE, NSIS and MSI); found $($files.Count)."
-          }
-          foreach ($path in $files) {
-            $signature = Get-AuthenticodeSignature $path
-            if ($signature.Status -ne "Valid" -or !$signature.SignerCertificate) {
-              throw "Signature verification failed for $path (status: $($signature.Status))."
-            }
-            Write-Host "$path signed by $($signature.SignerCertificate.Subject)"
-          }
-      - name: Create a draft GitHub Release and attach Windows installers
+          npm run desktop:build -- --bundles nsis,msi
+      - name: Create a draft GitHub Release with installers
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          $assets = @(
-            (Resolve-Path "src-tauri/target/release/shihab.exe").Path
-          )
+          $assets = @((Resolve-Path "src-tauri/target/release/shihab.exe").Path)
           $assets += Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -File | ForEach-Object { $_.FullName }
           $assets += Get-ChildItem "src-tauri/target/release/bundle/msi" -Filter "*.msi" -File | ForEach-Object { $_.FullName }
-
           if ($assets.Count -ne 3) {
             throw "Expected the Shihab executable, one NSIS installer and one MSI installer. Found $($assets.Count) files."
           }
+          $notes = @"
+          **TEST BUILD — NOT SIGNED**
 
+          This is an unsigned draft build for release acceptance. Windows may display an unknown-publisher SmartScreen warning. Do not publish this release to users until Shihab has an approved code-signing certificate or a Microsoft Store MSIX distribution path.
+          "@
           $arguments = @(
             "release", "create", $env:GITHUB_REF_NAME,
             "--verify-tag",
             "--title", "Shihab $env:GITHUB_REF_NAME",
-            "--generate-notes",
+            "--notes", $notes,
             "--draft"
           ) + $assets
-
           & gh @arguments
           if ($LASTEXITCODE -ne 0) {
             throw "GitHub CLI failed to create the draft Shihab release."

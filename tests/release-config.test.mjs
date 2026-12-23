@@ -41,12 +41,14 @@ test("gesture-based zoom is removed while explicit PDF toolbar zoom remains", ()
   const app = read("src/App.tsx");
   const reader = read("src/components/PDFReader.tsx");
   const native = read("src-tauri/src/lib.rs");
+  const styles = read("src/styles.css");
   assert.match(app, /blockApplicationZoomShortcuts/);
   assert.doesNotMatch(app + reader, /shihab:ctrl-wheel-zoom|touchPointersRef|pinchGestureRef|handleReaderPointerDownCapture|suppressPinchClick|pinchZoom/);
   assert.match(reader, /onClick=\{\(\) => adjustZoom\(-\.1\)\}/);
   assert.match(reader, /onClick=\{\(\) => adjustZoom\(\.1\)\}/);
   assert.match(native, /SetIsZoomControlEnabled\(false\)/);
   assert.match(native, /SetIsPinchZoomEnabled\(false\)/);
+  assert.doesNotMatch(styles, /\.reader-scroll\s*\{\s*touch-action:\s*pan-y/);
 });
 
 test("folder management uses in-app dialogs rather than native prompt and confirm popups", () => {

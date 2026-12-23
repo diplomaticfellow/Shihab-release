@@ -11,8 +11,9 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [x] Optional Google Drive storage is approved; Google sign-in is required only for users who choose that storage mode.
 - [x] No central Shihab user database, mandatory telemetry, paid backend, automatic billing or paid fallback.
 - [ ] Final open-source licence / source publication decision.
-- [x] Add a release-only Azure Artifact Signing workflow that signs the executable before bundling and signs both installers; unsigned release publication is blocked.
-- [ ] Create and verify the publisher signing identity, Azure Artifact Signing certificate profile and GitHub Actions OIDC trust. Signing is not operational until these external credentials exist.
+- [x] Tag-triggered GitHub workflow builds the Windows executable, NSIS and MSI and creates a clearly labelled unsigned draft release.
+- [ ] Do not publish direct-download NSIS/MSI until a compliant OV code-signing identity and protected signing service are configured, or until the Microsoft Store MSIX route is ready.
+- [ ] Reserve Shihab's Store package identity in Partner Center, then prepare and submit a Microsoft Store MSIX package (recommended free-signing route for an Indian individual developer).
 - [ ] Public website domain and download/support contact.
 - [ ] Final distribution and monetisation policy.
 
@@ -57,7 +58,7 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [ ] Offline startup, WebView2 runtime, display scaling, folder permissions and local persistence.
 - [ ] Import one PDF and multiple PDFs; test large books, progress, failure cleanup and original-file preservation.
 - [ ] Verify reader toolbar zoom buttons adjust the PDF and ordinary mouse-wheel/touchpad scrolling moves through pages without scaling the application.
-- [ ] Verify Ctrl+wheel, trackpad pinch and touchscreen pinch do not scale the application or the PDF.
+- [ ] Verify normal mouse-wheel/touchpad scrolling navigates PDF pages and the minus/plus toolbar controls adjust magnification.
 - [ ] Verify PDF folder navigation, nested folders, move operations and folder deletion.
 - [ ] Verify standalone-note folder navigation and folder deletion.
 - [ ] Export and restore backups containing nested folders, PDFs, annotations, pins and linked notes.
