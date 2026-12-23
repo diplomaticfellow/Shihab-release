@@ -22,8 +22,8 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 - [ ] Navigate away and reopen the same document. Confirm it opens quickly again.
 - [ ] Scroll through the long document and jump to a distant page. Confirm only nearby pages are mounted/rendered and page positions remain stable.
 - [ ] Repeat with a browser development library and a Windows native library where applicable; confirm startup does not load every PDF Blob.
-- [ ] Confirm the reader's minus/plus controls adjust PDF magnification, and mouse-wheel/touchpad scrolling moves through pages without scaling the application.
-- [ ] Confirm Ctrl+wheel, touchscreen pinch and trackpad pinch do not zoom either the WebView or PDF.
+- [ ] Confirm the reader's minus/plus controls adjust PDF magnification, and mouse-wheel/touchpad/touchscreen vertical scrolling moves through pages without scaling the application.
+- [ ] Confirm Ctrl+wheel, touchscreen pinch and trackpad pinch do not zoom either the WebView or PDF; these gesture-zoom features are intentionally not supported.
 - [ ] Add a highlight, underline, bracket, text annotation and at least two numbered pins.
 - [ ] Save a formatted pin note; close the reader, reopen it and confirm the note persists.
 - [ ] Add a linked pin reference by typing `@` in a numbered pin note. Search, select with keyboard and click the link.

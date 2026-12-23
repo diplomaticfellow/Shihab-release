@@ -271,7 +271,7 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .reader-scroll { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: center; justify-content: flex-start; overflow: auto; padding: 24px 22px 38px; }
 .reader-page-slot { width: max-content; max-width: none; flex: 0 0 auto; margin: 0 auto 20px; }
 .reader-virtual-spacer { width: 100%; flex: 0 0 auto; pointer-events: none; }
-.reader-page-frame { margin: 0; touch-action: none; }
+.reader-page-frame { margin: 0; touch-action: pan-y; }
 .reader-page-placeholder { background: #0c0e0c; box-shadow: 0 8px 32px rgba(12,14,12,0.467); }
 .reader-canvas { display: block; max-width: none; }
 .reader-mark-object { position: absolute; z-index: 2; box-sizing: border-box; min-width: 3px; min-height: 3px; cursor: grab; touch-action: none; }
@@ -342,7 +342,8 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .reader-content { min-width: 0; }
 .reader-scroll { min-width: 0; }
 .reader-page-slot { max-width: 100%; }
-.reader-page-frame { touch-action: none; }
+.reader-page-frame { touch-action: pan-y; }
+.reader-page-frame.page-placement-mode { touch-action: none; }
 .reader-page-frame canvas { max-width: none; }
 .revision-sidebar { width: 245px; min-width: 245px; }
 .revision-sidebar-header strong { font-size: 14px; }

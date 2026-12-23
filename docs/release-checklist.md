@@ -15,9 +15,10 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [ ] Do not publish direct-download NSIS/MSI until a compliant OV code-signing identity and protected signing service are configured, or until the Microsoft Store MSIX route is ready.
 - [x] Add a reproducible WinApp CLI MSIX packaging script that generates package manifest/assets from the official Shihab logo and accepts Partner Center identity values.
 - [x] Add a local self-signed MSIX test mode and a separate Store-submission package mode.
-- [x] Add a local self-signed MSIX test mode and a separate Store-submission package mode.
+- [x] Windows CI parses the PowerShell packager and creates a development-signed MSIX smoke package using Microsoft's WinApp CLI.
 - [ ] Create a Microsoft Store developer account, reserve Shihab's package identity in Partner Center and validate the generated MSIX in Store certification (recommended free-signing route for an Indian individual developer).
-- [ ] Public website domain and download/support contact.
+- [x] Support and feedback channel: GitHub Issues.
+- [ ] Authorize the Cloudflare Pages GitHub connection and publish the pages.dev site. A custom domain is optional for the first release.
 - [ ] Final distribution and monetisation policy.
 
 ## Engineering and release
@@ -60,7 +61,8 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [ ] Install, upgrade, uninstall and reinstall on real Windows 10/11 machines.
 - [ ] Offline startup, WebView2 runtime, display scaling, folder permissions and local persistence.
 - [ ] Import one PDF and multiple PDFs; test large books, progress, failure cleanup and original-file preservation.
-- [ ] Verify normal mouse-wheel/touchpad scrolling navigates PDF pages and the minus/plus toolbar controls adjust magnification.
+- [ ] Verify mouse-wheel, touchpad and touchscreen vertical scrolling navigate PDF pages; minus/plus toolbar controls adjust magnification.
+- [ ] Verify trackpad pinch and touchscreen pinch do not zoom the PDF or the application.
 - [ ] Verify PDF folder navigation, nested folders, move operations and folder deletion.
 - [ ] Verify standalone-note folder navigation and folder deletion.
 - [ ] Export and restore backups containing nested folders, PDFs, annotations, pins and linked notes.

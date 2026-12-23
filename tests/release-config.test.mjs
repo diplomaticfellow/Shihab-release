@@ -63,6 +63,8 @@ test("gesture-based zoom is removed while explicit PDF toolbar zoom remains", ()
   assert.match(native, /SetIsZoomControlEnabled\(false\)/);
   assert.match(native, /SetIsPinchZoomEnabled\(false\)/);
   assert.doesNotMatch(styles, /\.reader-scroll\s*\{\s*touch-action:\s*pan-y/);
+  assert.match(styles, /\.reader-page-frame\s*\{[^}]*touch-action:\s*pan-y/);
+  assert.match(styles, /\.reader-page-frame\.page-placement-mode\s*\{\s*touch-action:\s*none/);
 });
 
 test("folder management uses in-app dialogs rather than native prompt and confirm popups", () => {
@@ -88,6 +90,9 @@ test("release workflows use Node 24 actions and the built-in GitHub CLI", () => 
   assert.match(build, /actions\/setup-node@v7/);
   assert.match(build, /Validate Microsoft Store MSIX packaging script syntax/);
   assert.match(build, /Parser\]::ParseFile/);
+  assert.match(build, /microsoft\/setup-WinAppCli@v0\.3\.0/);
+  assert.match(build, /Build a development-signed Microsoft Store MSIX smoke package/);
+  assert.match(build, /scripts\/package-msix\.ps1/);
   assert.match(build, /actions\/upload-artifact@v7/);
   assert.match(release, /"release", "create"/);
   assert.match(release, /"--verify-tag"/);
