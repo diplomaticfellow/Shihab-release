@@ -44,12 +44,7 @@ struct GoogleAccountProfile {
 #[derive(Debug, Deserialize)]
 struct OAuthTokenResponse {
     access_token: String,
-    expires_in: Option<u64>,
     refresh_token: Option<String>,
-    token_type: Option<String>,
-    scope: Option<String>,
-    error: Option<String>,
-    error_description: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -80,7 +75,6 @@ pub struct RemoteDriveFile {
 pub struct DriveSession {
     client: Client,
     access_token: String,
-    pub library_folder_id: String,
 }
 
 impl DriveSession {
@@ -93,7 +87,6 @@ impl DriveSession {
         Ok(Self {
             client,
             access_token,
-            library_folder_id: library_folder_id.to_string(),
         })
     }
 
