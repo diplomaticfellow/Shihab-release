@@ -32,7 +32,7 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [x] CI workflow builds both Windows installer formats.
 - [x] Tag-triggered GitHub release workflow creates a draft release with installers attached.
 - [x] Commit the JavaScript dependency lockfile; CI installs exact npm dependencies with `npm ci`.
-- [ ] Commit the Rust `Cargo.lock` and enforce locked Rust dependency resolution in CI and release builds.
+- [x] Commit `src-tauri/Cargo.lock` and enforce locked Rust dependency resolution with `cargo test --locked` in CI and release builds.
 - [x] Implement optional Google Drive OAuth, user-owned Drive folder storage, reconnect/disconnect and conflict-preserving sync.
 - [x] Add the Google Desktop OAuth Client ID and inject its client secret through GitHub Actions; CI has produced a Drive-enabled Windows build.
 - [ ] Verify Google's OAuth consent-screen state, real-account sign-in, token refresh/revocation and cross-device sync.
