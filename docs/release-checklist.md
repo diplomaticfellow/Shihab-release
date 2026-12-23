@@ -53,7 +53,7 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [x] Desktop development and release builds regenerate the full application icon set from the existing Shihab logo.
 - [ ] Verify the rendered icon in the installer, Start menu shortcut, taskbar and executable properties on Windows.
 - [x] Draft static product website, privacy page, deployment notes and security headers in `website/`.
-- [ ] Publish website via Cloudflare Pages, connect the final domain and add a verified support contact.
+- [ ] Authorize the Cloudflare Pages GitHub connection and publish the `pages.dev` site. A custom domain is optional for the first release; GitHub Issues is the selected support route.
 - [ ] Release notes and final licence.
 
 ## Physical Windows acceptance

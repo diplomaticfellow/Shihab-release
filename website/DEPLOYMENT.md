@@ -36,7 +36,7 @@ Cloudflare's current static HTML guide documents `exit 0` for sites without a bu
 
 Do not buy a domain or enter a guessed support address as part of this setup. The initial `pages.dev` hostname is enough to test the site. Add a custom domain only after you have selected and registered one, then follow Cloudflare's domain verification and DNS prompts.
 
-The website intentionally has no invented email address, phone number or physical address. Add a support route only after a real contact channel exists.
+The selected support and feedback route is the project's [GitHub Issues page](https://github.com/diplomaticfellow/Shihab-release/issues). No support email address, phone number or physical address is published.
 
 ## Release hygiene
 
