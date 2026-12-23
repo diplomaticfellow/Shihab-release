@@ -75,3 +75,12 @@ test("release workflows use Node 24 actions and the built-in GitHub CLI", () => 
   assert.match(release, /persist-credentials: false/);
   assert.doesNotMatch(release, /softprops\/action-gh-release/);
 });
+
+test("Windows PR CI commits its generated Cargo lockfile back to same-repository branches", () => {
+  const build = read(".github/workflows/build.yml");
+  assert.match(build, /name: Commit Rust dependency lockfile/);
+  assert.match(build, /actions\/download-artifact@v7/);
+  assert.match(build, /contents: write/);
+  assert.match(build, /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
+  assert.match(build, /git push origin "HEAD:\$\{GITHUB_HEAD_REF\}"/);
+});
