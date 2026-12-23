@@ -31,12 +31,15 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [x] NSIS and MSI installer targets declared in Tauri configuration.
 - [x] CI workflow builds both Windows installer formats.
 - [x] Tag-triggered GitHub release workflow creates a draft release with installers attached.
-- [x] Add and commit a reproducible npm dependency lockfile; CI installs from it with `npm ci`.
+- [x] Commit the JavaScript dependency lockfile; CI installs exact npm dependencies with `npm ci`.
+- [ ] Commit the Rust `Cargo.lock` and enforce locked Rust dependency resolution in CI and release builds.
 - [x] Implement optional Google Drive OAuth, user-owned Drive folder storage, reconnect/disconnect and conflict-preserving sync.
-- [ ] Configure the production Google Desktop OAuth client and verify real-account sign-in.
+- [x] Add the Google Desktop OAuth Client ID and inject its client secret through GitHub Actions; CI has produced a Drive-enabled Windows build.
+- [ ] Verify Google's OAuth consent-screen state, real-account sign-in, token refresh/revocation and cross-device sync.
 - [x] Add a first-run storage comparison that keeps local mode account-free and explains that Drive requires a publisher-configured OAuth build.
 - [x] Add a persistent English/Arabic language preference, language switcher on primary navigation screens, and document-level RTL direction support.
-- [x] English and Arabic interface dictionaries contain matching keys for all currently defined interface messages.\n- [ ] Complete linguistic review and physical RTL layout QA across dialogs, tooltips, reader controls, accessibility labels and error states.
+- [x] English and Arabic interface dictionaries contain matching keys for all currently defined interface messages.
+- [ ] Complete linguistic review and physical RTL layout QA across dialogs, tooltips, reader controls, accessibility labels and error states.
 - [x] First-run screen explains local storage and optional Google Drive storage; local-only users can continue without an account or sign-in.
 - [x] First-run onboarding supports local storage and optional Google Drive connection; no analytics consent question is presented.
 - [x] Desktop development and release builds regenerate the full application icon set from the existing Shihab logo.
