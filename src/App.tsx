@@ -1063,17 +1063,6 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const activePin = dialog
     ? (pinsByFile[dialog.fileId] ?? []).find(pin => pin.id === dialog.pinId) ?? null
     : null;
-  const selectedPDFBacklinks = useMemo(
-    () => selectedFile ? findPDFBacklinks(knowledgeIndex, selectedFile.id) : [],
-    [knowledgeIndex, selectedFile?.id]
-  );
-  const selectedNoteBacklinks = useMemo(
-    () => selectedNoteId ? findNoteBacklinks(knowledgeIndex, selectedNoteId) : [],
-    [knowledgeIndex, selectedNoteId]
-  );
-  const draftPDFCitationCount = extractPDFReferenceTargets(noteDraftContent).length;
-  const draftPinCitationCount = extractPinReferenceIds(noteDraftContent).length;
-
   const pdfFolderOptions = useMemo(() => flattenFolderOptions(pdfFolderState.folders), [pdfFolderState.folders]);
   const noteFolderOptions = useMemo(() => flattenFolderOptions(noteFolderState.folders), [noteFolderState.folders]);
   const visiblePdfFolders = useMemo(() => selectedPdfFolderId && selectedPdfFolderId !== UNFILED_FOLDER_ID
@@ -1225,6 +1214,16 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   );
   const pdfReferenceOptions = useMemo(() => createPDFReferenceOptions(files), [files]);
   const noteReferenceOptions = useMemo(() => createNoteReferenceOptions(notes), [notes]);
+  const selectedPDFBacklinks = useMemo(
+    () => selectedFile ? findPDFBacklinks(knowledgeIndex, selectedFile.id) : [],
+    [knowledgeIndex, selectedFile?.id]
+  );
+  const selectedNoteBacklinks = useMemo(
+    () => selectedNoteId ? findNoteBacklinks(knowledgeIndex, selectedNoteId) : [],
+    [knowledgeIndex, selectedNoteId]
+  );
+  const draftPDFCitationCount = extractPDFReferenceTargets(noteDraftContent).length;
+  const draftPinCitationCount = extractPinReferenceIds(noteDraftContent).length;
   const noteResults = useMemo(() => searchStandaloneNotes(notes, noteQuery), [notes, noteQuery]);
   const filteredKnowledgeTags = useMemo(() => {
     const query = normalizeSearchText(knowledgeQuery);
