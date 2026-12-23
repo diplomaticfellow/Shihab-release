@@ -30,8 +30,11 @@ test("build and tag-release workflows use the committed lockfile and Shihab exec
   const build = read(".github/workflows/build.yml");
   const release = read(".github/workflows/release.yml");
   assert.match(build, /npm ci/);
+  assert.match(build, /cargo generate-lockfile --manifest-path src-tauri\/Cargo\.toml/);
+  assert.match(build, /cargo test --locked --manifest-path src-tauri\/Cargo\.toml/);
   assert.match(build, /shihab\.exe/);
   assert.match(release, /npm ci/);
+  assert.match(release, /cargo test --locked --manifest-path src-tauri\/Cargo\.toml/);
   assert.match(release, /shihab\.exe/);
 });
 
@@ -69,6 +72,7 @@ test("release workflows use Node 24 actions and the built-in GitHub CLI", () => 
   }
   assert.match(build, /actions\/setup-node@v7/);
   assert.match(build, /actions\/upload-artifact@v7/);
+  assert.match(build, /actions\/download-artifact@v7/);
   assert.match(release, /"release", "create"/);
   assert.match(release, /"--verify-tag"/);
   assert.match(release, /"--draft"/);
