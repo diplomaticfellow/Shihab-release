@@ -7,7 +7,7 @@
 In Cloudflare:
 
 1. Open **Workers & Pages** and create a Pages application.
-2. Choose **Import an existing Git repository** and connect the GitHub account that can access `diplomaticfellow/pdf-study-lab`.
+2. Choose **Import an existing Git repository** and connect the GitHub account that can access `diplomaticfellow/Shihab-release`.
 3. Select the repository and configure the build as follows.
 
 | Setting | Value |
@@ -42,5 +42,5 @@ The website intentionally has no invented email address, phone number or physica
 
 - Keep the download link pointed to GitHub Releases; do not upload an unverified installer manually to the website.
 - Before describing Shihab as released, complete the Windows QA checklist and publish a verified GitHub Release.
-- Re-check `privacy.html` whenever telemetry or Drive support changes. The public policy must describe what the shipped app really does, not the roadmap.
+- Re-check `privacy.html` whenever storage integrations or website analytics change. The public policy must describe what the shipped app really does, not the roadmap.
 - The website is informational only. It must never receive PDFs, notes, annotations or library sync data.
