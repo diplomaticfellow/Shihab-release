@@ -9,9 +9,6 @@ export interface StartupConfig {
   storageMode: "local" | "drive";
   localStoragePath: string | null;
   driveSyncEnabled: boolean;
-  telemetryOptIn: boolean;
-  installId: string | null;
-  lastHeartbeatAt: number | null;
   readableDriveCopies: {
     books: boolean;
     notes: boolean;
@@ -32,9 +29,6 @@ export function defaultStartupConfig(): StartupConfig {
     storageMode: "local",
     localStoragePath: null,
     driveSyncEnabled: false,
-    telemetryOptIn: false,
-    installId: null,
-    lastHeartbeatAt: null,
     readableDriveCopies: { books: true, notes: true, studyNotes: true }
   };
 }
@@ -44,7 +38,8 @@ export function loadStartupConfig(): StartupConfig {
   try {
     const raw = globalThis.localStorage?.getItem(CONFIG_KEY);
     if (!raw) return fallback;
-    const value = JSON.parse(raw) as Partial<StartupConfig>;
+    const parsed = JSON.parse(raw) as Partial<StartupConfig> & { telemetryOptIn?: unknown; installId?: unknown; lastHeartbeatAt?: unknown };
+    const { telemetryOptIn: _legacyTelemetryOptIn, installId: _legacyInstallId, lastHeartbeatAt: _legacyHeartbeatAt, ...value } = parsed;
     const language: AppLanguage = value.language === "ar" ? "ar" : "en";
     const scope = value.readableDriveCopies;
     return {
@@ -56,9 +51,6 @@ export function loadStartupConfig(): StartupConfig {
       storageMode: value.storageMode === "drive" ? "drive" : "local",
       localStoragePath: typeof value.localStoragePath === "string" ? value.localStoragePath : null,
       driveSyncEnabled: value.driveSyncEnabled === true,
-      telemetryOptIn: value.telemetryOptIn === true,
-      installId: typeof value.installId === "string" ? value.installId : null,
-      lastHeartbeatAt: Number.isFinite(value.lastHeartbeatAt) ? Number(value.lastHeartbeatAt) : null,
       readableDriveCopies: {
         books: scope?.books !== false,
         notes: scope?.notes !== false,
@@ -77,8 +69,6 @@ export function saveStartupConfig(next: StartupConfig): StartupConfig {
     version: 1,
     language,
     textDirection: getTextDirection(language),
-    telemetryOptIn: next.telemetryOptIn === true,
-    installId: next.telemetryOptIn ? (next.installId || null) : null
   };
   try {
     globalThis.localStorage?.setItem(CONFIG_KEY, JSON.stringify(safe));
