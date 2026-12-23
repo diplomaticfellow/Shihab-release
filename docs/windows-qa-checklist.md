@@ -6,8 +6,9 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 
 - [ ] Install the NSIS package and confirm the publisher/name/version shown by Windows are correct.
 - [ ] Launch from the Start menu and confirm the application opens without a terminal or browser window.
-- [ ] Confirm the first-launch library-folder screen appears.
+- [ ] Confirm first launch shows the Shihab welcome/setup screen before any library view.
 - [ ] Choose a new empty folder under the user's documents directory; confirm setup succeeds.
+- [ ] Confirm completing setup shows the branded Shihab splash, then opens the library.
 - [ ] Close and reopen the app; confirm it remembers that library folder.
 - [ ] Repeat install/uninstall with MSI after NSIS testing.
 
@@ -21,7 +22,8 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 - [ ] Navigate away and reopen the same document. Confirm it opens quickly again.
 - [ ] Scroll through the long document and jump to a distant page. Confirm only nearby pages are mounted/rendered and page positions remain stable.
 - [ ] Repeat with a browser development library and a Windows native library where applicable; confirm startup does not load every PDF Blob.
-- [ ] Confirm page layout, zoom, continuous scrolling and page navigation.
+- [ ] Confirm the reader's minus/plus controls adjust PDF magnification, and mouse-wheel/touchpad scrolling moves through pages without scaling the application.
+- [ ] Confirm Ctrl+wheel, touchscreen pinch and trackpad pinch do not zoom either the WebView or PDF.
 - [ ] Add a highlight, underline, bracket, text annotation and at least two numbered pins.
 - [ ] Save a formatted pin note; close the reader, reopen it and confirm the note persists.
 - [ ] Add a linked pin reference by typing `@` in a numbered pin note. Search, select with keyboard and click the link.
@@ -50,6 +52,7 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 - [ ] Confirm NSIS upgrade over the previous version preserves the library folder.
 - [ ] Confirm uninstall does not delete the user-selected library folder.
 - [ ] Reinstall and confirm the app can reopen the existing library without data migration or loss.
+- [ ] Confirm startup preferences and the Drive sign-in can persist across uninstall/reinstall; use Settings → Developer → Preview onboarding to replay first-run setup without deleting user data.
 
 ## Results
 

@@ -11,7 +11,8 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [x] Optional Google Drive storage is approved; Google sign-in is required only for users who choose that storage mode.
 - [x] No central Shihab user database, mandatory telemetry, paid backend, automatic billing or paid fallback.
 - [ ] Final open-source licence / source publication decision.
-- [ ] Code-signing decision and budget for Windows installers.
+- [x] Add a release-only Azure Artifact Signing workflow that signs the executable before bundling and signs both installers; unsigned release publication is blocked.
+- [ ] Create and verify the publisher signing identity, Azure Artifact Signing certificate profile and GitHub Actions OIDC trust. Signing is not operational until these external credentials exist.
 - [ ] Public website domain and download/support contact.
 - [ ] Final distribution and monetisation policy.
 
@@ -22,7 +23,7 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [x] Range-based PDF opening and virtualized long-document reader.
 - [x] Multi-file PDF selection and sequential bounded import.
 - [x] Native PDF upload now uses raw binary IPC rather than JSON number arrays.
-- [x] Ctrl+wheel zoom is routed to the PDF reader; ordinary scrolling remains unchanged.
+- [x] PDF magnification is controlled by the reader's explicit minus/plus toolbar buttons; browser gesture zoom is disabled.
 - [x] Nested PDF folders and separate nested standalone-note folders.
 - [x] Single-folder membership, Unfiled state, move/rename/delete actions and folder-safe deletion semantics.
 - [x] In-app create/rename/delete folder dialogs; no native browser prompt popups for folder management.
@@ -42,6 +43,8 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [ ] Complete linguistic review and physical RTL layout QA across dialogs, tooltips, reader controls, accessibility labels and error states.
 - [x] First-run screen explains local storage and optional Google Drive storage; local-only users can continue without an account or sign-in.
 - [x] First-run onboarding supports local storage and optional Google Drive connection; no analytics consent question is presented.
+- [x] Completing onboarding shows the branded splash before entering the library; Settings can replay onboarding for testing.
+- [x] No in-app analytics or telemetry. GitHub Releases download counts and repository Insights → Traffic are the only aggregate adoption signals.
 - [x] Desktop development and release builds regenerate the full application icon set from the existing Shihab logo.
 - [ ] Verify the rendered icon in the installer, Start menu shortcut, taskbar and executable properties on Windows.
 - [x] Draft static product website, privacy page, deployment notes and security headers in `website/`.
@@ -53,7 +56,8 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [ ] Install, upgrade, uninstall and reinstall on real Windows 10/11 machines.
 - [ ] Offline startup, WebView2 runtime, display scaling, folder permissions and local persistence.
 - [ ] Import one PDF and multiple PDFs; test large books, progress, failure cleanup and original-file preservation.
-- [ ] Verify Ctrl+mouse-wheel and Ctrl+two-finger trackpad scrolling zoom only the PDF on physical Windows hardware.
+- [ ] Verify reader toolbar zoom buttons adjust the PDF and ordinary mouse-wheel/touchpad scrolling moves through pages without scaling the application.
+- [ ] Verify Ctrl+wheel, trackpad pinch and touchscreen pinch do not scale the application or the PDF.
 - [ ] Verify PDF folder navigation, nested folders, move operations and folder deletion.
 - [ ] Verify standalone-note folder navigation and folder deletion.
 - [ ] Export and restore backups containing nested folders, PDFs, annotations, pins and linked notes.
