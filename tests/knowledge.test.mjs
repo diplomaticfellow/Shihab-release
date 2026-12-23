@@ -6,6 +6,8 @@ import {
   buildKnowledgeIndex,
   createPinReferenceOptions,
   extractHashtags,
+  extractPDFReferenceIds,
+  extractPDFReferenceTargets,
   extractNoteReferenceIds,
   extractPinReferenceIds,
   normalizeTag
@@ -118,4 +120,27 @@ test("editor autocomplete detects the latest @, [[ and # trigger", () => {
   assert.deepEqual(findEditorMention("See @Pin 2 then #Tawheed"), { kind: "tag", query: "Tawheed", start: 16 });
   assert.equal(findEditorMention("C#"), null);
   assert.equal(findEditorMention("contact@example.com"), null);
+});
+
+test("PDF references extract stable IDs and optional page targets", () => {
+  const html = '<p>Read <span data-pdf-ref="file-a" data-pdf-name="Kitab at-Tawhid.pdf" data-pdf-page="14">[[Kitab at-Tawhid.pdf#p=14]]</span> and <span data-pdf-ref="file-b" data-pdf-name="Usul al-Thalatha.pdf">[[Usul al-Thalatha.pdf]]</span>.</p>';
+  assert.deepEqual(extractPDFReferenceTargets(html), [
+    { fileId: "file-a", page: 14 },
+    { fileId: "file-b" }
+  ]);
+  assert.deepEqual(extractPDFReferenceIds(html), ["file-a", "file-b"]);
+});
+
+test("PDF references create separately typed PDF-to-note graph edges", () => {
+  const files = [{ id: "book-a", name: "Kitab at-Tawhid.pdf" }];
+  const notes = [{
+    id: "note-a",
+    title: "Tawheed",
+    content: '<p>Read <span data-pdf-ref="book-a" data-pdf-name="Kitab at-Tawhid.pdf" data-pdf-page="14">[[Kitab at-Tawhid.pdf#p=14]]</span>.</p>',
+    createdAt: 1,
+    updatedAt: 1
+  }];
+  const index = buildKnowledgeIndex(files, {}, {}, notes);
+  const graph = buildKnowledgeGraph(files, {}, {}, index);
+  assert.ok(graph.edges.some(edge => edge.type === "pdf-reference" && edge.source === "note:note-a" && edge.target === "pdf:book-a"));
 });

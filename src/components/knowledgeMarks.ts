@@ -25,7 +25,9 @@ export const PinReferenceMark = Mark.create({
     return {
       pinId: { default: null },
       fileId: { default: null },
-      label: { default: "Linked pin" }
+      label: { default: "Linked pin" },
+      pinNumber: { default: null },
+      fileName: { default: null }
     };
   },
   parseHTML() {
@@ -37,7 +39,36 @@ export const PinReferenceMark = Mark.create({
       "data-pin-ref": pinId,
       "data-pin-file": fileId,
       "data-pin-label": label,
+      "data-pin-number": HTMLAttributes.pinNumber,
+      "data-pin-file-name": HTMLAttributes.fileName,
       class: "knowledge-pin-reference"
+    }), 0];
+  }
+});
+
+
+export const PDFReferenceMark = Mark.create({
+  name: "pdfReference",
+  inclusive: false,
+  addAttributes() {
+    return {
+      pdfId: { default: null },
+      pdfName: { default: "PDF" },
+      page: { default: null },
+      label: { default: "Linked PDF" }
+    };
+  },
+  parseHTML() {
+    return [{ tag: "span[data-pdf-ref]" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    const { pdfId, pdfName, page, label, ...rest } = HTMLAttributes;
+    return ["span", mergeAttributes(rest, {
+      "data-pdf-ref": pdfId,
+      "data-pdf-name": pdfName,
+      "data-pdf-page": page,
+      "data-pdf-label": label,
+      class: "knowledge-pdf-reference"
     }), 0];
   }
 });
@@ -69,7 +100,7 @@ export function decoratePlainHashtags(value: string): string {
   const nodes: Text[] = [];
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
-    if (node.parentElement?.closest("a,code,pre,span[data-study-tag],span[data-pin-ref],span[data-note-ref]")) continue;
+    if (node.parentElement?.closest("a,code,pre,span[data-study-tag],span[data-pin-ref],span[data-note-ref],span[data-pdf-ref]")) continue;
     if (/#\p{L}|#\p{N}/u.test(node.data)) nodes.push(node);
   }
   const pattern = /(?<![\p{L}\p{N}_#])#([\p{L}\p{N}][\p{L}\p{N}\p{M}_/-]*)/gu;
@@ -157,7 +188,7 @@ export function renameHashtagInRichHtml(value: string, fromTag: string, toTag: s
   const nodes: Text[] = [];
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
-    if (node.parentElement?.closest("span[data-study-tag],span[data-pin-ref],span[data-note-ref],code,pre")) continue;
+    if (node.parentElement?.closest("span[data-study-tag],span[data-pin-ref],span[data-note-ref],span[data-pdf-ref],code,pre")) continue;
     if (HASHTAG_PATTERN.test(node.data)) nodes.push(node);
     HASHTAG_PATTERN.lastIndex = 0;
   }
@@ -169,6 +200,28 @@ export function renameHashtagInRichHtml(value: string, fromTag: string, toTag: s
   return document.body.innerHTML;
 }
 
+
+
+export function updatePDFReferenceLabelInRichHtml(value: string, fileId: string, fileName: string): string {
+  if (!value || typeof DOMParser === "undefined") return value;
+  const document = new DOMParser().parseFromString(value, "text/html");
+  document.body.querySelectorAll<HTMLElement>("span[data-pdf-ref]").forEach(element => {
+    if (element.dataset.pdfRef !== fileId) return;
+    const page = Number(element.dataset.pdfPage) || 0;
+    const label = "[[" + fileName + (page > 0 ? "#p=" + page : "") + "]]";
+    element.dataset.pdfName = fileName;
+    element.dataset.pdfLabel = label;
+    element.textContent = label;
+  });
+  document.body.querySelectorAll<HTMLElement>("span[data-pin-ref]").forEach(element => {
+    if (element.dataset.pinFile !== fileId || !element.dataset.pinNumber) return;
+    const label = "[[" + fileName + "#pin=" + element.dataset.pinNumber + "]]";
+    element.dataset.pinFileName = fileName;
+    element.dataset.pinLabel = label;
+    element.textContent = label;
+  });
+  return document.body.innerHTML;
+}
 
 export function updateNoteReferenceLabelInRichHtml(value: string, noteId: string, title: string): string {
   if (!value || typeof DOMParser === "undefined") return value;

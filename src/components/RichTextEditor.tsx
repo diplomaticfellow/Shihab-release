@@ -7,8 +7,8 @@ import {
   Bold, Italic, Underline as UnderlineIcon, Strikethrough, Heading1, Heading2, Heading3, Pilcrow,
   Quote, List, ListOrdered, Highlighter, Undo2, Redo2, Link2, Hash
 } from "lucide-react";
-import { NoteReferenceMark, PinReferenceMark, StudyTagMark, decoratePlainHashtags, plainTextToRichHtml } from "./knowledgeMarks";
-import { normalizeTag, type PinReferenceOption, type TagSummary } from "../utils/knowledge";
+import { NoteReferenceMark, PinReferenceMark, PDFReferenceMark, StudyTagMark, decoratePlainHashtags, plainTextToRichHtml } from "./knowledgeMarks";
+import { normalizeTag, type PDFReferenceOption, type PinReferenceOption, type TagSummary } from "../utils/knowledge";
 import type { NoteReferenceOption } from "../utils/standaloneNotes";
 import { findEditorMention } from "../utils/editorMentions";
 import { translate, type AppLanguage, type TranslationKey } from "../utils/preferences";
@@ -24,10 +24,12 @@ interface Props {
   showToolbar?: boolean;
   pinOptions?: readonly PinReferenceOption[];
   noteOptions?: readonly NoteReferenceOption[];
+  pdfOptions?: readonly PDFReferenceOption[];
   tagOptions?: readonly TagSummary[];
   onOpenTag?: (tag: string) => void;
   onNavigatePinReference?: (pinId: string) => void;
   onNavigateNote?: (noteId: string) => void;
+  onNavigatePDFReference?: (fileId: string, page?: number) => void;
   onEditFinished?: () => void;
 }
 
@@ -47,13 +49,17 @@ function ToolbarButton({ title, active, onClick, children }: {
 
 export function RichTextEditor({
   language = "en", value, editable, onChange, placeholder, className = "", compact = false,
-  showToolbar = true, pinOptions = [], noteOptions = [], tagOptions = [], onOpenTag, onNavigatePinReference, onNavigateNote, onEditFinished
+  showToolbar = true, pinOptions = [], noteOptions = [], pdfOptions = [], tagOptions = [], onOpenTag, onNavigatePinReference, onNavigateNote, onNavigatePDFReference, onEditFinished
 }: Props) {
   const t = (key: TranslationKey) => translate(language, key);
   type MentionKind = "pin" | "note" | "tag";
   type MentionState = { kind: MentionKind; query: string; from: number; to: number };
   type TagOption = TagSummary;
-  type AutocompleteOption = PinReferenceOption | NoteReferenceOption | TagOption;
+  type ReferenceSuggestion =
+    | { kind: "pdf"; option: PDFReferenceOption }
+    | { kind: "pin"; option: PinReferenceOption }
+    | { kind: "note"; option: NoteReferenceOption };
+  type AutocompleteOption = ReferenceSuggestion | PinReferenceOption | TagOption;
 
   const editorRef = useRef<Editor | null>(null);
   const mentionRef = useRef<MentionState | null>(null);
@@ -77,11 +83,22 @@ export function RichTextEditor({
       return pinOptions.filter(option => !rawQuery || option.searchText.normalize("NFKC").toLocaleLowerCase().includes(rawQuery)).slice(0, 10);
     }
     if (mention.kind === "note") {
-      return noteOptions.filter(option => !rawQuery || option.searchText.normalize("NFKC").toLocaleLowerCase().includes(rawQuery)).slice(0, 10);
+      const targetPin = mention.query.match(/#pin=(\d+)$/i)?.[1];
+      const targetPage = mention.query.match(/#p=(\d+)$/i)?.[1];
+      const query = mention.query.replace(/#(?:pin|p)=\d+$/i, "").trim().normalize("NFKC").toLocaleLowerCase();
+      const matches = (searchText: string) => !query || searchText.normalize("NFKC").toLocaleLowerCase().includes(query);
+      const combined: ReferenceSuggestion[] = [
+        ...pdfOptions.filter(option => !targetPin && matches(option.searchText)).map(option => ({ kind: "pdf" as const, option })),
+        ...pinOptions.filter(option => !targetPage && (!targetPin || option.number === Number(targetPin)) && matches(option.searchText))
+          .map(option => ({ kind: "pin" as const, option })),
+        ...noteOptions.filter(option => !targetPin && !targetPage && matches(option.searchText))
+          .map(option => ({ kind: "note" as const, option }))
+      ];
+      return combined.slice(0, 14);
     }
     const query = normalizeTag(mention.query);
     return tagOptions.filter(option => !query || option.normalized.includes(query) || normalizeTag(option.tag).includes(query)).slice(0, 12);
-  }, [mention, pinOptions, noteOptions, tagOptions]);
+  }, [mention, pinOptions, noteOptions, pdfOptions, tagOptions]);
 
   // Tiptap may retain the keyboard callback created when the editor instance
   // was first mounted. Keep its input state current independently of closures.
@@ -123,9 +140,21 @@ export function RichTextEditor({
       text = pin.label;
       mark = { type: "pinReference", attrs: { pinId: pin.id, fileId: pin.fileId, label: pin.label } };
     } else if (kind === "note") {
-      const note = option as NoteReferenceOption;
-      text = note.label;
-      mark = { type: "noteReference", attrs: { noteId: note.id, label: note.label } };
+      const reference = option as ReferenceSuggestion;
+      if (reference.kind === "pdf") {
+        const page = active.query.match(/#p=(\d+)$/i)?.[1];
+        const pdf = reference.option;
+        text = "[[" + pdf.title + (page ? "#p=" + page : "") + "]]";
+        mark = { type: "pdfReference", attrs: { pdfId: pdf.fileId, pdfName: pdf.title, page: page || null, label: text } };
+      } else if (reference.kind === "pin") {
+        const pin = reference.option;
+        text = "[[" + pin.fileName + "#pin=" + pin.number + "]]";
+        mark = { type: "pinReference", attrs: { pinId: pin.id, fileId: pin.fileId, fileName: pin.fileName, pinNumber: String(pin.number), label: text } };
+      } else {
+        const note = reference.option;
+        text = note.label;
+        mark = { type: "noteReference", attrs: { noteId: note.id, label: note.label } };
+      }
     } else {
       const tag = option as TagOption;
       text = "#" + tag.tag;
@@ -149,7 +178,8 @@ export function RichTextEditor({
       Underline,
       StudyTagMark,
       PinReferenceMark,
-      NoteReferenceMark
+      NoteReferenceMark,
+      PDFReferenceMark
     ],
     content: normalizeRichText(value),
     editable,
@@ -213,6 +243,14 @@ export function RichTextEditor({
         if (pinId && onNavigatePinReference) { event.preventDefault(); onNavigatePinReference(pinId); return true; }
         const noteId = target.closest<HTMLElement>("[data-note-ref]")?.dataset.noteRef;
         if (noteId && onNavigateNote) { event.preventDefault(); onNavigateNote(noteId); return true; }
+        const pdfReference = target.closest<HTMLElement>("[data-pdf-ref]");
+        const pdfId = pdfReference?.dataset.pdfRef;
+        if (pdfId && onNavigatePDFReference) {
+          const page = Number(pdfReference?.dataset.pdfPage) || undefined;
+          event.preventDefault();
+          onNavigatePDFReference(pdfId, page);
+          return true;
+        }
         return false;
       }
     },
@@ -268,25 +306,34 @@ export function RichTextEditor({
       </div>}
       <EditorContent editor={editor}/>
       {editable && mention && <div className={"pin-reference-suggestions" + (mention.kind === "tag" ? " tag-reference-suggestions" : "")}
-        role="listbox" aria-label={mention.kind === "pin" ? t("linkNumberedPin") : mention.kind === "note" ? t("linkStandaloneNote") : t("chooseExistingTag")}>
+        role="listbox" aria-label={mention.kind === "pin" ? t("linkNumberedPin") : mention.kind === "note" ? t("linkReferences") : t("chooseExistingTag")}>
         <div className="pin-reference-suggestions-heading">
           {mention.kind === "tag" ? <Hash size={13}/> : <Link2 size={13}/>}
-          {mention.kind === "pin" ? t("linkNumberedPin") : mention.kind === "note" ? t("linkStandaloneNote") : t("chooseExistingTag")}
+          {mention.kind === "pin" ? t("linkNumberedPin") : mention.kind === "note" ? t("linkReferences") : t("chooseExistingTag")}
         </div>
-        {suggestions.map((option, index) => <button type="button" role="option" aria-selected={index === mentionIndex}
-          key={mention.kind === "tag" ? (option as TagOption).normalized : (option as PinReferenceOption | NoteReferenceOption).id}
-          className={index === mentionIndex ? "pin-reference-option active" : "pin-reference-option"}
-          onMouseDown={event => event.preventDefault()}
-          onClick={() => chooseReference(option, mention.kind)}>
-          {mention.kind === "tag" ? (
-            <><strong>#{(option as TagOption).tag}</strong><small>{(option as TagOption).count} {t("existingMentions")}</small></>
-          ) : (
-            <><strong>{mention.kind === "pin" ? (option as PinReferenceOption).label : (option as NoteReferenceOption).title}</strong>
-              <small>{mention.kind === "pin" ? (option as PinReferenceOption).fileName + " · " + t("page") + " " + (option as PinReferenceOption).page : (option as NoteReferenceOption).preview}</small></>
-          )}
-        </button>)}
+        {suggestions.map((item, index) => {
+          const key = mention.kind === "tag" ? (item as TagOption).normalized
+            : mention.kind === "pin" ? (item as PinReferenceOption).id
+            : (item as ReferenceSuggestion).kind + ":" + (item as ReferenceSuggestion).option.id;
+          return <button type="button" role="option" aria-selected={index === mentionIndex}
+            key={key}
+            className={index === mentionIndex ? "pin-reference-option active" : "pin-reference-option"}
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => chooseReference(item, mention.kind)}>
+            {mention.kind === "tag" ? (
+              <><strong>#{(item as TagOption).tag}</strong><small>{(item as TagOption).count} {t("existingMentions")}</small></>
+            ) : mention.kind === "pin" ? (
+              <><strong>{(item as PinReferenceOption).label}</strong><small>{(item as PinReferenceOption).fileName} · {t("page")} {(item as PinReferenceOption).page}</small></>
+            ) : (() => {
+              const ref = item as ReferenceSuggestion;
+              if (ref.kind === "pdf") return <><strong>{ref.option.title}</strong><small>{t("bookLink")}</small></>;
+              if (ref.kind === "pin") return <><strong>{ref.option.fileName} · #{ref.option.number}</strong><small>{ref.option.title} · {t("page")} {ref.option.page}</small></>;
+              return <><strong>{ref.option.title}</strong><small>{ref.option.preview}</small></>;
+            })()}
+          </button>;
+        })}
         {!suggestions.length && <div className="pin-reference-empty">
-          {mention.kind === "pin" ? t("noPinMatches") : mention.kind === "note" ? t("noNoteMatches") : t("noTagMatches")}
+          {mention.kind === "pin" ? t("noPinMatches") : mention.kind === "note" ? t("noReferenceMatches") : t("noTagMatches")}
         </div>}
       </div>}
     </div>

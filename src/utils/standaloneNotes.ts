@@ -83,7 +83,16 @@ export function richHtmlToMarkdown(html: string): string {
       case "LI": return children;
       case "SPAN":
         if (node.hasAttribute("data-note-ref")) return node.dataset.noteLabel || "[[" + children + "]]";
-        if (node.hasAttribute("data-pin-ref")) return children;
+        if (node.hasAttribute("data-pdf-ref")) {
+          const page = Number(node.dataset.pdfPage) || 0;
+          const name = node.dataset.pdfName || children.replace(/^\[\[|\]\]$/g, "");
+          return "[[" + name + (page > 0 ? "#p=" + page : "") + "]]";
+        }
+        if (node.hasAttribute("data-pin-ref")) {
+          const fileName = node.dataset.pinFileName;
+          const number = Number(node.dataset.pinNumber) || 0;
+          return fileName && number > 0 ? "[[" + fileName + "#pin=" + number + "]]" : children;
+        }
         return children;
       default: return children;
     }

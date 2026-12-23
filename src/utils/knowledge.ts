@@ -15,12 +15,16 @@ export interface PinReferenceOption {
   id: string; fileId: string; page: number; number: number; title: string;
   fileName: string; label: string; searchText: string;
 }
+export interface PDFReferenceOption {
+  id: string; fileId: string; title: string; label: string; searchText: string;
+}
+export interface PDFReferenceTarget { fileId: string; page?: number; }
 export type KnowledgeNodeType = "pdf" | "pin" | "text" | "note" | "tag";
 export interface KnowledgeNode {
   id: string; type: KnowledgeNodeType; label: string; subtitle?: string;
   fileId?: string; page?: number; pinId?: string; markId?: string; noteId?: string; tag?: string;
 }
-export interface KnowledgeEdge { id: string; source: string; target: string; type: "contains" | "tag" | "reference"; }
+export interface KnowledgeEdge { id: string; source: string; target: string; type: "contains" | "tag" | "reference" | "pdf-reference"; }
 export interface KnowledgeGraphData { nodes: KnowledgeNode[]; edges: KnowledgeEdge[]; }
 
 export function stripMarkup(value: string): string {
@@ -63,6 +67,44 @@ export function extractPinReferenceIds(htmlOrText: string): string[] {
   const textPattern = /\[\[pin:([^\]|]+)(?:\|[^\]]*)?\]\]/g;
   while ((match = textPattern.exec(htmlOrText || ""))) found.add(match[1]!);
   return Array.from(found);
+}
+
+
+export function createPDFReferenceOptions(
+  files: readonly { id: string; name: string }[]
+): PDFReferenceOption[] {
+  return files.map(file => ({
+    id: file.id,
+    fileId: file.id,
+    title: file.name,
+    label: "[[" + file.name + "]]",
+    searchText: file.name
+  })).sort((a, b) => a.title.localeCompare(b.title));
+}
+
+/** Read stable PDF IDs and optional page targets from editor-generated rich text marks. */
+export function extractPDFReferenceTargets(htmlOrText: string): PDFReferenceTarget[] {
+  const targets = new Map<string, PDFReferenceTarget>();
+  const spanPattern = /<span\b([^>]*)>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = spanPattern.exec(htmlOrText || ""))) {
+    const attrs = match[1] || "";
+    const id = attrs.match(/\bdata-pdf-ref\s*=\s*["']([^"'<>]+)["']/i)?.[1];
+    if (!id) continue;
+    const rawPage = attrs.match(/\bdata-pdf-page\s*=\s*["'](\d+)["']/i)?.[1];
+    const page = rawPage ? Number(rawPage) : undefined;
+    const previous = targets.get(id);
+    targets.set(id, {
+      fileId: id,
+      ...(page && Number.isSafeInteger(page) && page > 0 ? { page } : {}),
+      ...(previous?.page && !page ? { page: previous.page } : {})
+    });
+  }
+  return Array.from(targets.values());
+}
+
+export function extractPDFReferenceIds(htmlOrText: string): string[] {
+  return extractPDFReferenceTargets(htmlOrText).map(target => target.fileId);
 }
 
 export function extractNoteReferenceIds(htmlOrText: string): string[] {
@@ -205,6 +247,15 @@ export function buildKnowledgeGraph(
   }
   // Resolve pin references after all note nodes are registered, so links work
   // regardless of PDF order or the order in which users created their pins.
+  // PDF references use a distinct edge type so users can hide dense book-to-note
+  // relationships without hiding pins, tags or ordinary note backlinks.
+  for (const source of index.sources) {
+    for (const target of extractPDFReferenceTargets(source.content)) {
+      if (files.some(file => file.id === target.fileId)) {
+        addEdge(source.id, "pdf:" + target.fileId, "pdf-reference");
+      }
+    }
+  }
   for (const source of index.sources) {
     for (const targetPinId of extractPinReferenceIds(source.content)) {
       const target = index.sources.find(candidate => candidate.type === "pin" && candidate.pinId === targetPinId);
