@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import JSZip from "jszip";
-import { Cloud, FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, Download, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Hash, Type, MoreVertical, Settings, Network } from "lucide-react";
+import { Cloud, FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, Download, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Hash, Type, MoreVertical, Settings } from "lucide-react";
 import pdfManifest from "./pdf-manifest.json";
 import { PDFReader } from "./components/PDFReader";
 import { RichTextEditor } from "./components/RichTextEditor";
