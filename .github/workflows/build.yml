@@ -1,13 +1,15 @@
 name: Build
-env:
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
 on:
   push:
-    branches: [main]
+    branches: [main, feature/windows-tauri-desktop]
   pull_request:
     branches: [main, feature/knowledge-workspace-foundation]
+
 jobs:
   web-build-and-tests:
     runs-on: ubuntu-latest
@@ -47,7 +49,7 @@ jobs:
           npm run desktop:build -- --bundles nsis,msi
       - uses: actions/upload-artifact@v4
         with:
-          name: study-lab-windows-installers
+          name: shihab-windows-installers
           path: |
             src-tauri/target/release/shihab.exe
             src-tauri/target/release/bundle/nsis/*.exe
