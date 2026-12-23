@@ -88,7 +88,7 @@ const markStorageKey = (path: string) => "study-lab:pdf-marks:v1:" + path;
 const uid = () => crypto.randomUUID();
 const GRAPH_COLOUR_KEY = "study-lab:knowledge-graph-colours:v1";
 const STANDALONE_NOTES_KEY = "study-lab:standalone-notes:v1";
-const DEFAULT_GRAPH_COLOURS: GraphColours = { pdf: "#7294e8", pin: "#e0af68", text: "#9ece6a", note: "#f7768e", tag: "#bb9af7" };
+const DEFAULT_GRAPH_COLOURS: GraphColours = { folder: "#d6a85d", pdf: "#7294e8", pin: "#e0af68", text: "#9ece6a", note: "#f7768e", tag: "#bb9af7" };
 const PDF_FOLDER_STORAGE_KEY = "shihab:pdf-folders:v1";
 const NOTE_FOLDER_STORAGE_KEY = "shihab:note-folders:v1";
 const UNFILED_FOLDER_ID = "__unfiled__";
@@ -1205,8 +1205,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     [files, pinsByFile, marksByFile, notes]
   );
   const knowledgeGraph = useMemo(
-    () => buildKnowledgeGraph(files, pinsByFile, marksByFile, knowledgeIndex),
-    [files, pinsByFile, marksByFile, knowledgeIndex]
+    () => buildKnowledgeGraph(files, pinsByFile, marksByFile, knowledgeIndex, pdfFolderState, noteFolderState),
+    [files, pinsByFile, marksByFile, knowledgeIndex, pdfFolderState, noteFolderState]
   );
   const pinReferenceOptions = useMemo(
     () => createPinReferenceOptions(files, pinsByFile),
@@ -2302,6 +2302,19 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const openKnowledgeNode = (node: KnowledgeNode) => {
     if (node.type === "tag" && node.tag) { openKnowledgeTag(node.tag); return; }
     if (node.type === "note" && node.noteId) { openStandaloneNote(node.noteId); return; }
+    if (node.type === "folder" && node.folderId && node.folderScope) {
+      if (node.folderScope === "pdf") {
+        setMode("library");
+        setSelectedPdfFolderId(node.folderId);
+        setSelectedSource("");
+      } else {
+        setMode("knowledge");
+        setKnowledgeTab("notes");
+        setSelectedNoteFolderId(node.folderId);
+        setSelectedNoteId(null);
+      }
+      return;
+    }
     const file = files.find(item => item.id === node.fileId);
     if (!file) return;
     if (node.type === "pin" && node.pinId) {

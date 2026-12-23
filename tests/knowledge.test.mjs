@@ -10,6 +10,7 @@ import {
   extractPDFReferenceTargets,
   findPDFBacklinks,
   findNoteBacklinks,
+  findConnectedKnowledgeNodeIds,
   extractNoteReferenceIds,
   extractPinReferenceIds,
   normalizeTag
@@ -168,4 +169,41 @@ test("note backlinks are derived from stable note IDs, not displayed note titles
   ];
   const index = buildKnowledgeIndex([], {}, {}, notes);
   assert.deepEqual(findNoteBacklinks(index, "note-a").map(item => item.noteId), ["note-b"]);
+});
+
+test("folder nodes preserve nested hierarchy and connect assigned PDFs and standalone notes", () => {
+  const files = [{ id: "book-a", name: "Kitab at-Tawhid.pdf" }];
+  const notes = [{ id: "note-a", title: "Tawheed", content: "<p>#Tawheed</p>", createdAt: 1, updatedAt: 1 }];
+  const index = buildKnowledgeIndex(files, {}, {}, notes);
+  const pdfFolders = {
+    folders: [
+      { id: "root", name: "Aqeedah", parentId: null },
+      { id: "books", name: "Books", parentId: "root" }
+    ],
+    assignments: { "book-a": "books" }
+  };
+  const noteFolders = {
+    folders: [{ id: "study-notes", name: "Study notes", parentId: null }],
+    assignments: { "note-a": "study-notes" }
+  };
+  const graph = buildKnowledgeGraph(files, {}, {}, index, pdfFolders, noteFolders);
+  assert.ok(graph.nodes.some(node => node.id === "folder:pdf:root" && node.type === "folder"));
+  assert.ok(graph.edges.some(edge => edge.source === "folder:pdf:root" && edge.target === "folder:pdf:books" && edge.type === "contains"));
+  assert.ok(graph.edges.some(edge => edge.source === "folder:pdf:books" && edge.target === "pdf:book-a"));
+  assert.ok(graph.edges.some(edge => edge.source === "folder:note:study-notes" && edge.target === "note:note-a"));
+});
+
+test("hover neighbourhood traversal includes every connected degree, not only one or two hops", () => {
+  const edges = [
+    { id: "a", source: "folder:pdf:root", target: "folder:pdf:child", type: "contains" },
+    { id: "b", source: "folder:pdf:child", target: "pdf:book-a", type: "contains" },
+    { id: "c", source: "pdf:book-a", target: "pin:book-a:pin-a", type: "contains" },
+    { id: "d", source: "pin:book-a:pin-a", target: "tag:tawheed", type: "tag" },
+    { id: "e", source: "tag:tawheed", target: "note:note-a", type: "tag" },
+    { id: "f", source: "note:note-a", target: "pdf:book-b", type: "pdf-reference" }
+  ];
+  assert.deepEqual(
+    [...findConnectedKnowledgeNodeIds("folder:pdf:root", edges)].sort(),
+    ["folder:pdf:root", "folder:pdf:child", "pdf:book-a", "pin:book-a:pin-a", "tag:tawheed", "note:note-a", "pdf:book-b"].sort()
+  );
 });

@@ -30,13 +30,38 @@ export interface KnowledgeBacklink {
   pinId?: string;
   markId?: string;
 }
-export type KnowledgeNodeType = "pdf" | "pin" | "text" | "note" | "tag";
+export type KnowledgeNodeType = "folder" | "pdf" | "pin" | "text" | "note" | "tag";
 export interface KnowledgeNode {
   id: string; type: KnowledgeNodeType; label: string; subtitle?: string;
   fileId?: string; page?: number; pinId?: string; markId?: string; noteId?: string; tag?: string;
+  folderId?: string; folderScope?: "pdf" | "note";
 }
 export interface KnowledgeEdge { id: string; source: string; target: string; type: "contains" | "tag" | "reference" | "pdf-reference"; }
 export interface KnowledgeGraphData { nodes: KnowledgeNode[]; edges: KnowledgeEdge[]; }
+
+export interface KnowledgeGraphFolderCollection {
+  folders: readonly { id: string; name: string; parentId: string | null }[];
+  assignments: Readonly<Record<string, string>>;
+}
+
+export function findConnectedKnowledgeNodeIds(
+  startId: string,
+  edges: readonly KnowledgeEdge[]
+): Set<string> {
+  const connected = new Set<string>([startId]);
+  const frontier = [startId];
+  while (frontier.length) {
+    const current = frontier.pop()!;
+    for (const edge of edges) {
+      const neighbour = edge.source === current ? edge.target : edge.target === current ? edge.source : null;
+      if (neighbour && !connected.has(neighbour)) {
+        connected.add(neighbour);
+        frontier.push(neighbour);
+      }
+    }
+  }
+  return connected;
+}
 
 export function stripMarkup(value: string): string {
   return (value || "")
@@ -251,7 +276,9 @@ export function buildKnowledgeGraph(
   files: readonly { id: string; name: string }[],
   pinsByFile: Readonly<Record<string, readonly StudyPin[]>>,
   marksByFile: Readonly<Record<string, readonly PDFMark[]>>,
-  index: KnowledgeIndex
+  index: KnowledgeIndex,
+  pdfFolders: KnowledgeGraphFolderCollection = { folders: [], assignments: {} },
+  noteFolders: KnowledgeGraphFolderCollection = { folders: [], assignments: {} }
 ): KnowledgeGraphData {
   const nodes: KnowledgeNode[] = [];
   const edges: KnowledgeEdge[] = [];
@@ -266,6 +293,21 @@ export function buildKnowledgeGraph(
     if (!edgeIds.has(id)) { edgeIds.add(id); edges.push({ id, source, target, type }); }
   };
 
+  const addFolderNodes = (collection: KnowledgeGraphFolderCollection, scope: "pdf" | "note") => {
+    for (const folder of collection.folders) {
+      addNode({
+        id: "folder:" + scope + ":" + folder.id,
+        type: "folder",
+        label: folder.name,
+        subtitle: scope === "pdf" ? "PDF folder" : "Note folder",
+        folderId: folder.id,
+        folderScope: scope
+      });
+    }
+  };
+  // Folder nodes are registered first so the visual hierarchy starts with folders.
+  addFolderNodes(pdfFolders, "pdf");
+  addFolderNodes(noteFolders, "note");
   for (const file of files) addNode({ id: "pdf:" + file.id, type: "pdf", label: file.name, fileId: file.id });
   for (const source of index.sources) {
     addNode({
@@ -282,10 +324,28 @@ export function buildKnowledgeGraph(
       addEdge(source.id, tagId, "tag");
     }
   }
-  // Resolve pin references after all note nodes are registered, so links work
-  // regardless of PDF order or the order in which users created their pins.
-  // PDF references use a distinct edge type so users can hide dense book-to-note
-  // relationships without hiding pins, tags or ordinary note backlinks.
+  // Connect folder trees and their contents after all target nodes exist.
+  const connectFolderCollection = (
+    collection: KnowledgeGraphFolderCollection,
+    scope: "pdf" | "note",
+    itemNodeId: (itemId: string) => string
+  ) => {
+    const folderIds = new Set(collection.folders.map(folder => folder.id));
+    for (const folder of collection.folders) {
+      if (folder.parentId && folderIds.has(folder.parentId)) {
+        addEdge("folder:" + scope + ":" + folder.parentId, "folder:" + scope + ":" + folder.id, "contains");
+      }
+    }
+    for (const [itemId, folderId] of Object.entries(collection.assignments)) {
+      if (folderIds.has(folderId)) addEdge("folder:" + scope + ":" + folderId, itemNodeId(itemId), "contains");
+    }
+  };
+  connectFolderCollection(pdfFolders, "pdf", itemId => "pdf:" + itemId);
+  connectFolderCollection(noteFolders, "note", itemId => "note:" + itemId);
+
+  // Resolve pin and PDF references after all note nodes are registered, so links
+  // work regardless of PDF order or the order in which users created their notes.
+  // PDF-to-note relationships remain visible by default and can be manually filtered.
   for (const source of index.sources) {
     for (const target of extractPDFReferenceTargets(source.content)) {
       if (files.some(file => file.id === target.fileId)) {

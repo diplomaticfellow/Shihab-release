@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Minus, Plus, RotateCcw, Search, X } from "lucide-react";
-import type { KnowledgeGraphData, KnowledgeNode, KnowledgeNodeType } from "../utils/knowledge";
+import { findConnectedKnowledgeNodeIds, type KnowledgeGraphData, type KnowledgeNode, type KnowledgeNodeType } from "../utils/knowledge";
 import { layoutKnowledgeGraph, relaxKnowledgeGraph, type GraphPoint } from "../utils/graphLayout";
 import { translate, type AppLanguage, type TranslationKey } from "../utils/preferences";
 
@@ -18,18 +18,18 @@ type GraphInteraction =
   | { kind: "pan"; pointerId: number; start: GraphPoint; camera: Camera; moved: boolean }
   | { kind: "node"; pointerId: number; nodeId: string; start: GraphPoint; origin: GraphPoint; moved: boolean };
 
-const NODE_ORDER: KnowledgeNodeType[] = ["pdf", "pin", "text", "note", "tag"];
+const NODE_ORDER: KnowledgeNodeType[] = ["folder", "pdf", "pin", "text", "note", "tag"];
 const NODE_LABELS: Record<KnowledgeNodeType, string> = {
-  pdf: "PDFs", pin: "Numbered pins", text: "Text snippets", note: "Standalone notes", tag: "Tags"
+  folder: "Folders", pdf: "PDFs", pin: "Numbered pins", text: "Text snippets", note: "Standalone notes", tag: "Tags"
 };
 function graphNodeLabel(language: AppLanguage, type: KnowledgeNodeType): string {
   const keys: Record<KnowledgeNodeType, TranslationKey> = {
-    pdf: "graphTypePdfs", pin: "graphTypePins", text: "graphTypeText", note: "graphTypeNotes", tag: "graphTypeTags"
+    folder: "graphTypeFolders", pdf: "graphTypePdfs", pin: "graphTypePins", text: "graphTypeText", note: "graphTypeNotes", tag: "graphTypeTags"
   };
   return translate(language, keys[type]);
 }
 const DEFAULT_COLOURS: GraphColours = {
-  pdf: "#7294e8", pin: "#e0af68", text: "#9ece6a", note: "#f7768e", tag: "#bb9af7"
+  folder: "#d6a85d", pdf: "#7294e8", pin: "#e0af68", text: "#9ece6a", note: "#f7768e", tag: "#bb9af7"
 };
 const CAMERA_KEY = "study-lab:knowledge-graph-camera:v2";
 const POSITIONS_KEY = "study-lab:knowledge-graph-positions:v2";
@@ -79,8 +79,10 @@ function persistCamera(camera: Camera): void {
   catch (error) { console.warn("Could not persist the knowledge graph camera.", error); }
 }
 function nodeRadius(node: KnowledgeNode, degree: number): number {
-  if (node.type === "pdf") return 13;
-  if (node.type === "tag") return 9 + Math.min(7, degree * .9);
+  // Folder hubs are deliberately the most prominent, followed by PDFs.
+  if (node.type === "folder") return 21;
+  if (node.type === "pdf") return 16;
+  if (node.type === "tag") return 8 + Math.min(6, degree * .65);
   if (node.type === "note") return 9.5;
   if (node.type === "pin") return 8.5;
   return 7.5;
@@ -126,11 +128,9 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
   const [zoomPercent, setZoomPercent] = useState(100);
   const [hovered, setHovered] = useState<HoveredNode | null>(null);
   const [visible, setVisible] = useState<Record<KnowledgeNodeType, boolean>>({
-    pdf: true, pin: true, text: true, note: true, tag: true
+    folder: true, pdf: true, pin: true, text: true, note: true, tag: true
   });
-  const [showPDFNoteEdges, setShowPDFNoteEdges] = useState(false);
-  const [focusNodeId, setFocusNodeId] = useState<string | null>(null);
-  const [focusHops, setFocusHops] = useState<1 | 2>(1);
+  const [showPDFNoteEdges, setShowPDFNoteEdges] = useState(true);
   const [positionsVersion, setPositionsVersion] = useState(0);
 
   const layout = useMemo(() => layoutKnowledgeGraph(data, readPositions()), [data]);
@@ -158,29 +158,12 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
     ),
     [data.edges, visibleIds, showPDFNoteEdges]
   );
-  const focusedNodeIds = useMemo(() => {
-    if (!focusNodeId || !visibleIds.has(focusNodeId)) return new Set<string>();
-    const reached = new Set<string>([focusNodeId]);
-    let frontier = [focusNodeId];
-    for (let depth = 0; depth < focusHops; depth++) {
-      const next: string[] = [];
-      for (const id of frontier) {
-        for (const edge of visibleEdges) {
-          const neighbour = edge.source === id ? edge.target : edge.target === id ? edge.source : null;
-          if (neighbour && !reached.has(neighbour)) {
-            reached.add(neighbour);
-            next.push(neighbour);
-          }
-        }
-      }
-      frontier = next;
-      if (!frontier.length) break;
-    }
-    return reached;
-  }, [focusNodeId, focusHops, visibleIds, visibleEdges]);
-  useEffect(() => {
-    if (focusNodeId && !visibleIds.has(focusNodeId)) setFocusNodeId(null);
-  }, [focusNodeId, visibleIds]);
+  // Hovering a PDF or folder reveals its complete connected component, with
+  // no arbitrary hop limit. Manual graph filters still define visible edges.
+  const hoverFocusIds = useMemo(() => {
+    if (!hovered || (hovered.node.type !== "pdf" && hovered.node.type !== "folder")) return new Set<string>();
+    return findConnectedKnowledgeNodeIds(hovered.node.id, visibleEdges);
+  }, [hovered?.node.id, hovered?.node.type, visibleEdges]);
   const degree = useMemo(() => {
     const counts = new Map<string, number>();
     for (const edge of visibleEdges) {
@@ -243,8 +226,11 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
     context.translate(camera.x, camera.y);
     context.scale(camera.k, camera.k);
 
+    const hasHoverFocus = hoverFocusIds.size > 0;
     const hoverConnectedIds = new Set<string>();
-    if (hoverId) {
+    if (hasHoverFocus) {
+      for (const id of hoverFocusIds) hoverConnectedIds.add(id);
+    } else if (hoverId) {
       hoverConnectedIds.add(hoverId);
       for (const edge of visibleEdges) {
         if (edge.source === hoverId || edge.target === hoverId) {
@@ -272,8 +258,8 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
       context.moveTo(x1, y1);
       context.lineTo(x2, y2);
       const isFocusedEdge = !!hoverId && (edge.source === hoverId || edge.target === hoverId);
-      const insideFocus = !focusNodeId || (focusedNodeIds.has(edge.source) && focusedNodeIds.has(edge.target));
-      context.globalAlpha = insideFocus ? 1 : .12;
+      const insideFocus = !hasHoverFocus || (hoverFocusIds.has(edge.source) && hoverFocusIds.has(edge.target));
+      context.globalAlpha = insideFocus ? 1 : .08;
       context.lineWidth = (isFocusedEdge ? 2.15 : edge.type === "reference" || edge.type === "pdf-reference" ? 1.65 : 1.05) / camera.k;
       context.strokeStyle = isFocusedEdge ? rgba(focusColour, .98)
         : edge.type === "tag" ? rgba("#bb9af7", hoverId ? .17 : .52)
@@ -307,11 +293,11 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
       const colour = nodeColour(node, colours);
       const isHovered = hoverId === node.id;
       const isConnected = hoverConnectedIds.has(node.id);
-      const isInFocus = !focusNodeId || focusedNodeIds.has(node.id);
-      context.globalAlpha = isInFocus ? 1 : .14;
+      const isInFocus = !hasHoverFocus || hoverFocusIds.has(node.id);
+      context.globalAlpha = isInFocus ? 1 : .10;
       const x = point.x, y = point.y;
       const glowRadius = radius * (isHovered ? 3.4 : isConnected ? 3.0 : 2.35);
-      const glowAlpha = hoverId ? (isConnected ? (isHovered ? .78 : .56) : .24) : .17;
+      const glowAlpha = hoverId ? (isConnected ? (isHovered ? .78 : .56) : hasHoverFocus ? .025 : .24) : .17;
       const glow = context.createRadialGradient(x, y, radius * .35, x, y, glowRadius);
       glow.addColorStop(0, rgba(colour, glowAlpha));
       glow.addColorStop(1, rgba(colour, 0));
@@ -346,7 +332,9 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
         context.lineWidth = 1.4 / camera.k;
         context.stroke();
       }
-      const nodeLabelAlpha = hoverId ? (isConnected ? 1 : Math.max(labelAlpha, .68)) : labelAlpha;
+      const nodeLabelAlpha = hasHoverFocus
+        ? (isConnected ? 1 : .08)
+        : hoverId ? (isConnected ? 1 : Math.max(labelAlpha, .68)) : labelAlpha;
       if (nodeLabelAlpha > .015 || isHovered) {
         context.globalAlpha = isHovered ? 1 : nodeLabelAlpha;
         context.font = (isHovered || isConnected ? "600 " : "500 ") + (11 / camera.k) + "px Inter, system-ui, sans-serif";
@@ -354,12 +342,12 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
         context.textBaseline = "top";
         context.fillStyle = isConnected ? "#FFFFFF" : "#F4F4F5";
         context.fillText(shortLabel(node.label, 32), x, y + radius + 7 / camera.k, 176 / camera.k);
-        context.globalAlpha = isInFocus ? 1 : .14;
+        context.globalAlpha = isInFocus ? 1 : .10;
       }
       context.globalAlpha = 1;
     }
     context.restore();
-  }, [data, visibleNodes, visibleEdges, degree, colours, hovered, focusNodeId, focusedNodeIds]);
+  }, [data, visibleNodes, visibleEdges, degree, colours, hovered, hoverFocusIds]);
 
   drawRef.current = draw;
   useEffect(() => { draw(); }, [draw, positionsVersion]);
@@ -567,7 +555,6 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
           <span>{zoomPercent}%</span>
           <button type="button" title={t("zoomIn")} aria-label={t("zoomIn")} onClick={handleZoomIn}><Plus size={15}/></button>
           <button type="button" title={t("fitGraph")} aria-label={t("fitGraph")} onClick={() => fitRef.current()}><Maximize2 size={14}/></button>
-          {focusNodeId && <button type="button" className="graph-focus-clear" onClick={() => setFocusNodeId(null)}>{t("clearGraphFocus")}</button>}
           <button type="button" title={t("resetNodeLayout")} aria-label={t("resetNodeLayout")} onClick={handleResetLayout}><RotateCcw size={14}/></button>
         </div>
       </div>
@@ -593,10 +580,6 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
               <span className="knowledge-graph-tooltip-type">{graphNodeLabel(language, hovered.node.type)}</span>
               <strong>{hovered.node.label}</strong>
               {hovered.node.subtitle && <small>{hovered.node.subtitle}</small>}
-              <div className="graph-focus-actions">
-                <button type="button" onClick={() => { setFocusNodeId(hovered.node.id); setFocusHops(1); }}>{t("focusOneHop")}</button>
-                <button type="button" onClick={() => { setFocusNodeId(hovered.node.id); setFocusHops(2); }}>{t("focusTwoHops")}</button>
-              </div>
             </div>
           )}
           <div className="knowledge-graph-hint">{t("graphHint")}</div>

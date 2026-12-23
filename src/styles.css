@@ -3207,14 +3207,7 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .reader-backlink-item:hover { border-color: var(--blue); }
 .reader-backlink-item span { font-size: 11px; font-weight: 650; }
 .reader-backlink-item small,.reader-backlinks-empty { color: var(--muted); font-size: 9px; }
-.knowledge-graph-tooltip { pointer-events: auto; }
-.graph-focus-actions { display: flex; gap: 5px; margin-top: 4px; }
-.graph-focus-actions button,.graph-focus-clear {
-  min-height: 25px; padding: 4px 7px; border: 1px solid var(--border); border-radius: 6px;
-  background: var(--surface-raised); color: var(--text); font-size: 9px; cursor: pointer;
-}
-.graph-focus-actions button:hover,.graph-focus-clear:hover { border-color: var(--blue); }
-.graph-focus-clear { margin-right: 4px; white-space: nowrap; }
+.knowledge-graph-tooltip { pointer-events: none; }
 .knowledge-graph-legend i.pdf-reference { border-color: #7294e8; border-top-width: 2px; }
 
 /* Stable PDF citations are visually distinct from note and pin references. */
