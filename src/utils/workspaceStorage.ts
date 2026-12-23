@@ -183,6 +183,41 @@ export async function saveLocalPDF(pdf: StoredLocalPDF): Promise<void> {
   }
 }
 
+/**
+ * Rename a PDF's library display name without replacing or reading its Blob bytes.
+ * Both the full record (used by backups) and the metadata index are updated atomically.
+ */
+export async function renameLocalPDF(id: string, name: string): Promise<void> {
+  const db = await openDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([PDF_STORE, PDF_META_STORE], "readwrite");
+      const documents = tx.objectStore(PDF_STORE);
+      const request = documents.get(id);
+      let missing = false;
+      request.onsuccess = () => {
+        const pdf = request.result as StoredLocalPDF | undefined;
+        if (!pdf) {
+          missing = true;
+          tx.abort();
+          return;
+        }
+        const renamed = { ...pdf, name };
+        documents.put(renamed);
+        tx.objectStore(PDF_META_STORE).put(toPDFMetadata(renamed));
+      };
+      request.onerror = () => reject(request.error ?? new Error("Could not read the PDF metadata."));
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("PDF rename failed."));
+      tx.onabort = () => reject(missing
+        ? new Error("This PDF is no longer present in the local library.")
+        : tx.error ?? new Error("PDF rename was cancelled."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
 export async function deleteLocalPDF(id: string): Promise<void> {
   const db = await openDatabase();
   try {

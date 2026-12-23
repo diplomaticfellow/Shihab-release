@@ -350,11 +350,11 @@ fn read_index(root: &Path) -> Result<Vec<LibraryDocument>, String> {
         serde_json::from_str::<Vec<LibraryDocument>>(&raw).unwrap_or_default()
     } else { Vec::new() };
 
-    // Merge indexed entries with per-document metadata so a crash between
-    // writing a book folder and updating library-index.json cannot orphan it.
+    // Per-document metadata is canonical. The aggregate index is a recoverable
+    // snapshot and must never override a newer document.json after a rename.
     let discovered = scan_document_metadata(root)?;
     let mut merged = Vec::new();
-    for document in indexed.into_iter().chain(discovered.into_iter()) {
+    for document in discovered.into_iter().chain(indexed.into_iter()) {
         if safe_id(&document.id).is_err() || drive_sync::is_document_deletion_pending(root, &document.id) { continue; }
         let folder = root.join("documents").join(&document.id);
         if !has_document_pdf(&folder) { continue; }
@@ -699,6 +699,74 @@ fn remove_library_document(root: &Path, id: &str) -> Result<(), String> {
         }
     });
     Ok(())
+}
+
+fn validate_pdf_display_name(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Enter a name for this PDF.".to_string());
+    }
+    if !name.to_lowercase().ends_with(".pdf") {
+        return Err("The library filename must end in .pdf.".to_string());
+    }
+    if name.chars().count() > 184 {
+        return Err("The PDF filename is too long.".to_string());
+    }
+    let base = &name[..name.len() - 4];
+    if base.is_empty()
+        || base.ends_with(' ')
+        || base.ends_with('.')
+        || base.chars().any(|character| {
+            character.is_control() || ['<', '>', ':', '"', '/', '\\\\', '|', '?', '*'].contains(&character)
+        })
+    {
+        return Err("The PDF filename contains characters that Windows does not allow.".to_string());
+    }
+    let device_name = base.split('.').next().unwrap_or(base);
+    if ["CON", "PRN", "AUX", "NUL"].iter().any(|reserved| device_name.eq_ignore_ascii_case(reserved))
+        || (["COM", "LPT"].iter().any(|prefix| {
+            device_name.len() == 4
+                && device_name[..3].eq_ignore_ascii_case(prefix)
+                && matches!(device_name.as_bytes()[3], b'1'..=b'9')
+        }))
+    {
+        return Err("That name is reserved by Windows.".to_string());
+    }
+    Ok(name.to_string())
+}
+
+fn rename_library_document_in_root(root: &Path, id: &str, name: &str) -> Result<LibraryDocument, String> {
+    let id = safe_id(id)?;
+    let name = validate_pdf_display_name(name)?;
+    let folder = root.join("documents").join(id);
+    let metadata_path = folder.join("document.json");
+    if !folder.is_dir() || !metadata_path.is_file() || !has_document_pdf(&folder) {
+        return Err("This PDF is no longer present in the selected library.".to_string());
+    }
+
+    let raw = fs::read_to_string(&metadata_path).map_err(|error| error.to_string())?;
+    let mut document: LibraryDocument = serde_json::from_str(&raw)
+        .map_err(|error| format!("The PDF's library metadata is invalid: {error}"))?;
+    if document.id != id {
+        return Err("The PDF's library metadata does not match its document folder.".to_string());
+    }
+    document.name = name;
+    write_json_safely(&metadata_path, &document)?;
+    // read_index sees the canonical document.json first and repairs the aggregate snapshot.
+    let _ = read_index(root)?;
+    Ok(document)
+}
+
+#[tauri::command]
+async fn rename_library_document(app: AppHandle, id: String, name: String) -> Result<LibraryDocument, String> {
+    let id = safe_id(&id)?.to_string();
+    let name = validate_pdf_display_name(&name)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
+        let root = library_root(&app)?;
+        rename_library_document_in_root(&root, &id, &name)
+    }).await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -1239,6 +1307,7 @@ pub fn run() {
             set_library_root,
             copy_library_to_folder,
             list_library_documents,
+            rename_library_document,
             delete_library_document,
             save_library_document,
             begin_library_document_upload,
@@ -1364,6 +1433,60 @@ mod tests {
         assert_eq!(remaining.len(), 1);
         assert_eq!(remaining[0].id, "doc-456");
         assert!(remove_library_document(root, "../outside").is_err());
+    }
+
+
+    #[test]
+    fn renaming_a_library_pdf_updates_only_its_display_metadata() {
+        let directory = tempdir().expect("temporary directory");
+        let root = directory.path();
+        let folder = root.join("documents").join("doc-rename");
+        fs::create_dir_all(&folder).expect("create document folder");
+        fs::write(folder.join("original.pdf"), b"%PDF-1.7 original").expect("write original PDF");
+        fs::write(folder.join("reading.pdf"), b"%PDF-1.7 reading").expect("write reading PDF");
+        let study = DocumentStudyData {
+            pins: vec![serde_json::json!({"type":"pin","number":1,"noteContent":"Preserve this note"})],
+            marks: vec![serde_json::json!({"type":"underline","page":2})],
+            next_pin_number: 2,
+        };
+        write_json_safely(&folder.join("study.json"), &study).expect("write study data");
+        let original_document = LibraryDocument {
+            id: "doc-rename".into(),
+            name: "Old title.pdf".into(),
+            added_at: 42,
+        };
+        write_json_safely(&folder.join("document.json"), &original_document).expect("write document metadata");
+        write_json_safely(&index_path(root), &vec![original_document]).expect("write library index");
+
+        let renamed = rename_library_document_in_root(root, "doc-rename", "New title.pdf")
+            .expect("rename PDF");
+
+        assert_eq!(renamed.id, "doc-rename");
+        assert_eq!(renamed.name, "New title.pdf");
+        let restored: LibraryDocument = serde_json::from_str(
+            &fs::read_to_string(folder.join("document.json")).expect("read document metadata")
+        ).expect("parse document metadata");
+        assert_eq!(restored.name, "New title.pdf");
+        let index = read_index(root).expect("read updated library index");
+        assert_eq!(index.len(), 1);
+        assert_eq!(index[0].name, "New title.pdf");
+        assert_eq!(fs::read(folder.join("original.pdf")).expect("read original"), b"%PDF-1.7 original");
+        assert_eq!(fs::read(folder.join("reading.pdf")).expect("read reading"), b"%PDF-1.7 reading");
+        let restored_study: DocumentStudyData = serde_json::from_str(
+            &fs::read_to_string(folder.join("study.json")).expect("read study data")
+        ).expect("parse study data");
+        assert_eq!(restored_study.pins.len(), 1);
+        assert_eq!(restored_study.marks.len(), 1);
+        assert_eq!(restored_study.next_pin_number, 2);
+    }
+
+    #[test]
+    fn pdf_display_name_validation_rejects_windows_unsafe_and_reserved_names() {
+        assert_eq!(validate_pdf_display_name("  Book title.pdf  ").unwrap(), "Book title.pdf");
+        assert!(validate_pdf_display_name("Book title").is_err());
+        assert!(validate_pdf_display_name("../outside.pdf").is_err());
+        assert!(validate_pdf_display_name("CON.pdf").is_err());
+        assert!(validate_pdf_display_name("bad?.pdf").is_err());
     }
 
     #[test]

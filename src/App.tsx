@@ -9,19 +9,20 @@ import { RichTextEditor } from "./components/RichTextEditor";
 import { renameHashtagInPlainText, renameHashtagInRichHtml, richHtmlToPlainText, updateNoteReferenceLabelInRichHtml } from "./components/knowledgeMarks";
 import { KnowledgeGraph, type GraphColours } from "./components/KnowledgeGraph";
 import { rasterizePdfForLibrary } from "./utils/pdfRasterizer";
-import { deleteLocalPDF, listLocalPDFMetadata, loadLocalPDF, loadLocalPDFs, loadWorkspace, saveLocalPDF } from "./utils/workspaceStorage";
+import { deleteLocalPDF, listLocalPDFMetadata, loadLocalPDF, loadLocalPDFs, loadWorkspace, renameLocalPDF, saveLocalPDF } from "./utils/workspaceStorage";
 import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } from "./utils/pinNotes";
 import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks";
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
-import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection } from "./utils/nativeLibrary";
+import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection, renameNativeDocument } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import { AppDialog, type AppDialogConfig } from "./components/AppDialog";
 import { useStartupConfig } from "./utils/startupConfig";
 import { sanitizeWindowsDisplayPath } from "./utils/displayPath";
+import { normalizePDFDisplayName } from "./utils/pdfName";
 
 interface PDFEntry {
   id: string;
@@ -68,6 +69,10 @@ interface FolderDialog {
   action: "create" | "rename" | "delete";
   folder: StudyFolder | null;
   parentId: string | null;
+  name: string;
+}
+interface PDFRenameDialog {
+  fileId: string;
   name: string;
 }
 
@@ -306,6 +311,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [sourceError, setSourceError] = useState("");
   const [dialog, setDialog] = useState<PinDialog | null>(null);
   const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null);
+  const [pdfRenameDialog, setPdfRenameDialog] = useState<PDFRenameDialog | null>(null);
+  const [pdfRenameError, setPdfRenameError] = useState("");
+  const [renamingPdf, setRenamingPdf] = useState(false);
   const [appDialog, setAppDialog] = useState<AppDialogConfig | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
   const [draftContent, setDraftContent] = useState("");
@@ -422,11 +430,11 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     const pause = !ready || !libraryRoot || uploading || backupBusy || choosingLibrary
       || ((driveBusy || settingsOpen) && !driveSyncRunning)
       || mode !== "library" || Boolean(selectedSource) || Boolean(selectedNoteId)
-      || folderDialog !== null;
+      || folderDialog !== null || pdfRenameDialog !== null;
     void setNativeDriveSyncPaused(pause).catch(error => {
       console.warn("Could not update background Drive sync scheduling.", error);
     });
-  }, [backupBusy, choosingLibrary, driveBusy, driveSyncRunning, folderDialog, libraryRoot, mode, ready, selectedSource, selectedNoteId, settingsOpen, uploading]);
+  }, [backupBusy, choosingLibrary, driveBusy, driveSyncRunning, folderDialog, libraryRoot, mode, ready, selectedSource, selectedNoteId, settingsOpen, uploading, pdfRenameDialog]);
 
   // All three-dot menus share one portal, one active state and one dismissal
   // policy. Pointer-down inside a trigger is allowed through so its click can
@@ -1405,6 +1413,57 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         }
       }
     });
+  };
+
+  const openRenamePDF = (file: PDFEntry) => {
+    setPdfRenameError("");
+    setPdfRenameDialog({
+      fileId: file.id,
+      name: file.name.replace(/\\.pdf$/i, "")
+    });
+  };
+
+  const commitRenamePDF = async () => {
+    if (!pdfRenameDialog || renamingPdf) return;
+    const normalized = normalizePDFDisplayName(pdfRenameDialog.name);
+    if (!normalized.ok) {
+      setPdfRenameError(
+        normalized.reason === "required" ? t("pdfNameRequired") :
+        normalized.reason === "reserved" ? t("pdfNameReserved") : t("pdfNameInvalid")
+      );
+      return;
+    }
+
+    const file = files.find(item => item.id === pdfRenameDialog.fileId);
+    if (!file) {
+      setPdfRenameDialog(null);
+      return;
+    }
+    if (file.name === normalized.name) {
+      setPdfRenameDialog(null);
+      return;
+    }
+
+    setRenamingPdf(true);
+    setPdfRenameError("");
+    try {
+      if (file.id.startsWith("native:")) {
+        await renameNativeDocument(file.id.slice("native:".length), normalized.name);
+      } else if (file.id.startsWith("local:")) {
+        await renameLocalPDF(file.id.slice("local:".length), normalized.name);
+      } else {
+        throw new Error(t("bundledPdfCannotRename"));
+      }
+      setFiles(current => current.map(item =>
+        item.id === file.id ? { ...item, name: normalized.name } : item
+      ));
+      setUploadStatus(t("pdfRenamed").replace("{name}", normalized.name));
+      setPdfRenameDialog(null);
+    } catch (error) {
+      setPdfRenameError(error instanceof Error ? error.message : t("pdfRenameFailed"));
+    } finally {
+      setRenamingPdf(false);
+    }
   };
 
   const openPinView = (fileId: string, pin: StudyPin) => {
@@ -2705,6 +2764,47 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         </div>
       )}
 
+      {pdfRenameDialog && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={event => {
+          if (event.target === event.currentTarget && !renamingPdf) setPdfRenameDialog(null);
+        }}>
+          <form className="folder-action-dialog" role="dialog" aria-modal="true" aria-labelledby="pdf-rename-heading"
+            onSubmit={event => { event.preventDefault(); void commitRenamePDF(); }}
+            onKeyDown={event => {
+              if (event.key === "Escape" && !renamingPdf) {
+                event.preventDefault();
+                setPdfRenameDialog(null);
+              }
+            }}>
+            <header className="folder-action-header">
+              <div>
+                <span className="note-field-label">{t("pdfLibrary")}</span>
+                <h2 id="pdf-rename-heading">{t("renamePdfTitle")}</h2>
+              </div>
+              <button type="button" className="icon-button" onClick={() => setPdfRenameDialog(null)}
+                disabled={renamingPdf} aria-label={t("close")}><X size={18}/></button>
+            </header>
+            <label className="folder-action-field">
+              <span className="note-field-label">{t("pdfName")}</span>
+              <input autoFocus maxLength={180} value={pdfRenameDialog.name}
+                onChange={event => {
+                  setPdfRenameError("");
+                  setPdfRenameDialog(current => current ? { ...current, name: event.target.value } : current);
+                }}
+                placeholder={t("pdfNamePlaceholder")} dir="auto" disabled={renamingPdf}/>
+            </label>
+            <p className="folder-action-description">{t("pdfNameHint")}</p>
+            {pdfRenameError && <p className="app-dialog-error" role="alert">{pdfRenameError}</p>}
+            <footer className="folder-action-footer">
+              <button type="button" className="quiet-button" onClick={() => setPdfRenameDialog(null)} disabled={renamingPdf}>{t("cancel")}</button>
+              <button type="submit" className="primary-button" disabled={renamingPdf}>
+                <Save size={14}/> {renamingPdf ? t("working") : t("saveChanges")}
+              </button>
+            </footer>
+          </form>
+        </div>
+      )}
+
       {dialog && activePin && (
         <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeDialog(); }}>
           <section className="pin-note-dialog" role="dialog" aria-modal="true" aria-labelledby="pin-note-heading">
@@ -2937,6 +3037,11 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               <button type="button" role="menuitem" onClick={() => { setActiveActionMenu(null); openDocument(activeMenuFile); }}>
                 <BookOpen size={14}/> {t("open")}
               </button>
+              {(activeMenuFile.id.startsWith("native:") || activeMenuFile.id.startsWith("local:")) && (
+                <button type="button" role="menuitem" onClick={() => { setActiveActionMenu(null); openRenamePDF(activeMenuFile); }}>
+                  <Pencil size={14}/> {t("renamePdf")}
+                </button>
+              )}
               <button type="button" role="menuitem" onClick={() => { setActiveActionMenu(null); void exportOriginalPDF(activeMenuFile); }}>
                 <Download size={14}/> {t("exportOriginalPdf")}
               </button>

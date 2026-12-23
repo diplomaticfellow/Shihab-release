@@ -152,6 +152,10 @@ export function listNativeDocuments(): Promise<NativeLibraryDocument[]> {
   return invoke<NativeLibraryDocument[]>("list_library_documents");
 }
 
+export function renameNativeDocument(id: string, name: string): Promise<NativeLibraryDocument> {
+  return invoke<NativeLibraryDocument>("rename_library_document", { id, name });
+}
+
 export function deleteNativeDocument(id: string): Promise<void> {
   return invoke<void>("delete_library_document", { id });
 }
