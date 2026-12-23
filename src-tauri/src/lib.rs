@@ -717,7 +717,7 @@ fn validate_pdf_display_name(name: &str) -> Result<String, String> {
         || base.ends_with(' ')
         || base.ends_with('.')
         || base.chars().any(|character| {
-            character.is_control() || ['<', '>', ':', '"', '/', '\\\\', '|', '?', '*'].contains(&character)
+            character.is_control() || ['<', '>', ':', '"', '/', '\\', '|', '?', '*'].contains(&character)
         })
     {
         return Err("The PDF filename contains characters that Windows does not allow.".to_string());

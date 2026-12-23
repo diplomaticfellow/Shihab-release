@@ -1419,7 +1419,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     setPdfRenameError("");
     setPdfRenameDialog({
       fileId: file.id,
-      name: file.name.replace(/\\.pdf$/i, "")
+      name: file.name.replace(/\.pdf$/i, "")
     });
   };
 
