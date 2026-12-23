@@ -1261,6 +1261,13 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     persistNativeStudy(fileId, nextPins, marksByFile[fileId] ?? []);
   };
 
+  const updatePin = (fileId: string, pinId: string, patch: Partial<StudyPin>) => {
+    const currentPins = pinsByFile[fileId] ?? [];
+    savePins(fileId, currentPins.map(pin => pin.id === pinId
+      ? { ...pin, ...patch, updatedAt: Date.now() }
+      : pin));
+  };
+
   useEffect(() => {
     if (mode !== "study" || !selectedFile || pdfSources[selectedFile.id]) {
       if (!selectedFile || pdfSources[selectedFile.id]) setPreparingSource(false);
@@ -2636,6 +2643,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           <div className="reader-preparing reader-preparing-error"><strong>{t("couldNotOpenPdf")}</strong><span>{sourceError}</span><button type="button" onClick={() => setMode("library")}>{t("readerBackToLibrary")}</button></div>
         ) : pdfSources[selectedFile.id] ? (
           <PDFReader
+            key={selectedFile.id}
             language={language}
             title={selectedFile.name}
             pdfSource={pdfSources[selectedFile.id]!}
@@ -2646,6 +2654,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             isAddingPin={isAddingPin}
             onToggleAddPin={() => setIsAddingPin(value => !value)}
             onPlacePin={placePin}
+            onUpdatePin={(id, patch) => updatePin(selectedFile.id, id, patch)}
+            onRestoreDocumentState={(nextPins, nextMarks) => saveDocumentStudy(selectedFile.id, nextPins, nextMarks)}
             onOpenPin={pin => openPinView(selectedFile.id, pin)}
             marks={selectedMarks}
             onAddMark={mark => addMark(selectedFile.id, mark)}

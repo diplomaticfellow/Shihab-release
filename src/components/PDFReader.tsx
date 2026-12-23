@@ -3,10 +3,11 @@ import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist/types/src/displa
 import {
   ArrowLeft, MapPin, Minus, Plus, MousePointer, Highlighter, Underline, Brackets, Grip,
   Square, Check, ArrowRight, Star, Type, ImagePlus, Crop, Trash2, X, Save,
-  Download, PanelLeft, Lock, Unlock, Bold, Italic, Quote, AlignLeft, AlignCenter, AlignRight, Keyboard, Palette
+  Download, PanelLeft, Lock, Unlock, Bold, Italic, Quote, AlignLeft, AlignCenter, AlignRight, Keyboard, Palette, Undo2, Redo2
 } from "lucide-react";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import type { StudyPin } from "../utils/pinNotes";
+import { createPDFEditHistory, recordPDFEdit, undoPDFEdit, redoPDFEdit } from "../utils/pdfEditHistory";
 import { translate, type AppLanguage, type TranslationKey } from "../utils/preferences";
 import type { PDFMark, PDFMarkSymbol } from "../utils/pdfMarks";
 import type { PDFAnnotation } from "./pdfTypes";
@@ -25,6 +26,7 @@ type MarkTool = "select" | "highlight" | "underline" | "bracket" | "area" | PDFM
 type NewPDFMark = Omit<PDFMark, "id" | "createdAt" | "updatedAt">;
 type Handle = "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw";
 type Interaction = { id: string; mode: "move" | "resize"; handle?: Handle; start: { x: number; y: number }; initial: PDFMark };
+type PinInteraction = { pin: StudyPin; start: { x: number; y: number }; moved: boolean };
 type RevisionFilter = "tick" | "memorise" | "square" | "arrow" | "optional-arrow" | "star";
 interface ZoomAnchor {
   fromZoom: number;
@@ -75,7 +77,9 @@ interface Props {
   isAddingPin: boolean;
   onToggleAddPin: () => void;
   onPlacePin: (page: number, x: number, y: number) => void;
+  onUpdatePin: (id: string, patch: Partial<StudyPin>) => void;
   onOpenPin: (pin: StudyPin) => void;
+  onRestoreDocumentState: (pins: StudyPin[], marks: PDFMark[]) => void;
   marks: PDFMark[];
   onAddMark: (mark: NewPDFMark) => string;
   onUpdateMark: (id: string, patch: Partial<PDFMark>) => void;
@@ -236,6 +240,7 @@ interface PageSurfaceProps {
   onSelectMark: (id: string | null) => void;
   onTextMarkPlaced: () => void;
   onPlacePin: (page: number, x: number, y: number) => void;
+  onUpdatePin: (id: string, patch: Partial<StudyPin>) => void;
   onOpenPin: (pin: StudyPin) => void;
   onAddMark: (mark: NewPDFMark) => string;
   onUpdateMark: (id: string, patch: Partial<PDFMark>) => void;
@@ -249,17 +254,20 @@ interface PageSurfaceProps {
 
 function PageSurface({
   language, document, onPageSize, pageNumber, width, height, zoom, scrollRoot, pins, marks, activeTool, activeColor,
-  starCount, isAddingPin, selectedMarkId, onSelectMark, onTextMarkPlaced, onPlacePin, onOpenPin, onAddMark, onUpdateMark, pinOptions, noteOptions, tagOptions, onOpenTag, onNavigatePinReference, onNavigateNote
+  starCount, isAddingPin, selectedMarkId, onSelectMark, onTextMarkPlaced, onPlacePin, onUpdatePin, onOpenPin, onAddMark, onUpdateMark, pinOptions, noteOptions, tagOptions, onOpenTag, onNavigatePinReference, onNavigateNote
 }: PageSurfaceProps) {
   const t = (key: TranslationKey) => translate(language, key);
   const frameRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const interactionRef = useRef<Interaction | null>(null);
+  const pinInteractionRef = useRef<PinInteraction | null>(null);
+  const skipPinClickRef = useRef<{ id: string; at: number } | null>(null);
   const [nearViewport, setNearViewport] = useState(false);
   const [page, setPage] = useState<PDFPageProxy | null>(null);
   const [drawStart, setDrawStart] = useState<{ x: number; y: number } | null>(null);
   const [drawPoint, setDrawPoint] = useState<{ x: number; y: number } | null>(null);
   const [interactionPreview, setInteractionPreview] = useState<PDFMark | null>(null);
+  const [pinPreview, setPinPreview] = useState<StudyPin | null>(null);
   const [focusNewText, setFocusNewText] = useState(false);
   const [editingTextMarkId, setEditingTextMarkId] = useState<string | null>(null);
 
@@ -374,6 +382,14 @@ function PageSurface({
     frameRef.current?.setPointerCapture(event.pointerId);
   };
 
+  const handlePinPointerDown = (event: React.PointerEvent<HTMLButtonElement>, pin: StudyPin) => {
+    if (activeTool !== "select" || isAddingPin) return;
+    event.stopPropagation();
+    onSelectMark(null);
+    pinInteractionRef.current = { pin, start: pointFromEvent(event), moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (isAddingPin || (event.target as HTMLElement).closest("[data-reader-marker],[data-reader-pin]")) return;
     if (activeTool === "select") {
@@ -388,6 +404,20 @@ function PageSurface({
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const point = pointFromEvent(event);
+    if (pinInteractionRef.current) {
+      const active = pinInteractionRef.current;
+      const dx = point.x - active.start.x;
+      const dy = point.y - active.start.y;
+      if (!active.moved && Math.hypot(dx, dy) > .003) active.moved = true;
+      if (active.moved) {
+        setPinPreview({
+          ...active.pin,
+          x: clampMarkPoint(active.pin.x + dx),
+          y: clampMarkPoint(active.pin.y + dy)
+        });
+      }
+      return;
+    }
     if (interactionRef.current) {
       const active = interactionRef.current;
       const dx = point.x - active.start.x;
@@ -400,6 +430,21 @@ function PageSurface({
 
   const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
     const point = pointFromEvent(event);
+    if (pinInteractionRef.current) {
+      const active = pinInteractionRef.current;
+      pinInteractionRef.current = null;
+      if (active.moved) {
+        const dx = point.x - active.start.x;
+        const dy = point.y - active.start.y;
+        onUpdatePin(active.pin.id, {
+          x: clampMarkPoint(active.pin.x + dx),
+          y: clampMarkPoint(active.pin.y + dy)
+        });
+        skipPinClickRef.current = { id: active.pin.id, at: Date.now() };
+      }
+      setPinPreview(null);
+      return;
+    }
     if (interactionRef.current) {
       const active = interactionRef.current;
       const dx = point.x - active.start.x;
@@ -449,6 +494,8 @@ function PageSurface({
 
   const cancelPointerInteraction = () => {
     interactionRef.current = null;
+    pinInteractionRef.current = null;
+    setPinPreview(null);
     setInteractionPreview(null);
     setDrawStart(null);
     setDrawPoint(null);
@@ -561,17 +608,30 @@ function PageSurface({
         }}/>}
       </div>
       <div className="reader-pin-layer" style={{ width, height }}>
-        {pins.map(pin => <button key={pin.id} type="button" data-reader-pin data-reader-marker className="reader-pin"
-          style={{ left: pin.x * 100 + "%", top: pin.y * 100 + "%" }}
-          onClick={event => { event.stopPropagation(); onOpenPin(pin); }}
-          aria-label={t("openNoteForPin").replace("{number}", String(pin.number))} title={t("pinOpenNote").replace("{number}", String(pin.number))}>{pin.number}</button>)}
+        {pins.map(originalPin => {
+          const pin = pinPreview?.id === originalPin.id ? pinPreview : originalPin;
+          return <button key={pin.id} type="button" data-reader-pin data-reader-marker className="reader-pin"
+            style={{ left: pin.x * 100 + "%", top: pin.y * 100 + "%" }}
+            onPointerDown={event => handlePinPointerDown(event, originalPin)}
+            onClick={event => {
+              event.stopPropagation();
+              const skipped = skipPinClickRef.current;
+              if (skipped?.id === pin.id && Date.now() - skipped.at < 500) {
+                skipPinClickRef.current = null;
+                return;
+              }
+              onOpenPin(pin);
+            }}
+            aria-label={t("openNoteForPin").replace("{number}", String(pin.number))}
+            title={t("pinOpenNote").replace("{number}", String(pin.number))}>{pin.number}</button>;
+        })}
       </div>
     </div>
   );
 }
 
 export function PDFReader({
-  language, title, pdfSource, pageNumber, initialMarkId = null, onPageChange, pins, isAddingPin, onToggleAddPin, onPlacePin, onOpenPin,
+  language, title, pdfSource, pageNumber, initialMarkId = null, onPageChange, pins, isAddingPin, onToggleAddPin, onPlacePin, onUpdatePin, onOpenPin, onRestoreDocumentState,
   marks, onAddMark, onUpdateMark, onDeleteMark, onDeleteAllMarks, onBack, pinOptions = [], noteOptions = [], tagOptions = [], onOpenTag, onNavigatePinReference, onNavigateNote
 }: Props) {
   const t = (key: TranslationKey) => translate(language, key);
@@ -595,6 +655,26 @@ export function PDFReader({
   const [revisionFilter, setRevisionFilter] = useState<RevisionFilter>("tick");
   const [exporting, setExporting] = useState(false);
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
+  const editHistoryRef = useRef(createPDFEditHistory<StudyPin, PDFMark>());
+  const [historyAvailability, setHistoryAvailability] = useState({ canUndo: false, canRedo: false });
+  const refreshHistoryAvailability = useCallback(() => {
+    const history = editHistoryRef.current;
+    setHistoryAvailability({ canUndo: history.past.length > 0, canRedo: history.future.length > 0 });
+  }, []);
+  const undoEdit = useCallback(() => {
+    const snapshot = undoPDFEdit(editHistoryRef.current);
+    if (!snapshot) return;
+    onRestoreDocumentState(snapshot.pins, snapshot.marks);
+    setSelectedMarkId(null);
+    refreshHistoryAvailability();
+  }, [onRestoreDocumentState, refreshHistoryAvailability]);
+  const redoEdit = useCallback(() => {
+    const snapshot = redoPDFEdit(editHistoryRef.current);
+    if (!snapshot) return;
+    onRestoreDocumentState(snapshot.pins, snapshot.marks);
+    setSelectedMarkId(null);
+    refreshHistoryAvailability();
+  }, [onRestoreDocumentState, refreshHistoryAvailability]);
   const [appDialog, setAppDialog] = useState<AppDialogConfig | null>(null);
   const updatePageSize = useCallback((targetPage: number, size: { width: number; height: number }) => {
     setPageSizes(current => {
@@ -609,6 +689,11 @@ export function PDFReader({
   }, []);
 
   useEffect(() => { setSelectedMarkId(initialMarkId); }, [initialMarkId]);
+
+  useEffect(() => {
+    recordPDFEdit(editHistoryRef.current, { pins, marks });
+    refreshHistoryAvailability();
+  }, [pins, marks, refreshHistoryAvailability]);
 
   useEffect(() => {
     let cancelled = false;
@@ -813,7 +898,23 @@ export function PDFReader({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (isEditableTarget(event.target) || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+      if (event.repeat || event.altKey) return;
+      const editable = isEditableTarget(event.target);
+      if ((event.ctrlKey || event.metaKey) && !editable) {
+        const key = event.key.toLowerCase();
+        if (key === "z") {
+          event.preventDefault();
+          if (event.shiftKey) redoEdit();
+          else undoEdit();
+          return;
+        }
+        if (key === "y") {
+          event.preventDefault();
+          redoEdit();
+          return;
+        }
+      }
+      if (editable || event.ctrlKey || event.metaKey) return;
 
       if (event.key === "Delete" || event.key === "Backspace") {
         if (!selectedMarkId || !marks.some(mark => mark.id === selectedMarkId)) return;
@@ -843,10 +944,16 @@ export function PDFReader({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeTool, isAddingPin, marks, onDeleteMark, onToggleAddPin, selectedMarkId, showShortcutHelp]);
+  }, [activeTool, isAddingPin, marks, onDeleteMark, onToggleAddPin, selectedMarkId, showShortcutHelp, undoEdit, redoEdit]);
 
   const pageMarks = marks.filter(mark => mark.page === pageNumber);
   const selectedMark = marks.find(mark => mark.id === selectedMarkId) ?? null;
+  const chooseAnnotationColor = (color: string) => {
+    setActiveColor(color);
+    if (selectedMark && selectedMark.type !== "text" && selectedMark.type !== "image") {
+      onUpdateMark(selectedMark.id, { color });
+    }
+  };
 
   const revisionPages = useMemo(() => {
     const grouped = new Map<number, PDFMark[]>();
@@ -936,6 +1043,10 @@ export function PDFReader({
           <span className="reader-zoom">{Math.round(zoom * 100)}%</span>
           <button type="button" onClick={() => adjustZoom(.1)} disabled={zoom >= 4} title={t("zoomIn")}><Plus size={16}/></button>
           <button type="button" onClick={() => void exportMarks()} disabled={exporting || loading || !marks.length} title={t("exportAnnotatedPdf")}><Download size={15}/></button>
+          <button type="button" className="reader-history-button" onClick={undoEdit} disabled={!historyAvailability.canUndo}
+            title={t("undo") + " (Ctrl+Z)"} aria-label={t("undo")}><Undo2 size={16}/></button>
+          <button type="button" className="reader-history-button" onClick={redoEdit} disabled={!historyAvailability.canRedo}
+            title={t("redo") + " (Ctrl+Y / Ctrl+Shift+Z)"} aria-label={t("redo")}><Redo2 size={16}/></button>
           <button type="button" className={showRevisionGuide ? "revision-toggle active" : "revision-toggle"} onClick={() => setShowRevisionGuide(value => !value)} title={t("showHideRevisionGuide")}><PanelLeft size={15}/><span>{t("revisionGuide")}</span></button>
           <button type="button" className={isAddingPin ? "add-pin-button active" : "add-pin-button"} onClick={onToggleAddPin}><MapPin size={15}/>{isAddingPin ? t("clickPageToPlacePin") : t("addNumberedPin")}</button>
         </div>
@@ -1009,7 +1120,7 @@ export function PDFReader({
         <div className="annotation-colors" aria-label={t("annotationColour")}>
           {COLORS.map(color => <button key={color} type="button" aria-label={"Choose " + color + " annotation colour"}
             className={activeColor === color ? "annotation-color active" : "annotation-color"}
-            style={{ background: color }} onClick={() => setActiveColor(color)}/>)}
+            style={{ background: color }} onClick={() => chooseAnnotationColor(color)}/>)}
         </div>
       </div>
 
@@ -1066,7 +1177,7 @@ export function PDFReader({
                     pins={pins.filter(pin => pin.page === currentPage)} marks={marks.filter(mark => mark.page === currentPage)}
                     activeTool={activeTool} activeColor={activeColor} starCount={starCount} isAddingPin={isAddingPin}
                     selectedMarkId={selectedMarkId} onSelectMark={setSelectedMarkId} onTextMarkPlaced={() => setActiveTool("select")} onPlacePin={onPlacePin}
-                    onOpenPin={onOpenPin} onAddMark={onAddMark} onUpdateMark={onUpdateMark}
+                    onUpdatePin={onUpdatePin} onOpenPin={onOpenPin} onAddMark={onAddMark} onUpdateMark={onUpdateMark}
                     pinOptions={pinOptions} noteOptions={noteOptions} tagOptions={tagOptions} onOpenTag={onOpenTag} onNavigatePinReference={onNavigatePinReference} onNavigateNote={onNavigateNote}/>
                 </div>;
               })}
