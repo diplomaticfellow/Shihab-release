@@ -72,5 +72,6 @@ test("release workflows use Node 24 actions and the built-in GitHub CLI", () => 
   assert.match(release, /"release", "create"/);
   assert.match(release, /"--verify-tag"/);
   assert.match(release, /"--draft"/);
+  assert.match(release, /persist-credentials: false/);
   assert.doesNotMatch(release, /softprops\/action-gh-release/);
 });
