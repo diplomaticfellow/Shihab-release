@@ -58,3 +58,11 @@ jobs:
             src-tauri/target/release/bundle/msi/*.msi
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload the generated Rust dependency lockfile
+        uses: actions/upload-artifact@v7
+        with:
+          name: shihab-cargo-lockfile
+          path: src-tauri/Cargo.lock
+          if-no-files-found: error
+          retention-days: 7
