@@ -3,7 +3,7 @@ import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist/types/src/displa
 import {
   ArrowLeft, MapPin, Minus, Plus, MousePointer, Highlighter, Underline, Brackets, Grip,
   Square, Check, ArrowRight, Star, Type, ImagePlus, Crop, Trash2, X, Save,
-  Download, PanelLeft, Lock, Unlock, Bold, Italic, Quote, AlignLeft, AlignCenter, AlignRight, Keyboard, Palette, Undo2, Redo2
+  Download, PanelLeft, Lock, Unlock, Bold, Italic, Quote, AlignLeft, AlignCenter, AlignRight, Keyboard, Palette, Undo2, Redo2, Network
 } from "lucide-react";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import type { StudyPin } from "../utils/pinNotes";
@@ -19,7 +19,7 @@ import { readPDFRangeSourceBlob, type PDFRangeSource } from "../utils/pdfRangeSo
 import { RichTextEditor } from "./RichTextEditor";
 import { AppDialog, type AppDialogConfig } from "./AppDialog";
 import { plainTextToRichHtml, richHtmlToPlainText } from "./knowledgeMarks";
-import type { PinReferenceOption, TagSummary } from "../utils/knowledge";
+import type { KnowledgeBacklink, PDFReferenceOption, PinReferenceOption, TagSummary } from "../utils/knowledge";
 import type { NoteReferenceOption } from "../utils/standaloneNotes";
 
 type MarkTool = "select" | "highlight" | "underline" | "bracket" | "area" | PDFMarkSymbol | "text";
@@ -86,12 +86,16 @@ interface Props {
   onDeleteMark: (id: string) => void;
   onDeleteAllMarks: () => void;
   onBack: () => void;
+  backlinks?: readonly KnowledgeBacklink[];
+  onOpenBacklink?: (backlink: KnowledgeBacklink) => void;
   pinOptions?: readonly PinReferenceOption[];
   noteOptions?: readonly NoteReferenceOption[];
+  pdfOptions?: readonly PDFReferenceOption[];
   tagOptions?: readonly TagSummary[];
   onOpenTag?: (tag: string) => void;
   onNavigatePinReference?: (pinId: string) => void;
   onNavigateNote?: (noteId: string) => void;
+  onNavigatePDFReference?: (fileId: string, page?: number) => void;
 }
 
 const MARK_TOOL_TRANSLATION_KEYS: Record<MarkTool, TranslationKey> = {
@@ -246,15 +250,17 @@ interface PageSurfaceProps {
   onUpdateMark: (id: string, patch: Partial<PDFMark>) => void;
   pinOptions: readonly PinReferenceOption[];
   noteOptions: readonly NoteReferenceOption[];
+  pdfOptions: readonly PDFReferenceOption[];
   tagOptions: readonly TagSummary[];
   onOpenTag?: (tag: string) => void;
   onNavigatePinReference?: (pinId: string) => void;
   onNavigateNote?: (noteId: string) => void;
+  onNavigatePDFReference?: (fileId: string, page?: number) => void;
 }
 
 function PageSurface({
   language, document, onPageSize, pageNumber, width, height, zoom, scrollRoot, pins, marks, activeTool, activeColor,
-  starCount, isAddingPin, selectedMarkId, onSelectMark, onTextMarkPlaced, onPlacePin, onUpdatePin, onOpenPin, onAddMark, onUpdateMark, pinOptions, noteOptions, tagOptions, onOpenTag, onNavigatePinReference, onNavigateNote
+  starCount, isAddingPin, selectedMarkId, onSelectMark, onTextMarkPlaced, onPlacePin, onUpdatePin, onOpenPin, onAddMark, onUpdateMark, pinOptions, noteOptions, pdfOptions, tagOptions, onOpenTag, onNavigatePinReference, onNavigateNote, onNavigatePDFReference
 }: PageSurfaceProps) {
   const t = (key: TranslationKey) => translate(language, key);
   const frameRef = useRef<HTMLDivElement | null>(null);
@@ -579,7 +585,7 @@ function PageSurface({
                 value={typeof mark.textHtml === "string" ? mark.textHtml : plainTextToRichHtml(mark.text || "")}
                 editable={selected && editingTextMarkId === mark.id && activeTool === "select" && !mark.locked}
                 compact showToolbar={false} placeholder={t("writeYourNote")}
-                pinOptions={pinOptions} noteOptions={noteOptions} tagOptions={tagOptions} onOpenTag={onOpenTag} onNavigatePinReference={onNavigatePinReference} onNavigateNote={onNavigateNote}
+                pinOptions={pinOptions} noteOptions={noteOptions} pdfOptions={pdfOptions} tagOptions={tagOptions} onOpenTag={onOpenTag} onNavigatePinReference={onNavigatePinReference} onNavigateNote={onNavigateNote} onNavigatePDFReference={onNavigatePDFReference}
                 onChange={html => onUpdateMark(mark.id, { textHtml: html, text: richHtmlToPlainText(html) })}
                 onEditFinished={() => setEditingTextMarkId(null)}
               />
@@ -632,7 +638,8 @@ function PageSurface({
 
 export function PDFReader({
   language, title, pdfSource, pageNumber, initialMarkId = null, onPageChange, pins, isAddingPin, onToggleAddPin, onPlacePin, onUpdatePin, onOpenPin, onRestoreDocumentState,
-  marks, onAddMark, onUpdateMark, onDeleteMark, onDeleteAllMarks, onBack, pinOptions = [], noteOptions = [], tagOptions = [], onOpenTag, onNavigatePinReference, onNavigateNote
+  marks, onAddMark, onUpdateMark, onDeleteMark, onDeleteAllMarks, onBack, backlinks = [], onOpenBacklink,
+  pinOptions = [], noteOptions = [], pdfOptions = [], tagOptions = [], onOpenTag, onNavigatePinReference, onNavigateNote, onNavigatePDFReference
 }: Props) {
   const t = (key: TranslationKey) => translate(language, key);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -652,6 +659,7 @@ export function PDFReader({
   const [starCount, setStarCount] = useState(1);
   const [selectedMarkId, setSelectedMarkId] = useState<string | null>(initialMarkId);
   const [showRevisionGuide, setShowRevisionGuide] = useState(false);
+  const [showBacklinks, setShowBacklinks] = useState(false);
   const [revisionFilter, setRevisionFilter] = useState<RevisionFilter>("tick");
   const [exporting, setExporting] = useState(false);
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
@@ -1047,10 +1055,30 @@ export function PDFReader({
             title={t("undo") + " (Ctrl+Z)"} aria-label={t("undo")}><Undo2 size={16}/></button>
           <button type="button" className="reader-history-button" onClick={redoEdit} disabled={!historyAvailability.canRedo}
             title={t("redo") + " (Ctrl+Y / Ctrl+Shift+Z)"} aria-label={t("redo")}><Redo2 size={16}/></button>
+          <button type="button" className={showBacklinks ? "reader-history-button active" : "reader-history-button"}
+            onClick={() => setShowBacklinks(value => !value)} aria-expanded={showBacklinks}
+            title={t("backlinks")}><Network size={15}/></button>
           <button type="button" className={showRevisionGuide ? "revision-toggle active" : "revision-toggle"} onClick={() => setShowRevisionGuide(value => !value)} title={t("showHideRevisionGuide")}><PanelLeft size={15}/><span>{t("revisionGuide")}</span></button>
           <button type="button" className={isAddingPin ? "add-pin-button active" : "add-pin-button"} onClick={onToggleAddPin}><MapPin size={15}/>{isAddingPin ? t("clickPageToPlacePin") : t("addNumberedPin")}</button>
         </div>
       </header>
+
+      {showBacklinks && (
+        <aside className="reader-backlinks-drawer">
+          <div className="reader-backlinks-heading">
+            <strong>{t("referencedByNotes").replace("{count}", String(backlinks.length))}</strong>
+            <button type="button" className="icon-button" onClick={() => setShowBacklinks(false)} aria-label={t("close")}><X size={15}/></button>
+          </div>
+          {backlinks.length ? backlinks.map(backlink => (
+            <button key={backlink.id} type="button" className="reader-backlink-item" onClick={() => {
+              setShowBacklinks(false);
+              onOpenBacklink?.(backlink);
+            }}>
+              <span>{backlink.title}</span><small>{backlink.description}</small>
+            </button>
+          )) : <p className="reader-backlinks-empty">{t("noBacklinks")}</p>}
+        </aside>
+      )}
 
       <div className="annotation-toolbar">
         <div className="annotation-tool-buttons">
@@ -1178,7 +1206,9 @@ export function PDFReader({
                     activeTool={activeTool} activeColor={activeColor} starCount={starCount} isAddingPin={isAddingPin}
                     selectedMarkId={selectedMarkId} onSelectMark={setSelectedMarkId} onTextMarkPlaced={() => setActiveTool("select")} onPlacePin={onPlacePin}
                     onUpdatePin={onUpdatePin} onOpenPin={onOpenPin} onAddMark={onAddMark} onUpdateMark={onUpdateMark}
-                    pinOptions={pinOptions} noteOptions={noteOptions} tagOptions={tagOptions} onOpenTag={onOpenTag} onNavigatePinReference={onNavigatePinReference} onNavigateNote={onNavigateNote}/>
+                    pinOptions={pinOptions} noteOptions={noteOptions} pdfOptions={pdfOptions} tagOptions={tagOptions}
+                    onOpenTag={onOpenTag} onNavigatePinReference={onNavigatePinReference} onNavigateNote={onNavigateNote}
+                    onNavigatePDFReference={onNavigatePDFReference}/>
                 </div>;
               })}
               <div className="reader-virtual-spacer" style={{ height: Math.max(0, pageLayout.totalHeight - (pageLayout.offsets[pageWindow.end] ?? pageLayout.totalHeight)) }} aria-hidden="true"/>
