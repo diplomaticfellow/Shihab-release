@@ -8,6 +8,8 @@ import {
   extractHashtags,
   extractPDFReferenceIds,
   extractPDFReferenceTargets,
+  findPDFBacklinks,
+  findNoteBacklinks,
   extractNoteReferenceIds,
   extractPinReferenceIds,
   normalizeTag
@@ -143,4 +145,27 @@ test("PDF references create separately typed PDF-to-note graph edges", () => {
   const index = buildKnowledgeIndex(files, {}, {}, notes);
   const graph = buildKnowledgeGraph(files, {}, {}, index);
   assert.ok(graph.edges.some(edge => edge.type === "pdf-reference" && edge.source === "note:note-a" && edge.target === "pdf:book-a"));
+});
+
+test("PDF backlinks are derived from notes and exclude the PDF's own page notes", () => {
+  const files = [{ id: "book-a", name: "Kitab at-Tawhid.pdf" }, { id: "book-b", name: "Usul.pdf" }];
+  const notes = [
+    { id: "note-a", title: "Tawheed", content: '<p><span data-pdf-ref="book-a" data-pdf-page="14">Book</span></p>', createdAt: 1, updatedAt: 1 }
+  ];
+  const pins = {
+    "book-b": [{ id: "pin-b", type: "pin", page: 3, x: .2, y: .2, color: "#7aa2f7", number: 2, noteTitle: "Reference", noteContent: '<p><span data-pdf-ref="book-a">Book</span></p>', createdAt: 1, updatedAt: 1 }]
+  };
+  const index = buildKnowledgeIndex(files, pins, {}, notes);
+  const backlinks = findPDFBacklinks(index, "book-a");
+  assert.deepEqual(backlinks.map(item => item.id).sort(), ["note:note-a", "pin:book-b:pin-b"]);
+  assert.equal(backlinks.find(item => item.noteId)?.description, "Standalone note");
+});
+
+test("note backlinks are derived from stable note IDs, not displayed note titles", () => {
+  const notes = [
+    { id: "note-a", title: "A title that may change", content: "<p></p>", createdAt: 1, updatedAt: 1 },
+    { id: "note-b", title: "References A", content: '<p><span data-note-ref="note-a" data-note-label="[[A title that may change]]">[[A title that may change]]</span></p>', createdAt: 1, updatedAt: 1 }
+  ];
+  const index = buildKnowledgeIndex([], {}, {}, notes);
+  assert.deepEqual(findNoteBacklinks(index, "note-a").map(item => item.noteId), ["note-b"]);
 });

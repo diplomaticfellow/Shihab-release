@@ -19,6 +19,17 @@ export interface PDFReferenceOption {
   id: string; fileId: string; title: string; label: string; searchText: string;
 }
 export interface PDFReferenceTarget { fileId: string; page?: number; }
+export interface KnowledgeBacklink {
+  id: string;
+  type: KnowledgeSourceType;
+  title: string;
+  description: string;
+  noteId?: string;
+  fileId?: string;
+  page?: number;
+  pinId?: string;
+  markId?: string;
+}
 export type KnowledgeNodeType = "pdf" | "pin" | "text" | "note" | "tag";
 export interface KnowledgeNode {
   id: string; type: KnowledgeNodeType; label: string; subtitle?: string;
@@ -105,6 +116,32 @@ export function extractPDFReferenceTargets(htmlOrText: string): PDFReferenceTarg
 
 export function extractPDFReferenceIds(htmlOrText: string): string[] {
   return extractPDFReferenceTargets(htmlOrText).map(target => target.fileId);
+}
+
+function toKnowledgeBacklink(source: KnowledgeSource): KnowledgeBacklink {
+  return {
+    id: source.id,
+    type: source.type,
+    title: source.title || (source.type === "text" ? "Text snippet" : "Untitled note"),
+    description: source.type === "note" ? "Standalone note" : source.fileName + " · page " + source.page,
+    ...(source.noteId ? { noteId: source.noteId } : {}),
+    ...(source.fileId ? { fileId: source.fileId } : {}),
+    ...(source.page > 0 ? { page: source.page } : {}),
+    ...(source.pinId ? { pinId: source.pinId } : {}),
+    ...(source.markId ? { markId: source.markId } : {})
+  };
+}
+
+export function findPDFBacklinks(index: KnowledgeIndex, fileId: string): KnowledgeBacklink[] {
+  return index.sources
+    .filter(source => source.fileId !== fileId && extractPDFReferenceTargets(source.content).some(target => target.fileId === fileId))
+    .map(toKnowledgeBacklink);
+}
+
+export function findNoteBacklinks(index: KnowledgeIndex, noteId: string): KnowledgeBacklink[] {
+  return index.sources
+    .filter(source => source.noteId !== noteId && extractNoteReferenceIds(source.content).includes(noteId))
+    .map(toKnowledgeBacklink);
 }
 
 export function extractNoteReferenceIds(htmlOrText: string): string[] {

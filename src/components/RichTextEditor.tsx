@@ -145,7 +145,7 @@ export function RichTextEditor({
         const page = active.query.match(/#p=(\d+)$/i)?.[1];
         const pdf = reference.option;
         text = "[[" + pdf.title + (page ? "#p=" + page : "") + "]]";
-        mark = { type: "pdfReference", attrs: { pdfId: pdf.fileId, pdfName: pdf.title, page: page || null, label: text } };
+        mark = { type: "pdfReference", attrs: { pdfId: pdf.fileId, pdfName: pdf.title, ...(page ? { page } : {}), label: text } };
       } else if (reference.kind === "pin") {
         const pin = reference.option;
         text = "[[" + pin.fileName + "#pin=" + pin.number + "]]";
