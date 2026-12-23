@@ -82,7 +82,7 @@ test("release workflows use Node 24 actions and the built-in GitHub CLI", () => 
 
 test("Windows PR CI commits its generated Cargo lockfile back to same-repository branches", () => {
   const build = read(".github/workflows/build.yml");
-  assert.match(build, /branches: \\[main\\]/);
+  assert.match(build, /branches: \[main\]/);
   assert.match(build, /name: Commit Rust dependency lockfile/);
   assert.match(build, /actions\/download-artifact@v7/);
   assert.match(build, /contents: write/);
