@@ -56,3 +56,21 @@ test("folder management uses in-app dialogs rather than native prompt and confir
   assert.doesNotMatch(folderHandlers, /window\.(?:prompt|confirm)\(/);
   assert.match(styles, /\.folder-action-dialog/);
 });
+
+test("release workflows use Node 24 actions and the built-in GitHub CLI", () => {
+  const build = read(".github/workflows/build.yml");
+  const release = read(".github/workflows/release.yml");
+  const snapshots = read(".github/workflows/release-download-snapshots.yml");
+  for (const workflow of [build, release, snapshots]) {
+    assert.match(workflow, /actions\/checkout@v7/);
+    assert.doesNotMatch(workflow, /actions\/checkout@v[456]/);
+    assert.doesNotMatch(workflow, /actions\/setup-node@v[456]/);
+    assert.doesNotMatch(workflow, /actions\/upload-artifact@v[456]/);
+  }
+  assert.match(build, /actions\/setup-node@v7/);
+  assert.match(build, /actions\/upload-artifact@v7/);
+  assert.match(release, /"release", "create"/);
+  assert.match(release, /"--verify-tag"/);
+  assert.match(release, /"--draft"/);
+  assert.doesNotMatch(release, /softprops\/action-gh-release/);
+});
