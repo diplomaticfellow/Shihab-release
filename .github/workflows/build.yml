@@ -80,6 +80,13 @@ jobs:
             throw "Expected exactly one development MSIX package; found $($packages.Count)."
           }
           Write-Host "MSIX packaging smoke test succeeded: $($packages[0].Name)"
+      - name: Upload the development MSIX smoke package
+        uses: actions/upload-artifact@v7
+        with:
+          name: shihab-msix-smoke-test
+          path: artifacts/msix/*.msix
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@v7
         with:
           name: shihab-windows-installers

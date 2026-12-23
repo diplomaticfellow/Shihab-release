@@ -16,6 +16,7 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [x] Add a reproducible WinApp CLI MSIX packaging script that generates package manifest/assets from the official Shihab logo and accepts Partner Center identity values.
 - [x] Add a local self-signed MSIX test mode and a separate Store-submission package mode.
 - [x] Windows CI parses the PowerShell packager and creates a development-signed MSIX smoke package using Microsoft's WinApp CLI.
+- [x] CI publishes the development MSIX smoke package as a separate short-lived artifact (certificate is not included).
 - [ ] Create a Microsoft Store developer account, reserve Shihab's package identity in Partner Center and validate the generated MSIX in Store certification (recommended free-signing route for an Indian individual developer).
 - [x] Support and feedback channel: GitHub Issues.
 - [ ] Authorize the Cloudflare Pages GitHub connection and publish the pages.dev site. A custom domain is optional for the first release.

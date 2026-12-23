@@ -11,10 +11,11 @@ Official references:
 
 ## One-time Partner Center setup
 
-1. Register a Windows developer account in Partner Center and complete identity verification.
-2. Create a new app submission and reserve the display name **Shihab**.
+1. Register a Windows developer account in Partner Center and complete identity verification. Microsoft's current onboarding flow lists no registration fee for Individual or Company accounts.
+2. Choose the account type carefully: use Individual only when publishing in your own capacity, and Company when publishing as a registered legal business. Microsoft says an Individual account cannot later be converted to a Company account. Choose the correct country/region; Microsoft says it cannot be changed after registration.
+3. Create a new app submission and reserve the display name **Shihab**. The name must be available; Microsoft allows name reservations up to three months before submission, so do this when the website and package are close to ready.
 3. Open the app's package identity page and copy the exact **Package/Identity Name**, **Publisher** distinguished name (usually begins `CN=`), and publisher display name. Do not guess these values.
-4. Add them as environment variables on the Windows build machine:
+5. Add them as environment variables on the Windows build machine:
    - `SHIHAB_MSIX_IDENTITY_NAME`
    - `SHIHAB_MSIX_PUBLISHER`
    - `SHIHAB_MSIX_PUBLISHER_DISPLAY_NAME`
@@ -53,6 +54,7 @@ This creates an explicitly unsigned MSIX without the local development certifica
 ## Important
 
 - The package is x64, matching the current Windows release target.
+- The website's published privacy policy URL will be needed in the Store listing. Use the live `/privacy.html` URL after Cloudflare Pages deployment.
 - Each Store update must use a version higher than the previously submitted package. The script converts the Tauri three-part version to the four-part Windows package version.
 - A Store identity is a one-time value; do not rename or reuse another publisher's package identity.
 - This does not sign the separate NSIS or MSI installers. Direct downloads still require a compliant OV signing identity and protected signing service.
