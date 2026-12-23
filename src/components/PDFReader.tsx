@@ -6,7 +6,7 @@ import {
   Download, PanelLeft, Lock, Unlock, Bold, Italic, Quote, AlignLeft, AlignCenter, AlignRight, Keyboard, Palette, Undo2, Redo2, Network
 } from "lucide-react";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
-import type { StudyPin } from "../utils/pinNotes";
+import { sortPinsForRevisionGuide, type StudyPin } from "../utils/pinNotes";
 import { createPDFEditHistory, recordPDFEdit, undoPDFEdit, redoPDFEdit } from "../utils/pdfEditHistory";
 import { translate, type AppLanguage, type TranslationKey } from "../utils/preferences";
 import type { PDFMark, PDFMarkSymbol } from "../utils/pdfMarks";
@@ -27,7 +27,7 @@ type NewPDFMark = Omit<PDFMark, "id" | "createdAt" | "updatedAt">;
 type Handle = "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw";
 type Interaction = { id: string; mode: "move" | "resize"; handle?: Handle; start: { x: number; y: number }; initial: PDFMark };
 type PinInteraction = { pin: StudyPin; start: { x: number; y: number }; moved: boolean };
-type RevisionFilter = "tick" | "memorise" | "square" | "arrow" | "optional-arrow" | "star";
+type RevisionFilter = "tick" | "memorise" | "square" | "arrow" | "optional-arrow" | "star" | "pins";
 interface ZoomAnchor {
   fromZoom: number;
   scrollLeft: number;
@@ -965,10 +965,13 @@ export function PDFReader({
 
   const revisionPages = useMemo(() => {
     const grouped = new Map<number, PDFMark[]>();
-    marks.filter(mark => mark.type === "symbol" && mark.symbol === revisionFilter)
-      .forEach(mark => grouped.set(mark.page, [...(grouped.get(mark.page) ?? []), mark]));
+    if (revisionFilter !== "pins") {
+      marks.filter(mark => mark.type === "symbol" && mark.symbol === revisionFilter)
+        .forEach(mark => grouped.set(mark.page, [...(grouped.get(mark.page) ?? []), mark]));
+    }
     return Array.from(grouped.entries()).sort((a, b) => a[0] - b[0]);
   }, [marks, revisionFilter]);
+  const revisionPins = useMemo(() => sortPinsForRevisionGuide(pins), [pins]);
 
   const jumpToPage = (page: number) => {
     const target = Math.max(1, Math.min(pageSizes.length, page));
@@ -1174,11 +1177,23 @@ export function PDFReader({
                   <span className="revision-glyph">{item.glyph}</span><span>{t(({ tick: "toolMustRevise", memorise: "toolMemorise", square: "toolImportant", arrow: "toolReadPassage", "optional-arrow": "toolOptional", star: "toolStars" } as const)[item.id])}</span><small>{count}</small>
                 </button>;
               })}
+              <button type="button" className={revisionFilter === "pins" ? "revision-filter active" : "revision-filter"}
+                onClick={() => setRevisionFilter("pins")}>
+                <span className="revision-glyph">#</span><span>{t("revisionPins")}</span><small>{pins.length}</small>
+              </button>
             </div>
-            <p className="revision-description">{t(({ tick: "revisionBookmarkDescription", memorise: "revisionMemoriseDescription", square: "revisionImportantDescription", arrow: "revisionPassageDescription", "optional-arrow": "revisionOptionalDescription", star: "revisionStarsDescription" } as const)[revisionFilter])}</p>
+            <p className="revision-description">{revisionFilter === "pins" ? t("revisionPinsDescription") : t(({ tick: "revisionBookmarkDescription", memorise: "revisionMemoriseDescription", square: "revisionImportantDescription", arrow: "revisionPassageDescription", "optional-arrow": "revisionOptionalDescription", star: "revisionStarsDescription" } as const)[revisionFilter])}</p>
             {revisionFilter === "tick" && <p className="revision-bookmark-note">{t("bookmarkExplanation")}</p>}
             <div className="revision-page-list">
-              {revisionPages.length ? revisionPages.map(([page, pageMarks]) => (
+              {revisionFilter === "pins" ? (
+                revisionPins.length ? revisionPins.map(pin => (
+                  <button type="button" key={pin.id} onClick={() => { jumpToPage(pin.page); onOpenPin(pin); }}
+                    className={pageNumber === pin.page ? "revision-page revision-pin-item active" : "revision-page revision-pin-item"}>
+                    <span>{t("numberedPin")} {pin.number}{pin.noteTitle.trim() && pin.noteTitle !== "Pin " + pin.number ? " · " + pin.noteTitle : ""}</span>
+                    <small>{t("page")} {pin.page}</small>
+                  </button>
+                )) : <div className="revision-empty">{t("noNumberedPinsYet")}</div>
+              ) : revisionPages.length ? revisionPages.map(([page, pageMarks]) => (
                 <button type="button" key={page} onClick={() => jumpToPage(page)} className={pageNumber === page ? "revision-page active" : "revision-page"}>
                   <span>{t("page")} {page}</span><small>{pageMarks.length === 1 ? t("pageMark").replace("{count}", "1") : t("pageMarks").replace("{count}", String(pageMarks.length))}</small>
                 </button>

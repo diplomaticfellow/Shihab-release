@@ -258,7 +258,10 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
       context.moveTo(x1, y1);
       context.lineTo(x2, y2);
       const isFocusedEdge = !!hoverId && (edge.source === hoverId || edge.target === hoverId);
-      const insideFocus = !hasHoverFocus || (hoverFocusIds.has(edge.source) && hoverFocusIds.has(edge.target));
+      const isFolderHover = hovered?.node.type === "folder";
+      const insideFocus = !hasHoverFocus || (isFolderHover
+        ? hoverFocusIds.has(edge.source) && hoverFocusIds.has(edge.target)
+        : edge.source === hoverId || edge.target === hoverId);
       context.globalAlpha = insideFocus ? 1 : .08;
       context.lineWidth = (isFocusedEdge ? 2.15 : edge.type === "reference" || edge.type === "pdf-reference" ? 1.65 : 1.05) / camera.k;
       context.strokeStyle = isFocusedEdge ? rgba(focusColour, .98)

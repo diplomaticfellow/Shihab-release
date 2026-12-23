@@ -48,7 +48,7 @@ test("the native executable and Tauri entry point are branded Shihab", () => {
   assert.equal(config.identifier, "com.studylab.desktop");
 });
 
-test("build and tag-release workflows use the committed lockfile and Shihab executable", () => {
+test("build workflow validates the app binary while public tag releases attach one NSIS setup installer", () => {
   const build = read(".github/workflows/build.yml");
   const release = read(".github/workflows/release.yml");
   assert.match(build, /npm ci/);
@@ -56,7 +56,11 @@ test("build and tag-release workflows use the committed lockfile and Shihab exec
   assert.match(build, /shihab\.exe/);
   assert.match(release, /npm ci/);
   assert.match(release, /cargo test --locked --manifest-path src-tauri\/Cargo\.toml/);
-  assert.match(release, /shihab\.exe/);
+  assert.match(release, /--bundles nsis/);
+  assert.match(release, /bundle\/nsis/);
+  assert.match(release, /\$assets = @\(\$installers\[0\]\.FullName\)/);
+  assert.doesNotMatch(release, /src-tauri\/target\/release\/shihab\.exe/);
+  assert.doesNotMatch(release, /bundle\/msi/);
 });
 
 test("gesture-based zoom is removed while explicit PDF toolbar zoom remains", () => {
