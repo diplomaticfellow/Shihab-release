@@ -14,7 +14,7 @@ The Cloudflare Pages project `shihab` uses these settings:
 | Root directory | Leave blank (repository root) |
 | Build command | `exit 0` |
 | Build output directory | `website` |
-| Path filter | `website/**` |
+| Path filters | None (deploy commits on the production branch) |
 | Environment variables | None |
 
 The repository's website is plain HTML/CSS. The root `index.html` to publish is `website/index.html`. There is no Vite build for the desktop application and no Node dependency installation needed for the website. Do not run `wrangler deploy` from the repository root: that targets Workers and can accidentally bundle the desktop application and its PDFs. This project is Cloudflare Pages, not the Shihab desktop app's Worker.
