@@ -13,13 +13,14 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [ ] Final open-source licence / source publication decision.
 - [x] Tag-triggered GitHub workflow builds the Windows executable, NSIS and MSI and creates a clearly labelled unsigned draft release.
 - [ ] Do not publish direct-download NSIS/MSI until a compliant OV code-signing identity and protected signing service are configured, or until the Microsoft Store MSIX route is ready.
-- [x] Add a reproducible WinApp CLI MSIX packaging script that generates package manifest/assets from the official Shihab logo and accepts Partner Center identity values.
+- [x] Add a reproducible WinApp CLI MSIX packaging script that generates package manifest/assets from the official Shihab logo and uses the exact reserved Partner Center identity for Shihab Study.
 - [x] Add a local self-signed MSIX test mode and a separate Store-submission package mode.
 - [x] Windows CI parses the PowerShell packager and creates a development-signed MSIX smoke package using Microsoft's WinApp CLI.
 - [x] CI publishes the development MSIX smoke package as a separate short-lived artifact (certificate is not included).
-- [ ] Create a Microsoft Store developer account, reserve Shihab's package identity in Partner Center and validate the generated MSIX in Store certification (recommended free-signing route for an Indian individual developer).
+- [x] Create the Individual Microsoft Store developer account, reserve the Store name Shihab Study and record its exact package identity and publisher values.
+- [ ] Generate the Store-submission MSIX using the reserved identity, install-test it on a clean Windows machine and submit it for certification.
 - [x] Support and feedback channel: GitHub Issues.
-- [ ] Authorize the Cloudflare Pages GitHub connection and publish the pages.dev site. A custom domain is optional for the first release.
+- [x] Connect Cloudflare Pages to GitHub and publish the static product website at https://shihab-7o7.pages.dev. A custom domain is optional for the first release.
 - [ ] Final distribution and monetisation policy.
 
 ## Engineering and release
@@ -54,7 +55,7 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [x] Desktop development and release builds regenerate the full application icon set from the existing Shihab logo.
 - [ ] Verify the rendered icon in the installer, Start menu shortcut, taskbar and executable properties on Windows.
 - [x] Draft static product website, privacy page, deployment notes and security headers in `website/`.
-- [ ] Authorize the Cloudflare Pages GitHub connection and publish the `pages.dev` site. A custom domain is optional for the first release; GitHub Issues is the selected support route.
+- [x] Publish the static product website at https://shihab-7o7.pages.dev. A custom domain is optional for the first release; GitHub Issues is the selected support route.
 - [ ] Release notes and final licence.
 
 ## Physical Windows acceptance
