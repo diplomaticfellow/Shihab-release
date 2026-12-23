@@ -8,7 +8,7 @@ In local mode, PDFs, reading copies, annotations, numbered pins, notes, tags, fo
 
 ## Optional Google Drive
 
-Google Drive is optional. It is used only when a user chooses to connect their own Google account and enable synchronisation. Shihab uses Google's installed-app OAuth flow with PKCE and the narrow `drive.file` permission. This allows Shihab to create and manage the files it uses in the user's Drive; it does not grant general access to the user's entire Drive.
+Google Drive is optional. It is used only when a user chooses to connect their own Google account and enable synchronisation. Shihab uses Google's installed-app OAuth flow with PKCE. Drive file access is limited to the narrow `drive.file` permission, which lets Shihab manage the files it creates or opens for the app rather than granting general access to the user's entire Drive. The OAuth request also asks for Google's standard `openid`, `email` and `profile` identity scopes to display the connected account. It does not request Gmail or mailbox scopes.
 
 The OAuth access token is held in memory and the refresh token is stored in the operating system's credential store. Shihab stores revisioned sync objects and events, plus optional readable copies, in the user's own Google Drive. The application does not request Gmail access and does not read or collect Gmail messages, contacts or mailbox data. Google account identity is used only to establish and display the Drive connection; it is not sent to Shihab analytics.
 
