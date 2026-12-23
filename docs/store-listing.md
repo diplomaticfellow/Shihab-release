@@ -2,9 +2,11 @@
 
 **Status:** Draft for Partner Center. Review against the exact build submitted for certification before publishing.
 
-## Product name
+## Microsoft Store display name
 
-Shihab
+Shihab Study
+
+The product brand remains **Shihab** in the application and on the website. The MSIX manifest's package display-name fields must use the reserved Store name **Shihab Study**.
 
 ## Short description
 
@@ -77,6 +79,9 @@ Suggested terms (maximum seven; each no more than 40 characters):
 | Privacy policy | https://shihab-7o7.pages.dev/privacy.html |
 | Support | https://github.com/diplomaticfellow/Shihab-release/issues |
 | Release notes | Leave blank for the first submission, as Microsoft instructs. |
+| Package identity | `DanialJeelani.ShihabStudy` |
+| Publisher | `CN=2E4691EB-5CAE-4E18-919E-1AB6C3333D44` |
+| Publisher display name | `Danial Jeelani` |
 
 The published-by identity will be supplied by the Partner Center account. Do not enter a business publisher name under an Individual account. The optional "Developed by" field can be left blank unless a truthful, stable value is chosen.
 
