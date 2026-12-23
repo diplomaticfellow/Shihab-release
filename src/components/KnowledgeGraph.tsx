@@ -243,13 +243,13 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
     context.translate(camera.x, camera.y);
     context.scale(camera.k, camera.k);
 
-    const focusedNodeIds = new Set<string>();
+    const hoverConnectedIds = new Set<string>();
     if (hoverId) {
-      focusedNodeIds.add(hoverId);
+      hoverConnectedIds.add(hoverId);
       for (const edge of visibleEdges) {
         if (edge.source === hoverId || edge.target === hoverId) {
-          focusedNodeIds.add(edge.source);
-          focusedNodeIds.add(edge.target);
+          hoverConnectedIds.add(edge.source);
+          hoverConnectedIds.add(edge.target);
         }
       }
     }
@@ -272,16 +272,19 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
       context.moveTo(x1, y1);
       context.lineTo(x2, y2);
       const isFocusedEdge = !!hoverId && (edge.source === hoverId || edge.target === hoverId);
-      context.lineWidth = (isFocusedEdge ? 2.15 : edge.type === "reference" ? 1.65 : 1.05) / camera.k;
+      const insideFocus = !focusNodeId || (focusedNodeIds.has(edge.source) && focusedNodeIds.has(edge.target));
+      context.globalAlpha = insideFocus ? 1 : .12;
+      context.lineWidth = (isFocusedEdge ? 2.15 : edge.type === "reference" || edge.type === "pdf-reference" ? 1.65 : 1.05) / camera.k;
       context.strokeStyle = isFocusedEdge ? rgba(focusColour, .98)
         : edge.type === "tag" ? rgba("#bb9af7", hoverId ? .17 : .52)
         : edge.type === "reference" ? rgba("#e0af68", hoverId ? .24 : .82)
+        : edge.type === "pdf-reference" ? rgba("#7294e8", hoverId ? .2 : .72)
         : rgba("#8091b4", hoverId ? .13 : .34);
       if (edge.type === "contains") context.setLineDash([3 / camera.k, 5 / camera.k]);
       else context.setLineDash([]);
       context.stroke();
       context.setLineDash([]);
-      if (edge.type === "reference") {
+      if (edge.type === "reference" || edge.type === "pdf-reference") {
         const angle = Math.atan2(y2 - y1, x2 - x1);
         const length = 7 / camera.k;
         context.beginPath();
@@ -289,9 +292,12 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
         context.lineTo(x2 - Math.cos(angle - .48) * length, y2 - Math.sin(angle - .48) * length);
         context.lineTo(x2 - Math.cos(angle + .48) * length, y2 - Math.sin(angle + .48) * length);
         context.closePath();
-        context.fillStyle = isFocusedEdge ? rgba(focusColour, .98) : rgba("#e0af68", hoverId ? .24 : .9);
+        context.fillStyle = isFocusedEdge ? rgba(focusColour, .98)
+          : edge.type === "pdf-reference" ? rgba("#7294e8", hoverId ? .2 : .8)
+          : rgba("#e0af68", hoverId ? .24 : .9);
         context.fill();
       }
+      context.globalAlpha = 1;
     }
 
     for (const node of visibleNodes) {
@@ -300,7 +306,9 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
       const radius = nodeRadius(node, degree.get(node.id) || 0);
       const colour = nodeColour(node, colours);
       const isHovered = hoverId === node.id;
-      const isConnected = focusedNodeIds.has(node.id);
+      const isConnected = hoverConnectedIds.has(node.id);
+      const isInFocus = !focusNodeId || focusedNodeIds.has(node.id);
+      context.globalAlpha = isInFocus ? 1 : .14;
       const x = point.x, y = point.y;
       const glowRadius = radius * (isHovered ? 3.4 : isConnected ? 3.0 : 2.35);
       const glowAlpha = hoverId ? (isConnected ? (isHovered ? .78 : .56) : .24) : .17;
@@ -346,11 +354,12 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
         context.textBaseline = "top";
         context.fillStyle = isConnected ? "#FFFFFF" : "#F4F4F5";
         context.fillText(shortLabel(node.label, 32), x, y + radius + 7 / camera.k, 176 / camera.k);
-        context.globalAlpha = 1;
+        context.globalAlpha = isInFocus ? 1 : .14;
       }
+      context.globalAlpha = 1;
     }
     context.restore();
-  }, [data, visibleNodes, visibleEdges, degree, colours, hovered]);
+  }, [data, visibleNodes, visibleEdges, degree, colours, hovered, focusNodeId, focusedNodeIds]);
 
   drawRef.current = draw;
   useEffect(() => { draw(); }, [draw, positionsVersion]);
@@ -520,7 +529,9 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
     event.currentTarget.style.cursor = "grab";
     drawRef.current();
   };
-  const handlePointerLeave = () => {
+  const handlePointerLeave = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const related = event.relatedTarget as Node | null;
+    if (related && event.currentTarget.parentElement?.contains(related)) return;
     if (!interactionRef.current) setHovered(null);
   };
   const handleZoomIn = () => {
@@ -556,6 +567,7 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
           <span>{zoomPercent}%</span>
           <button type="button" title={t("zoomIn")} aria-label={t("zoomIn")} onClick={handleZoomIn}><Plus size={15}/></button>
           <button type="button" title={t("fitGraph")} aria-label={t("fitGraph")} onClick={() => fitRef.current()}><Maximize2 size={14}/></button>
+          {focusNodeId && <button type="button" className="graph-focus-clear" onClick={() => setFocusNodeId(null)}>{t("clearGraphFocus")}</button>}
           <button type="button" title={t("resetNodeLayout")} aria-label={t("resetNodeLayout")} onClick={handleResetLayout}><RotateCcw size={14}/></button>
         </div>
       </div>
@@ -581,6 +593,10 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
               <span className="knowledge-graph-tooltip-type">{graphNodeLabel(language, hovered.node.type)}</span>
               <strong>{hovered.node.label}</strong>
               {hovered.node.subtitle && <small>{hovered.node.subtitle}</small>}
+              <div className="graph-focus-actions">
+                <button type="button" onClick={() => { setFocusNodeId(hovered.node.id); setFocusHops(1); }}>{t("focusOneHop")}</button>
+                <button type="button" onClick={() => { setFocusNodeId(hovered.node.id); setFocusHops(2); }}>{t("focusTwoHops")}</button>
+              </div>
             </div>
           )}
           <div className="knowledge-graph-hint">{t("graphHint")}</div>
@@ -590,6 +606,12 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
             <strong>{t("graphFilters")}</strong>
             <span>{visibleNodes.length} / {data.nodes.length} {t("nodes")}</span>
           </div>
+          <label className="graph-toggle-row">
+            <input type="checkbox" checked={showPDFNoteEdges} onChange={event => setShowPDFNoteEdges(event.target.checked)}/>
+            <span className="graph-colour-dot" style={{ background: "#7294e8" }}/>
+            {t("showPDFNoteEdges")}
+            <small>{data.edges.filter(edge => edge.type === "pdf-reference").length}</small>
+          </label>
           {NODE_ORDER.map(type => (
             <label key={type} className="graph-toggle-row">
               <input type="checkbox" checked={visible[type]} onChange={event => setVisible(current => ({ ...current, [type]: event.target.checked }))}/>
@@ -627,6 +649,7 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
             <span><i className="contains"/>{t("belongsToPdf")}</span>
             <span><i className="tag"/>{t("usesTag")}</span>
             <span><i className="reference"/>{t("linksToNoteOrPin")}</span>
+            <span><i className="pdf-reference"/>{t("showPDFNoteEdges")}</span>
           </div>
         </aside>
       </div>
