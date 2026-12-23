@@ -2023,10 +2023,14 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       '<span data-pin-ref="' + escapeRichText(activePin.id) + '" data-pin-file="' + escapeRichText(file.id) +
       '" data-pin-number="' + activePin.number + '" data-pin-file-name="' + escapeRichText(file.name) +
       '" data-pin-label="' + escapeRichText(pinLabel) + '">' + escapeRichText(pinLabel) + '</span></p><p></p>';
+    const originalPinContent = activePin.noteContent.trim();
+    const promotedContent = /<\/?[a-z][\s\S]*>/i.test(originalPinContent)
+      ? originalPinContent
+      : originalPinContent ? "<p>" + escapeRichText(originalPinContent) + "</p>" : "<p></p>";
     const note: StudyNote = {
       id: uid(),
       title: activePin.noteTitle.trim() || t("pinTitle").replace("{number}", String(activePin.number)),
-      content: sourceContent + (activePin.noteContent.trim() || "<p></p>"), createdAt: now, updatedAt: now
+      content: sourceContent + promotedContent, createdAt: now, updatedAt: now
     };
     saveStandaloneNotes([...notes, note]);
     if (selectedNoteFolderId && selectedNoteFolderId !== UNFILED_FOLDER_ID) {
