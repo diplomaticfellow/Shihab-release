@@ -450,7 +450,7 @@ function PageSurface({
       const dx = point.x - active.start.x;
       const dy = point.y - active.start.y;
       const next = active.mode === "move" ? moveMark(active.initial, dx, dy) : resizeMark(active.initial, active.handle || "se", dx, dy);
-      onUpdateMark(active.id, next);
+      if (Math.hypot(dx, dy) > .003) onUpdateMark(active.id, next);
       interactionRef.current = null;
       setInteractionPreview(null);
       return;
@@ -950,7 +950,7 @@ export function PDFReader({
   const selectedMark = marks.find(mark => mark.id === selectedMarkId) ?? null;
   const chooseAnnotationColor = (color: string) => {
     setActiveColor(color);
-    if (selectedMark && selectedMark.type !== "text" && selectedMark.type !== "image") {
+    if (selectedMark && selectedMark.type !== "text" && selectedMark.type !== "image" && selectedMark.color !== color) {
       onUpdateMark(selectedMark.id, { color });
     }
   };

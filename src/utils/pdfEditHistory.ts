@@ -14,11 +14,9 @@ export interface PDFEditHistory<TPin = unknown, TMark = unknown> {
 export type PDFEditRecordResult = "initialized" | "unchanged" | "recorded" | "grouped";
 
 function cloneSnapshot<TPin, TMark>(snapshot: PDFEditSnapshot<TPin, TMark>): PDFEditSnapshot<TPin, TMark> {
-  return JSON.parse(JSON.stringify(snapshot)) as PDFEditSnapshot<TPin, TMark>;
-}
-
-function snapshotKey(snapshot: PDFEditSnapshot): string {
-  return JSON.stringify(snapshot);
+  // Pins and marks are updated immutably by the workspace. Holding the existing
+  // arrays avoids duplicating large embedded image data URLs in each history entry.
+  return { pins: snapshot.pins, marks: snapshot.marks };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -27,7 +25,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** Consecutive keystrokes in one text annotation become one undoable edit. */
 export function isTextContentOnlyChange(previous: PDFEditSnapshot, next: PDFEditSnapshot): boolean {
-  if (snapshotKey({ pins: previous.pins, marks: [] }) !== snapshotKey({ pins: next.pins, marks: [] })) return false;
+  if (previous.pins !== next.pins) return false;
   if (previous.marks.length !== next.marks.length) return false;
 
   const previousById = new Map(previous.marks.map(mark => [isRecord(mark) ? mark.id : undefined, mark]));
@@ -36,7 +34,7 @@ export function isTextContentOnlyChange(previous: PDFEditSnapshot, next: PDFEdit
     if (!isRecord(nextMark) || typeof nextMark.id !== "string") return false;
     const previousMark = previousById.get(nextMark.id);
     if (!isRecord(previousMark) || previousMark.type !== "text" || nextMark.type !== "text") return false;
-    if (JSON.stringify(previousMark) === JSON.stringify(nextMark)) continue;
+    if (previousMark === nextMark) continue;
     const stripText = (mark: Record<string, unknown>) => {
       const { text: _text, textHtml: _textHtml, updatedAt: _updatedAt, ...rest } = mark;
       return rest;
@@ -63,7 +61,7 @@ export function recordPDFEdit<TPin, TMark>(
     history.present = snapshot;
     return "initialized";
   }
-  if (snapshotKey(history.present) === snapshotKey(snapshot)) return "unchanged";
+  if (history.present.pins === snapshot.pins && history.present.marks === snapshot.marks) return "unchanged";
 
   const isTextEdit = isTextContentOnlyChange(
     history.present as PDFEditSnapshot,
