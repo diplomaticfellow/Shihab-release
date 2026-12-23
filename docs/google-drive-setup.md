@@ -7,7 +7,7 @@
 - Local mode remains account-free and works without Google sign-in.
 - Google sign-in is requested only when a user explicitly chooses Google Drive.
 - PDFs, notes, annotations, folder state, and backups are stored in the user's own visible Google Drive folder and in the local cache. Shihab does not host library content.
-- The app requests only the `drive.file` scope and manages files it creates for Shihab.
+- Drive file access is limited to the `drive.file` scope. The OAuth request also includes Google's standard `openid`, `email` and `profile` identity scopes so the app can display the connected account. No Gmail or mailbox scopes are requested.
 - Refresh tokens are stored with the Windows credential manager through the OS credential backend. Access tokens remain in memory.
 - Disconnect clears local credentials and attempts to revoke the OAuth grant. It switches the app back to local mode; it does not delete the user's Drive library.
 - No central Shihab account database, mandatory telemetry, or library-content analytics are involved.
@@ -70,7 +70,7 @@ These are the only remaining publisher-side configuration steps before real Driv
 1. Create or select a Google Cloud project owned by the Shihab publisher.
 2. Enable the Google Drive API.
 3. Configure the OAuth consent screen and application branding.
-4. Add only the `https://www.googleapis.com/auth/drive.file` scope.
+4. Configure the `https://www.googleapis.com/auth/drive.file` scope and the standard `openid`, `email` and `profile` identity scopes requested by Shihab. Do not add Gmail or mailbox scopes.
 5. Create an OAuth client whose application type is **Desktop app**.
 6. Copy the Desktop client ID into `src-tauri/google-oauth-client-id.txt`.
 7. In the GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret**. Name it `SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET` and set its value to the generated secret for this same Desktop OAuth client. Do not create a Web application client.
