@@ -5,10 +5,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-function Get-RequiredEnvironmentValue([string]$Name) {
+function Get-IdentityValue([string]$Name, [string]$DefaultValue) {
     $value = [Environment]::GetEnvironmentVariable($Name)
     if ([string]::IsNullOrWhiteSpace($value)) {
-        throw "Set $Name to the exact value assigned in Microsoft Partner Center before packaging Shihab as MSIX."
+        return $DefaultValue
     }
     return $value.Trim()
 }
@@ -57,9 +57,35 @@ function Write-LogoAsset(
 }
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$identityName = Get-RequiredEnvironmentValue "SHIHAB_MSIX_IDENTITY_NAME"
-$publisher = Get-RequiredEnvironmentValue "SHIHAB_MSIX_PUBLISHER"
-$publisherDisplayName = Get-RequiredEnvironmentValue "SHIHAB_MSIX_PUBLISHER_DISPLAY_NAME"
+
+# These public identity values are copied exactly from Shihab Study's Partner Center Product identity page.
+# Store-submission builds always use these values; environment overrides are allowed only for local test packages.
+$storeDisplayName = "Shihab Study"
+$storeIdentityName = "DanialJeelani.ShihabStudy"
+$storePublisher = "CN=2E4691EB-5CAE-4E18-919E-1AB6C3333D44"
+$storePublisherDisplayName = "Danial Jeelani"
+
+if ($StoreSubmission) {
+    $configuredValues = @(
+        @{ Name = "SHIHAB_MSIX_IDENTITY_NAME"; Value = $storeIdentityName },
+        @{ Name = "SHIHAB_MSIX_PUBLISHER"; Value = $storePublisher },
+        @{ Name = "SHIHAB_MSIX_PUBLISHER_DISPLAY_NAME"; Value = $storePublisherDisplayName }
+    )
+    foreach ($configured in $configuredValues) {
+        $override = [Environment]::GetEnvironmentVariable($configured.Name)
+        if (-not [string]::IsNullOrWhiteSpace($override) -and $override.Trim() -ne $configured.Value) {
+            throw "$($configured.Name) differs from the reserved Shihab Study Partner Center identity. Clear the override before creating a Store-submission package."
+        }
+    }
+    $identityName = $storeIdentityName
+    $publisher = $storePublisher
+    $publisherDisplayName = $storePublisherDisplayName
+}
+else {
+    $identityName = Get-IdentityValue "SHIHAB_MSIX_IDENTITY_NAME" $storeIdentityName
+    $publisher = Get-IdentityValue "SHIHAB_MSIX_PUBLISHER" $storePublisher
+    $publisherDisplayName = Get-IdentityValue "SHIHAB_MSIX_PUBLISHER_DISPLAY_NAME" $storePublisherDisplayName
+}
 
 if ($identityName -notmatch '^[A-Za-z][A-Za-z0-9.-]{2,49}$') {
     throw "SHIHAB_MSIX_IDENTITY_NAME must be the 3–50 character package identity name reserved in Partner Center."
@@ -103,6 +129,7 @@ finally {
 $escapedIdentity = [System.Security.SecurityElement]::Escape($identityName)
 $escapedPublisher = [System.Security.SecurityElement]::Escape($publisher)
 $escapedPublisherDisplayName = [System.Security.SecurityElement]::Escape($publisherDisplayName)
+$escapedAppDisplayName = [System.Security.SecurityElement]::Escape($storeDisplayName)
 $manifestTemplate = @'
 <?xml version="1.0" encoding="utf-8"?>
 <Package
@@ -113,7 +140,7 @@ $manifestTemplate = @'
   IgnorableNamespaces="uap uap10 rescap">
   <Identity Name="__IDENTITY_NAME__" Publisher="__PUBLISHER__" Version="__VERSION__" ProcessorArchitecture="x64" />
   <Properties>
-    <DisplayName>Shihab</DisplayName>
+    <DisplayName>__APP_DISPLAY_NAME__</DisplayName>
     <PublisherDisplayName>__PUBLISHER_DISPLAY_NAME__</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <uap10:PackageIntegrity>
@@ -129,7 +156,7 @@ $manifestTemplate = @'
   <Applications>
     <Application Id="Shihab" Executable="$targetnametoken$.exe" EntryPoint="Windows.FullTrustApplication"
       uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="packagedClassicApp">
-      <uap:VisualElements DisplayName="Shihab"
+      <uap:VisualElements DisplayName="__APP_DISPLAY_NAME__"
         Description="A focused Windows workspace for PDF study, annotations and connected knowledge."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
@@ -146,6 +173,7 @@ $manifestTemplate = @'
 $manifest = $manifestTemplate.Replace("__IDENTITY_NAME__", $escapedIdentity)
 $manifest = $manifest.Replace("__PUBLISHER__", $escapedPublisher)
 $manifest = $manifest.Replace("__PUBLISHER_DISPLAY_NAME__", $escapedPublisherDisplayName)
+$manifest = $manifest.Replace("__APP_DISPLAY_NAME__", $escapedAppDisplayName)
 $manifest = $manifest.Replace("__VERSION__", $msixVersion)
 Set-Content -Path (Join-Path $distRoot "Package.appxmanifest") -Value $manifest -Encoding utf8
 
