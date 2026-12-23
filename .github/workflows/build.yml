@@ -76,17 +76,24 @@ jobs:
             throw "Expected exactly one unsigned Store-submission MSIX package; found $($packages.Count)."
           }
 
-          $extract = Join-Path $env:RUNNER_TEMP "shihab-store-msix-identity-check"
-          if (Test-Path $extract) {
-            Remove-Item $extract -Recurse -Force
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($packages[0].FullName)
+          try {
+            $manifestEntry = $archive.GetEntry("AppxManifest.xml")
+            if (-not $manifestEntry) {
+              throw "The Store-submission MSIX does not contain AppxManifest.xml."
+            }
+            $reader = New-Object System.IO.StreamReader($manifestEntry.Open())
+            try {
+              [xml]$manifest = $reader.ReadToEnd()
+            }
+            finally {
+              $reader.Dispose()
+            }
           }
-          Expand-Archive -LiteralPath $packages[0].FullName -DestinationPath $extract -Force
-          $manifestPath = Join-Path $extract "AppxManifest.xml"
-          if (-not (Test-Path $manifestPath)) {
-            throw "The Store-submission MSIX does not contain AppxManifest.xml."
+          finally {
+            $archive.Dispose()
           }
-
-          [xml]$manifest = Get-Content $manifestPath -Raw
           $ns = New-Object System.Xml.XmlNamespaceManager($manifest.NameTable)
           $ns.AddNamespace("f", "http://schemas.microsoft.com/appx/manifest/foundation/windows10")
           $ns.AddNamespace("uap", "http://schemas.microsoft.com/appx/manifest/uap/windows10")
