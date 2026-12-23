@@ -831,8 +831,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   background: rgba(20,20,23,.97);
   backdrop-filter: blur(12px);
 }
-.settings-telemetry-option strong { color: var(--shihab-text); font-size: 13px; }
-.settings-telemetry-option small { color: var(--shihab-text-secondary); font-size: 12px; line-height: 1.65; }
 
 /* Stable Drive status slot: it occupies the same place before/during sync. */
 .drive-sync-slot {
