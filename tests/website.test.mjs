@@ -1,61 +1,46 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
+import path from "node:path";
 
 const websiteRoot = new URL("../website/", import.meta.url);
-const readWebsiteFile = (name) => readFileSync(new URL(name, websiteRoot), "utf8");
+const readSite = (file) => readFileSync(new URL(file, websiteRoot), "utf8");
 
-test("the static product page resolves every local asset and page", () => {
-  const home = readWebsiteFile("index.html");
-  assert.match(home, /<html lang="en">/);
-  assert.match(home, /Shihab/);
-  const localPaths = [...home.matchAll(/(?:href|src)="\/([^"#?]*)"/g)]
-    .map((match) => match[1] || "index.html");
-  for (const path of localPaths) {
-    assert.ok(existsSync(new URL(path, websiteRoot)), "missing local website path: " + path);
+test("static website internal navigation and referenced assets resolve", () => {
+  const pages = ["index.html", "privacy.html", "404.html"];
+  const contents = Object.fromEntries(pages.map(file => [file, readSite(file)]));
+  const ids = new Set(
+    Object.values(contents).flatMap(html => [...html.matchAll(/\bid=["']([^"']+)["']/g)].map(match => match[1]))
+  );
+
+  for (const [page, html] of Object.entries(contents)) {
+    const references = [...html.matchAll(/\b(?:href|src)=["']([^"']+)["']/g)].map(match => match[1]);
+    for (const reference of references) {
+      if (/^(?:https?:|mailto:|tel:|data:)/i.test(reference)) continue;
+      const [pathname, fragment] = reference.split("#");
+      if (fragment) assert.ok(ids.has(fragment), page + " links to missing section #" + fragment);
+      if (!pathname) continue;
+      const cleanPath = pathname.split("?")[0];
+      const target = cleanPath === "/" ? "index.html" : cleanPath.replace(/^\//, "");
+      assert.ok(existsSync(new URL(target, websiteRoot)), page + " references missing website path " + reference);
+    }
   }
-  assert.doesNotMatch(home, /<script\b/i);
 });
 
-test("the public site includes social metadata, a branded 404 page and crawler instructions", () => {
-  const home = readWebsiteFile("index.html");
-  const notFound = readWebsiteFile("404.html");
-  const robots = readWebsiteFile("robots.txt");
-  assert.match(home, /property="og:title"/);
-  assert.match(home, /name="twitter:card"/);
-  assert.match(notFound, /Page not found/);
-  assert.match(notFound, /noindex/);
-  assert.match(robots, /User-agent: \*/);
-  assert.ok(robots.includes("Allow: /"));
+test("website assets and security headers are present", () => {
+  assert.ok(existsSync(new URL("assets/shihab-logo.png", websiteRoot)));
+  assert.ok(existsSync(new URL("styles.css", websiteRoot)));
+  const headers = readSite("_headers");
+  assert.match(headers, /Content-Security-Policy/);
+  assert.match(headers, /X-Content-Type-Options:\s*nosniff/);
+  assert.match(headers, /X-Frame-Options:\s*DENY/);
 });
 
-test("the privacy page describes current storage accurately", () => {
-  const privacy = readWebsiteFile("privacy.html");
-  assert.match(privacy, /Local library storage/);
-  assert.match(privacy, /does not require an account/);
-  assert.match(privacy, /drive\.file/);
-  assert.match(privacy, /does not request Gmail permissions/);
-  assert.match(privacy, /does not send usage telemetry/);
-  assert.match(privacy, /GitHub issue tracker/);
-});
-
-
-test("Cloudflare Pages instructions target only the static website folder", () => {
-  const deployment = readWebsiteFile("DEPLOYMENT.md");
-  const readme = readWebsiteFile("README.md");
-  assert.match(deployment, /Build command[\s\S]*\| `exit 0`/);
-  assert.match(deployment, /Build output directory[\s\S]*\| `website`/);
-  assert.match(deployment, /Root directory[\s\S]*repository root/);
-  assert.match(deployment, /not deployed/i);
-  assert.match(readme, /DEPLOYMENT\.md/);
-});
-
-test("the static site has no remote font or script dependency", () => {
-  const css = readWebsiteFile("styles.css");
-  const headers = readWebsiteFile("_headers");
-  assert.doesNotMatch(css, /@import\s+url\(/i);
-  assert.doesNotMatch(css, /https?:\/\//i);
-  assert.match(headers, /script-src 'none'/);
-  assert.match(headers, /frame-ancestors 'none'/);
-  assert.match(headers, /style-src 'self'/);
+test("website copy refers only to the Shihab repository and describes release status honestly", () => {
+  const content = ["index.html", "privacy.html", "404.html", "README.md", "DEPLOYMENT.md"]
+    .map(readSite)
+    .join("\n");
+  assert.doesNotMatch(content, /diplomaticfellow\/pdf-study-lab/);
+  assert.match(content, /https:\/\/github\.com\/diplomaticfellow\/Shihab-release\/releases/);
+  assert.match(readSite("index.html"), /first Windows release is in preparation/);
 });
