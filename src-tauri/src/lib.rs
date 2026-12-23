@@ -395,14 +395,6 @@ fn get_default_library_path(app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn get_telemetry_environment() -> Value {
-    serde_json::json!({
-        "os": std::env::consts::OS,
-        "arch": std::env::consts::ARCH
-    })
-}
-
-#[tauri::command]
 fn prepare_drive_library(app: AppHandle) -> Result<StorageSettingsView, String> {
     let _guard = DRIVE_SYNC_LOCK.lock()
         .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
@@ -1233,7 +1225,6 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_library_root,
             get_default_library_path,
-            get_telemetry_environment,
             get_storage_settings,
             set_drive_readable_scope,
             set_drive_sync_paused,
