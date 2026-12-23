@@ -62,7 +62,7 @@ The build produces the Windows executable and the configured NSIS and MSI instal
 
 ```powershell
 npm test
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --locked --manifest-path src-tauri/Cargo.toml
 ```
 
 For Google Drive publisher configuration, see [Google Drive setup](docs/google-drive-setup.md). For the physical-device test process, see the [Windows acceptance checklist](docs/windows-qa-checklist.md).
