@@ -1187,8 +1187,8 @@ pub fn run() {
                 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings5;
                 use windows::core::Interface;
 
-                // Let Ctrl+wheel reach the frontend, where it is scoped to the PDF.
-                // Disable native page-scale pinch so gestures cannot zoom the whole app.
+                // Keep WebView-wide zoom disabled. PDF magnification is controlled
+                // explicitly by the reader toolbar, never by browser gestures.
                 let window = app.get_webview_window("main")
                     .expect("Shihab main window was not created");
                 window.with_webview(|webview| unsafe {
@@ -1206,8 +1206,8 @@ pub fn run() {
                             return;
                         }
                     };
-                    if let Err(error) = settings.SetIsZoomControlEnabled(true) {
-                        eprintln!("Could not enable WebView2 Ctrl+wheel input: {error}");
+                    if let Err(error) = settings.SetIsZoomControlEnabled(false) {
+                        eprintln!("Could not disable WebView2 zoom controls: {error}");
                     }
                     match settings.cast::<ICoreWebView2Settings5>() {
                         Ok(pinch_settings) => {

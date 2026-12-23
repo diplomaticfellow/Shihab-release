@@ -322,49 +322,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     }
   }, [language]);
 
-  // Route Ctrl+wheel only to the PDF under the pointer. This supports a
-  // mouse wheel or Ctrl+two-finger trackpad scrolling without scaling the app.
-  // Development diagnostics stay in the local console; no gesture data is sent anywhere.
+  // Do not let browser keyboard shortcuts scale the WebView. PDF magnification
+  // remains available through the reader's explicit minus/plus controls.
   useEffect(() => {
-    let lastWheelDiagnosticAt = 0;
-    const handleCtrlWheelZoom = (event: WheelEvent) => {
-      const target = event.target instanceof Element ? event.target : null;
-      const reader = target?.closest<HTMLElement>(".reader-scroll");
-
-      if (import.meta.env.DEV) {
-        const now = Date.now();
-        if (event.ctrlKey || (reader && now - lastWheelDiagnosticAt >= 300)) {
-          lastWheelDiagnosticAt = now;
-          console.debug("[Shihab input] wheel", {
-            ctrlKey: event.ctrlKey,
-            deltaX: event.deltaX,
-            deltaY: event.deltaY,
-            deltaMode: event.deltaMode,
-            target: target?.tagName.toLowerCase() ?? "unknown",
-            targetClass: target && typeof target.className === "string" ? target.className : "",
-            overPdfReader: Boolean(reader)
-          });
-        }
-      }
-
-      if (!event.ctrlKey || !event.cancelable) return;
-
-      // WebView2's native Ctrl+wheel zoom must never scale the whole interface.
-      // Only a reader under the pointer receives the custom PDF zoom event.
-      event.preventDefault();
-      event.stopPropagation();
-      if (!reader) return;
-
-      reader.dispatchEvent(new CustomEvent("shihab:ctrl-wheel-zoom", {
-        detail: {
-          deltaY: event.deltaY,
-          deltaMode: event.deltaMode,
-          clientX: event.clientX,
-          clientY: event.clientY
-        }
-      }));
-    };
-
     const blockApplicationZoomShortcuts = (event: KeyboardEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
       const zoomKeys = ["+", "=", "-", "_", "0"];
@@ -374,12 +334,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       event.stopPropagation();
     };
 
-    document.addEventListener("wheel", handleCtrlWheelZoom, { capture: true, passive: false });
     document.addEventListener("keydown", blockApplicationZoomShortcuts, true);
-    return () => {
-      document.removeEventListener("wheel", handleCtrlWheelZoom, true);
-      document.removeEventListener("keydown", blockApplicationZoomShortcuts, true);
-    };
+    return () => document.removeEventListener("keydown", blockApplicationZoomShortcuts, true);
   }, []);
 
   useEffect(() => {

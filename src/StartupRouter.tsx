@@ -354,7 +354,8 @@ export default function StartupRouter() {
   const completeOnboarding = (next: StartupConfig) => {
     setConfig(next);
     setWorkspaceReady(false);
-    setScreen("workspace");
+    setMinimumSplashElapsed(false);
+    setScreen("splash");
   };
 
   if (screen === "onboarding") {
