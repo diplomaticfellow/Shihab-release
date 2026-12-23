@@ -1,6 +1,6 @@
 # Google Drive integration and owner setup
 
-**Implementation status:** the Windows desktop branch contains the native Google OAuth flow and the two-way synchronization engine. A Drive-enabled Windows build needs the public Desktop OAuth client ID in `src-tauri/google-oauth-client-id.txt` and the generated Desktop client secret in the GitHub Actions repository secret `SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET`. The secret is injected only during compilation and is not stored in source control.
+**Implementation status:** the Windows desktop branch contains the native Google OAuth flow and the two-way synchronization engine. The branch includes the public Desktop OAuth client ID in `src-tauri/google-oauth-client-id.txt`, and the GitHub Actions secret `SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET` has been present in a successful Drive-enabled CI build. This confirms that the build configuration is being injected; it does not prove that Google sign-in or multi-device sync has passed live-account testing. The secret is injected only during compilation and is not stored in source control.
 
 ## Product and privacy contract
 
@@ -65,7 +65,7 @@ Local PDF deletion does not wait for Drive. Shihab writes a separate pending-del
 
 ## Configure the Google OAuth client
 
-These are the only remaining publisher-side configuration steps before real Drive sign-in can be tested:
+Use these steps to verify the publisher's Google Cloud configuration or replace the OAuth client. The current branch already contains the Desktop client ID and CI has confirmed that the matching build secret is available. The OAuth consent-screen state and real-account sign-in still need verification:
 
 1. Create or select a Google Cloud project owned by the Shihab publisher.
 2. Enable the Google Drive API.
@@ -74,7 +74,7 @@ These are the only remaining publisher-side configuration steps before real Driv
 5. Create an OAuth client whose application type is **Desktop app**.
 6. Copy the Desktop client ID into `src-tauri/google-oauth-client-id.txt`.
 7. In the GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret**. Name it `SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET` and set its value to the generated secret for this same Desktop OAuth client. Do not create a Web application client.
-8. Rebuild the Windows installer through GitHub Actions. The build fails clearly if this Actions secret is absent. Shihab disables Drive connection controls in builds that do not contain both OAuth values.
+8. Rebuild the Windows installer through GitHub Actions. The pull-request CI workflow can produce a local-only installer when the Actions secret is absent; the tag-triggered release workflow requires the secret and fails clearly without it. Shihab disables Drive connection controls in any build that lacks either OAuth value.
 9. Complete Google's applicable OAuth verification before public distribution.
 
 Do not commit the client secret to the repository. For this Desktop client, Google requires it in the token request even though desktop apps cannot keep it confidential; the distributed app necessarily contains it. Store the source value as the GitHub Actions secret above. For a local build, set `SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET` in the build process environment before running `npm run desktop:build`. The client ID is also public configuration, not an authentication credential.
