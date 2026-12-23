@@ -7,7 +7,10 @@ export const StudyTagMark = Mark.create({
     return { tag: { default: null } };
   },
   parseHTML() {
-    return [{ tag: "span[data-study-tag]" }];
+    return [{
+      tag: "span[data-study-tag]",
+      getAttrs: node => ({ tag: (node as HTMLElement).dataset.studyTag || null })
+    }];
   },
   renderHTML({ HTMLAttributes }) {
     const { tag, ...rest } = HTMLAttributes;
@@ -31,16 +34,28 @@ export const PinReferenceMark = Mark.create({
     };
   },
   parseHTML() {
-    return [{ tag: "span[data-pin-ref]" }];
+    return [{
+      tag: "span[data-pin-ref]",
+      getAttrs: node => {
+        const element = node as HTMLElement;
+        return {
+          pinId: element.dataset.pinRef || null,
+          fileId: element.dataset.pinFile || null,
+          label: element.dataset.pinLabel || "Linked pin",
+          pinNumber: element.dataset.pinNumber || null,
+          fileName: element.dataset.pinFileName || null
+        };
+      }
+    }];
   },
   renderHTML({ HTMLAttributes }) {
-    const { pinId, fileId, label, ...rest } = HTMLAttributes;
+    const { pinId, fileId, label, pinNumber, fileName, ...rest } = HTMLAttributes;
     return ["span", mergeAttributes(rest, {
       "data-pin-ref": pinId,
       "data-pin-file": fileId,
       "data-pin-label": label,
-      "data-pin-number": HTMLAttributes.pinNumber,
-      "data-pin-file-name": HTMLAttributes.fileName,
+      "data-pin-number": pinNumber,
+      "data-pin-file-name": fileName,
       class: "knowledge-pin-reference"
     }), 0];
   }
@@ -59,7 +74,18 @@ export const PDFReferenceMark = Mark.create({
     };
   },
   parseHTML() {
-    return [{ tag: "span[data-pdf-ref]" }];
+    return [{
+      tag: "span[data-pdf-ref]",
+      getAttrs: node => {
+        const element = node as HTMLElement;
+        return {
+          pdfId: element.dataset.pdfRef || null,
+          pdfName: element.dataset.pdfName || "PDF",
+          page: element.dataset.pdfPage || null,
+          label: element.dataset.pdfLabel || "Linked PDF"
+        };
+      }
+    }];
   },
   renderHTML({ HTMLAttributes }) {
     const { pdfId, pdfName, page, label, ...rest } = HTMLAttributes;
@@ -141,7 +167,16 @@ export const NoteReferenceMark = Mark.create({
     };
   },
   parseHTML() {
-    return [{ tag: "span[data-note-ref]" }];
+    return [{
+      tag: "span[data-note-ref]",
+      getAttrs: node => {
+        const element = node as HTMLElement;
+        return {
+          noteId: element.dataset.noteRef || null,
+          label: element.dataset.noteLabel || "Linked note"
+        };
+      }
+    }];
   },
   renderHTML({ HTMLAttributes }) {
     const { noteId, label, ...rest } = HTMLAttributes;
