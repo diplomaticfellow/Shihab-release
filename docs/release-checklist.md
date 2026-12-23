@@ -57,7 +57,6 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [ ] Install, upgrade, uninstall and reinstall on real Windows 10/11 machines.
 - [ ] Offline startup, WebView2 runtime, display scaling, folder permissions and local persistence.
 - [ ] Import one PDF and multiple PDFs; test large books, progress, failure cleanup and original-file preservation.
-- [ ] Verify reader toolbar zoom buttons adjust the PDF and ordinary mouse-wheel/touchpad scrolling moves through pages without scaling the application.
 - [ ] Verify normal mouse-wheel/touchpad scrolling navigates PDF pages and the minus/plus toolbar controls adjust magnification.
 - [ ] Verify PDF folder navigation, nested folders, move operations and folder deletion.
 - [ ] Verify standalone-note folder navigation and folder deletion.

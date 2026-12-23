@@ -77,6 +77,9 @@ test("release workflows use Node 24 actions and the built-in GitHub CLI", () => 
   assert.match(release, /"--verify-tag"/);
   assert.match(release, /"--draft"/);
   assert.match(release, /persist-credentials: false/);
+  assert.match(release, /TEST BUILD — NOT SIGNED/);
+  assert.match(release, /SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET/);
+  assert.doesNotMatch(release, /azure\/artifact-signing|SHIHAB_AZURE_CLIENT_ID|Missing signing configuration/);
   assert.doesNotMatch(release, /softprops\/action-gh-release/);
 });
 
