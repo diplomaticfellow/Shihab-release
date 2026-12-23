@@ -35,6 +35,8 @@ Install Microsoft WinApp CLI on Windows:
 winget install Microsoft.winappcli --source winget
 ```
 
+The repository's Windows CI pins the stable **WinApp CLI v0.9.0** release. The unsigned Store build uses `winapp pack --no-sign .\\dist`; older pinned CLI builds did not recognize this Store-submission option and treated it as an input directory.
+
 For a local test only, you may override the built-in production values with a temporary package identity such as `ShihabDevPackage`, publisher `CN=Shihab Development` and display name `Shihab Development`. Build and create a locally installable development package:
 
 ```powershell
