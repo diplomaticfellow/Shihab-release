@@ -121,6 +121,13 @@ jobs:
             throw "A development certificate must not be included in a Store-submission build."
           }
           Write-Host "Store MSIX identity verification passed: Shihab Study / Danial Jeelani."
+      - name: Upload the unsigned Store-submission MSIX
+        uses: actions/upload-artifact@v7
+        with:
+          name: shihab-store-submission-msix
+          path: artifacts/msix/*.msix
+          if-no-files-found: error
+          retention-days: 30
       - name: Build a development-signed Microsoft Store MSIX smoke package
         shell: pwsh
         env:
