@@ -100,6 +100,7 @@ test("release workflows use Node 24 actions and the built-in GitHub CLI", () => 
   assert.match(build, /Parser\]::ParseFile/);
   assert.match(build, /microsoft\/setup-WinAppCli@v0\.3\.0/);
   assert.match(build, /version: v0\.9\.0/);
+  assert.match(build, /WINAPP_CLI_TELEMETRY_OPTOUT: '1'/);
   assert.match(build, /Build and verify the unsigned Store-submission MSIX/);
   assert.match(build, /Upload the unsigned Store-submission MSIX/);
   assert.match(build, /DanialJeelani\.ShihabStudy/);
