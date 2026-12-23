@@ -23,9 +23,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
+function sameArrayItems<T>(previous: readonly T[], next: readonly T[]): boolean {
+  return previous.length === next.length && previous.every((item, index) => item === next[index]);
+}
+
 /** Consecutive keystrokes in one text annotation become one undoable edit. */
 export function isTextContentOnlyChange(previous: PDFEditSnapshot, next: PDFEditSnapshot): boolean {
-  if (previous.pins !== next.pins) return false;
+  if (!sameArrayItems(previous.pins, next.pins)) return false;
   if (previous.marks.length !== next.marks.length) return false;
 
   const previousById = new Map(previous.marks.map(mark => [isRecord(mark) ? mark.id : undefined, mark]));
@@ -61,7 +65,7 @@ export function recordPDFEdit<TPin, TMark>(
     history.present = snapshot;
     return "initialized";
   }
-  if (history.present.pins === snapshot.pins && history.present.marks === snapshot.marks) return "unchanged";
+  if (sameArrayItems(history.present.pins, snapshot.pins) && sameArrayItems(history.present.marks, snapshot.marks)) return "unchanged";
 
   const isTextEdit = isTextContentOnlyChange(
     history.present as PDFEditSnapshot,
