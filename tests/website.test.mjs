@@ -33,7 +33,9 @@ test("the privacy page describes current storage accurately", () => {
   const privacy = readWebsiteFile("privacy.html");
   assert.match(privacy, /Local library storage/);
   assert.match(privacy, /does not require an account/);
-  assert.match(privacy, /not yet implemented in this release candidate/);
+  assert.match(privacy, /drive\.file/);
+  assert.match(privacy, /does not request Gmail permissions/);
+  assert.match(privacy, /does not send usage telemetry/);
   assert.match(privacy, /GitHub issue tracker/);
 });
 
