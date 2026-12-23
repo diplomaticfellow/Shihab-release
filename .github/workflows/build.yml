@@ -26,6 +26,8 @@ jobs:
 
   windows-desktop-build:
     runs-on: windows-latest
+    env:
+      WINAPP_CLI_TELEMETRY_OPTOUT: '1'
     steps:
       - uses: actions/checkout@v7
         with:
