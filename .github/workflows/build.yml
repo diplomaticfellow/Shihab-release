@@ -44,7 +44,9 @@ jobs:
           SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET)) {
-            throw "Missing repository Actions secret SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET. Configure it before building a Drive-enabled installer."
+            Write-Host "::warning::SHIHAB_GOOGLE_OAUTH_CLIENT_SECRET is not configured. Building a local-only installer; Google Drive connection will remain disabled in this build."
+          } else {
+            Write-Host "Google Drive OAuth configuration is present. Building the Drive-enabled installer."
           }
           npm run desktop:build -- --bundles nsis,msi
       - uses: actions/upload-artifact@v4
