@@ -61,7 +61,7 @@ This creates an explicitly unsigned MSIX without the local development certifica
 ## Important
 
 - The package is x64, matching the current Windows release target.
-- The website's published privacy policy URL will be needed in the Store listing: https://shihab-7o7.pages.dev/privacy.html.
+- The website's published privacy policy URL will be needed in the Store listing: https://shihab-study.pages.dev/privacy.html.
 - Each Store update must use a version higher than the previously submitted package. The script converts the Tauri three-part version to the four-part Windows package version.
 - A Store identity is a one-time value; do not rename or reuse another publisher's package identity.
 - This does not sign the separate NSIS or MSI installers. Direct downloads still require a compliant OV signing identity and protected signing service.
