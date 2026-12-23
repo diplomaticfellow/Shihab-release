@@ -2026,7 +2026,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     const note: StudyNote = {
       id: uid(),
       title: activePin.noteTitle.trim() || t("pinTitle").replace("{number}", String(activePin.number)),
-      content: sourceContent, createdAt: now, updatedAt: now
+      content: sourceContent + (activePin.noteContent.trim() || "<p></p>"), createdAt: now, updatedAt: now
     };
     saveStandaloneNotes([...notes, note]);
     if (selectedNoteFolderId && selectedNoteFolderId !== UNFILED_FOLDER_ID) {
