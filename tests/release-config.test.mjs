@@ -25,6 +25,8 @@ test("Microsoft Store MSIX packaging requires the reserved Partner Center identi
   assert.match(script, /Join-Path \$distRoot "Assets"/);
   assert.match(script, /Join-Path \$distRoot "Package\.appxmanifest"/);
   assert.match(script, /winapp pack/);
+  assert.match(script, /--no-sign/);
+  assert.match(script, /cert generate --manifest/);
   assert.match(script, /public\/favicon\/logo\.png/);
   assert.match(script, /\[switch\]\$StoreSubmission/);
   assert.match(script, /devcert\.pfx/);
@@ -93,6 +95,7 @@ test("release workflows use Node 24 actions and the built-in GitHub CLI", () => 
   assert.match(build, /Validate Microsoft Store MSIX packaging script syntax/);
   assert.match(build, /Parser\]::ParseFile/);
   assert.match(build, /microsoft\/setup-WinAppCli@v0\.3\.0/);
+  assert.match(build, /version: v0\.6\.1/);
   assert.match(build, /Build a development-signed Microsoft Store MSIX smoke package/);
   assert.match(build, /scripts\/package-msix\.ps1/);
   assert.match(build, /actions\/upload-artifact@v7/);

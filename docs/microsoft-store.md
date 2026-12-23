@@ -48,7 +48,7 @@ After the Partner Center identity variables are set to the **real assigned value
 npm run desktop:msix:store
 ```
 
-This creates an MSIX without the local development certificate, suitable for the Partner Center Store-submission flow. Microsoft applies its production signature after certification. Review the generated manifest before submission, complete the listing and screenshots, and request the required `runFullTrust` capability with an explanation that Shihab is a Tauri desktop application.
+This creates an explicitly unsigned MSIX without the local development certificate, suitable for the Partner Center Store-submission flow. Microsoft applies its production signature after certification. Review the generated manifest before submission, complete the listing and screenshots, and request the required `runFullTrust` capability with an explanation that Shihab is a Tauri desktop application.
 
 ## Important
 

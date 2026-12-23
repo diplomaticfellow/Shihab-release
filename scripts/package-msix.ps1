@@ -157,12 +157,12 @@ if (-not $winapp) {
 Push-Location $packageRoot
 try {
     if ($StoreSubmission) {
-        Write-Host "Creating a Store-submission MSIX. Microsoft Partner Center will apply the production signature after certification."
-        & winapp pack ".\dist"
+        Write-Host "Creating an unsigned Store-submission MSIX. Microsoft Partner Center will apply the production signature after certification."
+        & winapp pack ".\dist" --no-sign
     }
     else {
         Write-Host "Creating a locally testable MSIX using a self-signed development certificate."
-        & winapp cert generate --if-exists skip
+        & winapp cert generate --manifest ".\dist\Package.appxmanifest" --output ".\devcert.pfx" --if-exists skip
         if ($LASTEXITCODE -ne 0) { throw "winapp could not generate the local development certificate." }
         if (-not (Test-Path ".\devcert.pfx")) { throw "winapp did not create devcert.pfx." }
         & winapp pack ".\dist" --cert ".\devcert.pfx"
