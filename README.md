@@ -67,11 +67,13 @@ Install the Microsoft WinApp CLI on Windows:
 winget install Microsoft.winappcli --source winget
 ```
 
-After reserving Shihab in Partner Center, set these environment variables to the exact values shown under the app's package identity:
+After reserving **Shihab Study** in Partner Center, the exact package identity is already configured in `scripts/package-msix.ps1`:
 
-- `SHIHAB_MSIX_IDENTITY_NAME`
-- `SHIHAB_MSIX_PUBLISHER` (the full publisher distinguished name, usually beginning with `CN=`)
-- `SHIHAB_MSIX_PUBLISHER_DISPLAY_NAME`
+- Package/Identity Name: `DanialJeelani.ShihabStudy`
+- Publisher: `CN=2E4691EB-5CAE-4E18-919E-1AB6C3333D44`
+- Publisher Display Name: `Danial Jeelani`
+
+The Store-submission command uses these exact values and refuses conflicting environment-variable overrides. You do not need to set them manually.
 
 For a locally installable development package signed with a self-signed development certificate, run:
 
@@ -85,7 +87,7 @@ For an MSIX package intended for Microsoft Store submission (Microsoft signs it 
 npm run desktop:msix:store
 ```
 
-The generated package is placed under `artifacts/msix/`. The development certificate is only for local testing; never distribute that package as a public release. See [Microsoft Store packaging](docs/microsoft-store.md) for the identity and submission requirements.
+The generated package is placed under `artifacts/msix/` and uses the reserved Store name **Shihab Study** in its package manifest; the app itself remains branded **Shihab**. The development certificate is only for local testing; never distribute that package as a public release. See [Microsoft Store packaging](docs/microsoft-store.md) for the identity and submission requirements.
 
 ### Run automated checks
 
