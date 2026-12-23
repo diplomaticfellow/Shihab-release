@@ -2,17 +2,17 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import JSZip from "jszip";
-import { Cloud, FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, Download, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Hash, Type, MoreVertical, Settings } from "lucide-react";
+import { Cloud, FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, Download, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Hash, Type, MoreVertical, Settings, Network } from "lucide-react";
 import pdfManifest from "./pdf-manifest.json";
 import { PDFReader } from "./components/PDFReader";
 import { RichTextEditor } from "./components/RichTextEditor";
-import { renameHashtagInPlainText, renameHashtagInRichHtml, richHtmlToPlainText, updateNoteReferenceLabelInRichHtml } from "./components/knowledgeMarks";
+import { escapeRichText, renameHashtagInPlainText, renameHashtagInRichHtml, richHtmlToPlainText, updateNoteReferenceLabelInRichHtml, updatePDFReferenceLabelInRichHtml } from "./components/knowledgeMarks";
 import { KnowledgeGraph, type GraphColours } from "./components/KnowledgeGraph";
 import { rasterizePdfForLibrary } from "./utils/pdfRasterizer";
 import { deleteLocalPDF, listLocalPDFMetadata, loadLocalPDF, loadLocalPDFs, loadWorkspace, renameLocalPDF, saveLocalPDF } from "./utils/workspaceStorage";
 import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } from "./utils/pinNotes";
 import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks";
-import { buildKnowledgeGraph, buildKnowledgeIndex, createPinReferenceOptions, normalizeTag, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
+import { buildKnowledgeGraph, buildKnowledgeIndex, createPDFReferenceOptions, createPinReferenceOptions, extractPDFReferenceTargets, extractPinReferenceIds, findNoteBacklinks, findPDFBacklinks, normalizeTag, type KnowledgeBacklink, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
 import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection, renameNativeDocument } from "./utils/nativeLibrary";
@@ -317,6 +317,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [appDialog, setAppDialog] = useState<AppDialogConfig | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
   const [draftContent, setDraftContent] = useState("");
+  const [showNoteBacklinks, setShowNoteBacklinks] = useState(false);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -1062,6 +1063,16 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const activePin = dialog
     ? (pinsByFile[dialog.fileId] ?? []).find(pin => pin.id === dialog.pinId) ?? null
     : null;
+  const selectedPDFBacklinks = useMemo(
+    () => selectedFile ? findPDFBacklinks(knowledgeIndex, selectedFile.id) : [],
+    [knowledgeIndex, selectedFile?.id]
+  );
+  const selectedNoteBacklinks = useMemo(
+    () => selectedNoteId ? findNoteBacklinks(knowledgeIndex, selectedNoteId) : [],
+    [knowledgeIndex, selectedNoteId]
+  );
+  const draftPDFCitationCount = extractPDFReferenceTargets(noteDraftContent).length;
+  const draftPinCitationCount = extractPinReferenceIds(noteDraftContent).length;
 
   const pdfFolderOptions = useMemo(() => flattenFolderOptions(pdfFolderState.folders), [pdfFolderState.folders]);
   const noteFolderOptions = useMemo(() => flattenFolderOptions(noteFolderState.folders), [noteFolderState.folders]);
@@ -1212,6 +1223,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     () => createPinReferenceOptions(files, pinsByFile),
     [files, pinsByFile]
   );
+  const pdfReferenceOptions = useMemo(() => createPDFReferenceOptions(files), [files]);
   const noteReferenceOptions = useMemo(() => createNoteReferenceOptions(notes), [notes]);
   const noteResults = useMemo(() => searchStandaloneNotes(notes, noteQuery), [notes, noteQuery]);
   const filteredKnowledgeTags = useMemo(() => {
@@ -1453,6 +1465,33 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         await renameLocalPDF(file.id.slice("local:".length), normalized.name);
       } else {
         throw new Error(t("bundledPdfCannotRename"));
+      }
+      const rewriteReferenceLabels = (content: string) =>
+        content.includes(file.id) ? updatePDFReferenceLabelInRichHtml(content, file.id, normalized.name) : content;
+      const updatedNotes = notes.map(note => {
+        const content = rewriteReferenceLabels(note.content);
+        return content === note.content ? note : { ...note, content, updatedAt: Date.now() };
+      });
+      if (updatedNotes.some((note, index) => note !== notes[index])) saveStandaloneNotes(updatedNotes);
+      for (const otherFile of files) {
+        const currentPins = pinsByFile[otherFile.id] ?? [];
+        let pinsChanged = false;
+        const nextPins = currentPins.map(pin => {
+          const noteContent = rewriteReferenceLabels(pin.noteContent || "");
+          if (noteContent === pin.noteContent) return pin;
+          pinsChanged = true;
+          return { ...pin, noteContent, updatedAt: Date.now() };
+        });
+        const currentMarks = marksByFile[otherFile.id] ?? [];
+        let marksChanged = false;
+        const nextMarks = currentMarks.map(mark => {
+          if (mark.type !== "text" || typeof mark.textHtml !== "string") return mark;
+          const textHtml = rewriteReferenceLabels(mark.textHtml);
+          if (textHtml === mark.textHtml) return mark;
+          marksChanged = true;
+          return { ...mark, textHtml, text: richHtmlToPlainText(textHtml), updatedAt: Date.now() };
+        });
+        if (pinsChanged || marksChanged) saveDocumentStudy(otherFile.id, nextPins, nextMarks);
       }
       setFiles(current => current.map(item =>
         item.id === file.id ? { ...item, name: normalized.name } : item
@@ -1971,6 +2010,88 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     setMode("knowledge");
   };
 
+  const createStandaloneNoteFromPin = () => {
+    if (!dialog || !activePin) return;
+    const file = files.find(item => item.id === dialog.fileId);
+    if (!file) return;
+    const now = Date.now();
+    const pdfLabel = "[[" + file.name + "#p=" + activePin.page + "]]";
+    const pinLabel = "[[" + file.name + "#pin=" + activePin.number + "]]";
+    const sourceContent =
+      '<p>' + escapeRichText(t("source")) + ': ' +
+      '<span data-pdf-ref="' + escapeRichText(file.id) + '" data-pdf-name="' + escapeRichText(file.name) +
+      '" data-pdf-page="' + activePin.page + '" data-pdf-label="' + escapeRichText(pdfLabel) + '">' + escapeRichText(pdfLabel) + '</span> · ' +
+      '<span data-pin-ref="' + escapeRichText(activePin.id) + '" data-pin-file="' + escapeRichText(file.id) +
+      '" data-pin-number="' + activePin.number + '" data-pin-file-name="' + escapeRichText(file.name) +
+      '" data-pin-label="' + escapeRichText(pinLabel) + '">' + escapeRichText(pinLabel) + '</span></p><p></p>';
+    const note: StudyNote = {
+      id: uid(),
+      title: activePin.noteTitle.trim() || t("pinTitle").replace("{number}", String(activePin.number)),
+      content: sourceContent, createdAt: now, updatedAt: now
+    };
+    saveStandaloneNotes([...notes, note]);
+    if (selectedNoteFolderId && selectedNoteFolderId !== UNFILED_FOLDER_ID) {
+      setNoteFolderState(current => ({ ...current, assignments: { ...current.assignments, [note.id]: selectedNoteFolderId } }));
+    }
+    setDialog(null);
+    setSelectedNoteId(note.id);
+    setNoteDraftTitle(note.title);
+    setNoteDraftContent(note.content);
+    setSelectedTag(null);
+    setKnowledgeTab("notes");
+    setShowNoteBacklinks(false);
+    setMode("knowledge");
+  };
+
+  const exportStudyPacket = async (noteId: string) => {
+    const note = notes.find(item => item.id === noteId);
+    if (!note) return;
+    const pdfTargets = extractPDFReferenceTargets(note.content);
+    const pinIds = extractPinReferenceIds(note.content);
+    const pdfLines = pdfTargets.map(target => {
+      const file = files.find(item => item.id === target.fileId);
+      return file ? "- " + file.name + (target.page ? " · page " + target.page : "") : null;
+    }).filter((line): line is string => !!line);
+    const pinLines = pinIds.map(pinId => {
+      for (const file of files) {
+        const pin = (pinsByFile[file.id] ?? []).find(item => item.id === pinId);
+        if (!pin) continue;
+        const quote = richHtmlToMarkdown(pin.noteContent || "").trim();
+        return "- " + file.name + " · pin #" + pin.number + " · page " + pin.page +
+          (pin.noteTitle ? " · " + pin.noteTitle : "") + (quote ? "\n  > " + quote.replace(/\n/g, "\n  > ") : "");
+      }
+      return null;
+    }).filter((line): line is string => !!line);
+    const packet = [
+      "# " + note.title, "",
+      richHtmlToMarkdown(note.content).trim(), "",
+      "## Linked books and pages", "",
+      ...(pdfLines.length ? pdfLines : ["- No linked books."]), "",
+      "## Numbered pin citations", "",
+      ...(pinLines.length ? pinLines : ["- No linked numbered pins."]), ""
+    ].join("\n");
+    const fileName = markdownFilename(note.title).replace(/\.md$/i, "-study-packet.md");
+    try {
+      if (isNativeDesktop()) {
+        const saved = await writeNativeMarkdownExport(fileName, packet);
+        setUploadStatus(saved ? t("studyPacketExported").replace("{name}", fileName) : t("markdownExportCancelled"));
+      } else {
+        const blob = new Blob([packet], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = fileName;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+        setUploadStatus(t("studyPacketExported").replace("{name}", fileName));
+      }
+    } catch (error) {
+      setUploadStatus(error instanceof Error ? "Study packet export failed: " + error.message : t("couldNotExportMarkdown"));
+    }
+  };
+
   const exportStandaloneNote = async (noteId: string) => {
     const note = notes.find(item => item.id === noteId);
     if (!note) return;
@@ -2120,6 +2241,33 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     setKnowledgeQuery("");
     setKnowledgeTab("tags");
     setMode("knowledge");
+  };
+
+  const openPDFReference = (fileId: string, targetPage?: number) => {
+    const file = files.find(item => item.id === fileId);
+    if (!file) return;
+    const safePage = Number.isSafeInteger(targetPage) && (targetPage ?? 0) > 0 ? targetPage! : 1;
+    openDocument(file, safePage);
+  };
+
+  const openKnowledgeBacklink = (backlink: KnowledgeBacklink) => {
+    if (backlink.type === "note" && backlink.noteId) {
+      openStandaloneNote(backlink.noteId);
+      return;
+    }
+    if (backlink.fileId && backlink.pinId) {
+      const file = files.find(item => item.id === backlink.fileId);
+      const pin = (pinsByFile[backlink.fileId] ?? []).find(item => item.id === backlink.pinId);
+      if (file && pin) {
+        openDocument(file, pin.page);
+        openPinView(file.id, pin);
+        return;
+      }
+    }
+    if (backlink.fileId) {
+      const file = files.find(item => item.id === backlink.fileId);
+      if (file) openDocument(file, backlink.page || 1, backlink.markId ?? null);
+    }
   };
 
   const openPinReference = (pinId: string) => {
@@ -2367,15 +2515,32 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                       <div><span className="knowledge-eyebrow">{t("standaloneKnowledgeNote")}</span><p>{t("noteLinkInstructions")}</p></div>
                       <div className="knowledge-note-header-actions">
                         <button type="button" className="quiet-button" onClick={() => void exportStandaloneNote(selectedNoteId)}><Download size={13}/> {t("exportMarkdown")}</button>
+                        <button type="button" className="quiet-button" onClick={() => void exportStudyPacket(selectedNoteId)}><Network size={13}/> {t("exportStudyPacket")}</button>
+                        <button type="button" className="quiet-button" onClick={() => setShowNoteBacklinks(value => !value)} aria-expanded={showNoteBacklinks}>
+                          <Link2 size={13}/> {t("noteBacklinksHeading").replace("{count}", String(selectedNoteBacklinks.length))}
+                        </button>
                         <button type="button" className="danger-text-button" onClick={deleteStandaloneNote}><Trash2 size={14}/> {t("delete")}</button>
                       </div>
+                    </div>
+                    {showNoteBacklinks && (
+                      <aside className="knowledge-backlinks-panel">
+                        <strong>{selectedNoteBacklinks.length ? t("noteBacklinksHeading").replace("{count}", String(selectedNoteBacklinks.length)) : t("noBacklinks")}</strong>
+                        {selectedNoteBacklinks.map(backlink => (
+                          <button key={backlink.id} type="button" onClick={() => openKnowledgeBacklink(backlink)}>
+                            <span>{backlink.title}</span><small>{backlink.description}</small>
+                          </button>
+                        ))}
+                      </aside>
+                    )}
+                    <div className="knowledge-note-citation-summary">
+                      {t("noteCitesSummary").replace("{pdfs}", String(draftPDFCitationCount)).replace("{pins}", String(draftPinCitationCount))}
                     </div>
                     <input className="knowledge-note-title-input" value={noteDraftTitle} onChange={event => setNoteDraftTitle(event.target.value)} placeholder={t("noteTitle")}/>
                     <RichTextEditor language={language} value={noteDraftContent} editable={true} onChange={setNoteDraftContent}
                       placeholder={t("developNote")} className="knowledge-standalone-editor"
-                      pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions}
+                      pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} pdfOptions={pdfReferenceOptions}
                       onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference}
-                      onNavigateNote={openStandaloneNote} tagOptions={knowledgeIndex.tags}/>
+                      onNavigateNote={openStandaloneNote} onNavigatePDFReference={openPDFReference} tagOptions={knowledgeIndex.tags}/>
                     <div className="knowledge-note-editor-actions">
                       <span>{t("changesSavedOnSave")}</span>
                       <button type="button" className="primary-button" onClick={saveStandaloneNote}><Save size={14}/> {t("saveNote")}</button>
@@ -2722,7 +2887,10 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             onDeleteMark={id => deleteMark(selectedFile.id, id)}
             onDeleteAllMarks={() => deleteAllMarks(selectedFile.id)}
             onBack={() => { setIsAddingPin(false); setDialog(null); setMode("library"); }}
-            pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference} onNavigateNote={openStandaloneNote} tagOptions={knowledgeIndex.tags}
+            backlinks={selectedPDFBacklinks} onOpenBacklink={openKnowledgeBacklink}
+            pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} pdfOptions={pdfReferenceOptions}
+            onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference}
+            onNavigateNote={openStandaloneNote} onNavigatePDFReference={openPDFReference} tagOptions={knowledgeIndex.tags}
           />
         ) : (
           <div className="reader-preparing"><div className="spinner"/><strong>{t("loadingDocument")}</strong><span>{t("preparingPdf")}</span></div>
@@ -2820,9 +2988,10 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             {dialog.mode === "view" ? (
               <>
                 {activePin.noteContent.trim()
-                  ? <RichTextEditor language={language} value={activePin.noteContent} editable={false} className="pin-rich-note" pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference} onNavigateNote={openStandaloneNote} tagOptions={knowledgeIndex.tags}/>
+                  ? <RichTextEditor language={language} value={activePin.noteContent} editable={false} className="pin-rich-note" pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} pdfOptions={pdfReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference} onNavigateNote={openStandaloneNote} onNavigatePDFReference={openPDFReference} tagOptions={knowledgeIndex.tags}/>
                   : <div className="pin-note-readonly note-empty">{t("pinHasNoNote")}</div>}
                 <footer className="pin-note-actions">
+                  <button type="button" className="quiet-button" onClick={createStandaloneNoteFromPin}><BookOpen size={14}/> {t("promotePin")}</button>
                   <span/>
                   <button type="button" className="primary-button" onClick={() => openPinEditor(dialog.fileId, activePin)}><Pencil size={14}/> {t("editNote")}</button>
                 </footer>
@@ -2834,7 +3003,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                 <label className="note-field-label">{t("note")}</label>
                 <RichTextEditor language={language} value={draftContent} editable={true} onChange={setDraftContent}
                   placeholder={t("writePinNote")} className="pin-rich-note pin-rich-note-edit"
-                  pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference} onNavigateNote={openStandaloneNote} tagOptions={knowledgeIndex.tags}/>
+                  pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} pdfOptions={pdfReferenceOptions} onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference} onNavigateNote={openStandaloneNote} onNavigatePDFReference={openPDFReference} tagOptions={knowledgeIndex.tags}/>
                 <footer className="pin-note-actions">
                   <button type="button" className="danger-text-button" onClick={dialog.isNew ? cancelPinEditor : deletePin}><Trash2 size={14}/> {dialog.isNew ? t("discardPin") : t("deletePin")}</button>
                   <span/>
