@@ -128,6 +128,9 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
   const [visible, setVisible] = useState<Record<KnowledgeNodeType, boolean>>({
     pdf: true, pin: true, text: true, note: true, tag: true
   });
+  const [showPDFNoteEdges, setShowPDFNoteEdges] = useState(false);
+  const [focusNodeId, setFocusNodeId] = useState<string | null>(null);
+  const [focusHops, setFocusHops] = useState<1 | 2>(1);
   const [positionsVersion, setPositionsVersion] = useState(0);
 
   const layout = useMemo(() => layoutKnowledgeGraph(data, readPositions()), [data]);
@@ -149,9 +152,35 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
     if (hovered && !visibleIds.has(hovered.node.id)) setHovered(null);
   }, [hovered, visibleIds]);
   const visibleEdges = useMemo(
-    () => data.edges.filter(edge => visibleIds.has(edge.source) && visibleIds.has(edge.target)),
-    [data.edges, visibleIds]
+    () => data.edges.filter(edge =>
+      visibleIds.has(edge.source) && visibleIds.has(edge.target) &&
+      (showPDFNoteEdges || edge.type !== "pdf-reference")
+    ),
+    [data.edges, visibleIds, showPDFNoteEdges]
   );
+  const focusedNodeIds = useMemo(() => {
+    if (!focusNodeId || !visibleIds.has(focusNodeId)) return new Set<string>();
+    const reached = new Set<string>([focusNodeId]);
+    let frontier = [focusNodeId];
+    for (let depth = 0; depth < focusHops; depth++) {
+      const next: string[] = [];
+      for (const id of frontier) {
+        for (const edge of visibleEdges) {
+          const neighbour = edge.source === id ? edge.target : edge.target === id ? edge.source : null;
+          if (neighbour && !reached.has(neighbour)) {
+            reached.add(neighbour);
+            next.push(neighbour);
+          }
+        }
+      }
+      frontier = next;
+      if (!frontier.length) break;
+    }
+    return reached;
+  }, [focusNodeId, focusHops, visibleIds, visibleEdges]);
+  useEffect(() => {
+    if (focusNodeId && !visibleIds.has(focusNodeId)) setFocusNodeId(null);
+  }, [focusNodeId, visibleIds]);
   const degree = useMemo(() => {
     const counts = new Map<string, number>();
     for (const edge of visibleEdges) {
