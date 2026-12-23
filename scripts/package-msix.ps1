@@ -186,7 +186,7 @@ Push-Location $packageRoot
 try {
     if ($StoreSubmission) {
         Write-Host "Creating an unsigned Store-submission MSIX. Microsoft Partner Center will apply the production signature after certification."
-        & winapp pack ".\dist" --no-sign
+        & winapp pack --no-sign ".\dist"
     }
     else {
         Write-Host "Creating a locally testable MSIX using a self-signed development certificate."
