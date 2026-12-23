@@ -1,32 +1,31 @@
 # Shihab Privacy
 
-Shihab is a local-first desktop application. A Shihab account is not required.
+Shihab is a local-first Windows desktop application. A Shihab account is not required for local storage.
 
 ## Local library
 
-In local mode, PDFs, reading copies, annotations, numbered pins, notes, folder organisation and study metadata are stored in the library folder selected by the user. Shihab does not upload local library content to a Shihab-operated server.
+In local mode, PDFs, reading copies, annotations, numbered pins, notes, tags, folder organisation and study metadata are stored in the library folder selected by the user. Shihab does not upload local library content to a Shihab-operated server.
 
 ## Optional Google Drive
 
-Google Drive is optional. When the user connects their own Google account and enables sync, Shihab stores the library's revisioned sync data and human-readable copies in that user's Google Drive. Google account credentials are stored locally through the operating system credential store. Google account details are used only for Drive connection metadata and are not sent to Shihab analytics.
+Google Drive is optional. It is used only when a user chooses to connect their own Google account and enable synchronisation. Shihab uses Google's installed-app OAuth flow with PKCE and the narrow `drive.file` permission. This allows Shihab to create and manage the files it uses in the user's Drive; it does not grant general access to the user's entire Drive.
 
-## Optional anonymous usage heartbeat
+The OAuth access token is held in memory and the refresh token is stored in the operating system's credential store. Shihab stores revisioned sync objects and events, plus optional readable copies, in the user's own Google Drive. The application does not request Gmail access and does not read or collect Gmail messages, contacts or mailbox data. Google account identity is used only to establish and display the Drive connection; it is not sent to Shihab analytics.
 
-The opt-in is off by default and can be disabled in Settings at any time. When enabled, Shihab attempts at most one heartbeat per 24 hours on application launch. The application request body contains exactly:
+## Application analytics
 
-- `installId`: a random UUID generated on the device.
-- `appVersion`: the Shihab application version.
-- `os`: operating-system identifier.
-- `arch`: processor architecture identifier.
+The desktop application does not send usage telemetry or a daily heartbeat. It does not transmit an installation identifier, app usage events, document content, filenames, notes, annotations, tags, search terms, library paths or Google account details to a Shihab analytics service.
 
-The application does **not** send names, email addresses, Google account information, filenames, PDF contents or titles, annotations, notes, search terms, library paths, or document identifiers. Telemetry failures do not block startup. If no Cloudflare Worker endpoint is configured at build time, no heartbeat is sent.
+For high-level adoption estimates, the project uses aggregate statistics made available by GitHub, including release asset download counts and repository traffic. These are platform-reported metrics, not verified unique users or exact active-user counts.
 
-The reference Worker in `analytics/cloudflare-worker` derives a date-scoped SHA-256 value from the random install ID and the UTC date, then stores only that daily value, the date, app version, OS and architecture in D1 for daily distinct-install counts. It does not persist the raw install ID, request body beyond those fields, or source IP address, and contains no request logging. Cloudflare necessarily processes network connection metadata to deliver requests; the Worker code does not read or store the connecting IP. Operators should review Cloudflare's own platform-level retention and privacy terms before deployment.
+## Backups
 
-## Release and website metrics
+Portable backup files are created at the user's request and saved to a destination they choose. A backup may contain PDFs and study data, so it should be treated as private.
 
-The scheduled GitHub workflow snapshots aggregate download counts reported by the GitHub Releases API per release asset. These are cumulative download counters, not verified unique users. Cloudflare Web Analytics may be enabled separately on the Shihab landing site (including a Cloudflare Pages deployment). Website analytics are not embedded in the desktop application.
+## Website and third-party services
+
+The source code and release downloads are hosted by GitHub. The public website is served by its configured hosting provider. Those providers may process ordinary request and security logs under their own policies. This is separate from the desktop application; Shihab does not use the website to collect a user's library data.
 
 ## User control
 
-The user can use Shihab entirely offline in local mode, without sign-in, and with telemetry disabled. The app contains no mandatory telemetry, central Shihab account database, or automatic paid service.
+Users can work entirely offline in local mode without signing in. Google Drive access is optional and can be disconnected in the application. Shihab has no central user-account database, no mandatory desktop telemetry and no paid backend or automatic billing.
