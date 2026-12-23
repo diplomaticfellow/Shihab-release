@@ -10,7 +10,7 @@ The current NSIS and MSI installers are unsigned. Windows therefore cannot displ
 
 Publish Shihab as an MSIX package through the Microsoft Store. Microsoft re-signs accepted MSIX submissions with its own trusted certificate. Users install Shihab from the Store without a browser-download SmartScreen warning, and Store distribution includes hosting and update delivery. A Microsoft Store developer account is currently free. Select an Individual account for a personal/hobby publication; select a Company account when the app is distributed as part of a business or profession.
 
-Shihab currently bundles NSIS and MSI with Tauri. It does not yet have a Store-ready MSIX package. The next Store packaging task is to add a WinApp CLI manifest/assets template, build and test the MSIX, reserve the app identity in Partner Center, then submit it for certification. The MSIX `Publisher` and package `Identity Name` must match the values assigned by Partner Center; do not guess or hard-code them before reserving the app.
+Shihab bundles NSIS and MSI with Tauri and now has a WinApp CLI MSIX packager. The reserved Store name is **Shihab Study**. The package identity, publisher distinguished name and publisher display name supplied by Partner Center are configured in `scripts/package-msix.ps1`. The Store-submission mode always uses those exact values and rejects conflicting environment overrides. Windows CI has already smoke-tested the MSIX packaging path with a development certificate; a Store-submission package still needs to be generated and installed/validated on a clean Windows machine before certification.
 
 Microsoft's official Tauri + WinApp CLI guide: https://learn.microsoft.com/en-us/windows/apps/dev-tools/winapp-cli/guides/tauri
 
