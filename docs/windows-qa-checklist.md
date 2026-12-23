@@ -54,6 +54,14 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 - [ ] Reinstall and confirm the app can reopen the existing library without data migration or loss.
 - [ ] Confirm startup preferences and the Drive sign-in can persist across uninstall/reinstall; use Settings → Developer → Preview onboarding to replay first-run setup without deleting user data.
 
+## Microsoft Store MSIX
+
+- [ ] Run `npm run desktop:msix:store` on Windows using the built-in Shihab Study Partner Center identity.
+- [ ] Inspect the generated `Package.appxmanifest`: Identity Name must be `DanialJeelani.ShihabStudy`, Publisher must be `CN=2E4691EB-5CAE-4E18-919E-1AB6C3333D44`, PublisherDisplayName must be `Danial Jeelani`, and package display name must be `Shihab Study`.
+- [ ] Confirm the Store-submission package is unsigned locally and does not include or depend on the development PFX certificate.
+- [ ] Install-test a development-signed MSIX on a clean Windows test machine; verify first launch, local library creation, PDF import, reading, annotations and uninstall behaviour.
+- [ ] Upload the unsigned Store-submission MSIX to Partner Center and resolve package validation or certification issues before publication.
+
 ## Results
 
 Record pass/fail, reproduction steps, screenshots and relevant application logs for every failure. Do not mark this release ready until all critical data-persistence, install/uninstall and autocomplete checks pass.
