@@ -122,7 +122,7 @@ const MARK_TOOLS: { id: MarkTool; label: string; icon: React.ReactNode }[] = [
 const COLORS = ["#7aa2f7", "#bb9af7", "#9ece6a", "#e0af68", "#f7768e"] as const;
 const TEXT_COLORS = ["#171310", "#3b3b3b", "#d8323c", "#9a6712", "#245aa8", "#28734d", "#6740a5", "#ffffff"] as const;
 const DEFAULT_TEXT_COLOR = "#171310";
-const REVISION_FILTERS: { id: RevisionFilter; label: string; description: string; glyph: string }[] = [
+const REVISION_FILTERS: { id: Exclude<RevisionFilter, "pins">; label: string; description: string; glyph: string }[] = [
   { id: "tick", label: "Bookmarks", description: MARK_MEANINGS.tick.label || "Highest priority; do not skip.", glyph: "✓" },
   { id: "memorise", label: "Memorise", description: MARK_MEANINGS.memorise.label || "Memorise exact wording.", glyph: "M" },
   { id: "square", label: "Important", description: MARK_MEANINGS.square.label || "Read the complete numbered item.", glyph: "□" },
