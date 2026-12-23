@@ -1,6 +1,6 @@
 # Contributing
 
-Study Lab is currently preparing its first public desktop release. Keep changes focused on the existing local-first PDF study workflow.
+Shihab is preparing its first public Windows desktop release. Keep changes focused on the existing local-first PDF study workflow.
 
 ## Development environment
 
@@ -12,7 +12,7 @@ Study Lab is currently preparing its first public desktop release. Keep changes 
 ## Setup
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
