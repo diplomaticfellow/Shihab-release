@@ -16,6 +16,8 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [x] Add a reproducible WinApp CLI MSIX packaging script that generates package manifest/assets from the official Shihab logo and uses the exact reserved Partner Center identity for Shihab Study.
 - [x] Add a local self-signed MSIX test mode and a separate Store-submission package mode.
 - [x] Windows CI parses the PowerShell packager and creates a development-signed MSIX smoke package using Microsoft's WinApp CLI.
+- [x] Windows CI also builds an unsigned Store-submission MSIX, verifies its packed manifest against the exact Partner Center identity, and uploads it as a separate 30-day artifact.
+- [x] Pin WinApp CLI v0.9.0 for Store packaging and opt out of the packaging tool's own CI telemetry.
 - [x] CI publishes the development MSIX smoke package as a separate short-lived artifact (certificate is not included).
 - [x] Create the Individual Microsoft Store developer account, reserve the Store name Shihab Study and record its exact package identity and publisher values.
 - [ ] Generate the Store-submission MSIX using the reserved identity, install-test it on a clean Windows machine and submit it for certification.
