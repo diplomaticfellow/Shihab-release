@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Check, Cloud, FolderOpen, HardDrive, LoaderCircle, ShieldCheck } from "lucide-react";
+import { Check, Cloud, FolderOpen, HardDrive, LoaderCircle } from "lucide-react";
 import { WorkspaceApp } from "./App";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import {
@@ -13,7 +13,6 @@ import {
 } from "./utils/nativeLibrary";
 import { getTextDirection, savePreferredLanguage, type AppLanguage } from "./utils/preferences";
 import { loadStartupConfig, saveStartupConfig, useStartupConfig, type StartupConfig } from "./utils/startupConfig";
-import { sendDailyAnonymousHeartbeat } from "./utils/telemetry";
 
 type StartupScreen = "onboarding" | "splash" | "workspace";
 
@@ -35,9 +34,6 @@ const copy = {
     connected: "Google Drive connected",
     driveReady: "Your Drive connection is ready. You can start sync from Settings after entering the workspace.",
     driveSkip: "Continue with local storage only",
-    telemetry: "Share anonymous usage counts",
-    telemetryDesc: "Optional and off by default. A daily heartbeat contains only a random install ID, app version, operating system and architecture.",
-    privacy: "No filenames, PDFs, notes, annotation text, email addresses or Google account details are included.",
     finish: "Enter Workspace",
     finishing: "Saving setup…",
     pathRequired: "Choose or enter a library folder before continuing.",
@@ -67,9 +63,6 @@ const copy = {
     connected: "تم ربط Google Drive",
     driveReady: "اتصال Drive جاهز. يمكنك بدء المزامنة من الإعدادات بعد دخول مساحة العمل.",
     driveSkip: "المتابعة بالتخزين المحلي فقط",
-    telemetry: "مشاركة إحصاءات استخدام مجهولة",
-    telemetryDesc: "اختياري ومعطّل افتراضيًا. تتضمن الإشارة اليومية معرّف تثبيت عشوائيًا وإصدار التطبيق ونظام التشغيل والمعمارية فقط.",
-    privacy: "لا تتضمن البيانات أسماء الملفات أو ملفات PDF أو الملاحظات أو نص التعليقات أو البريد الإلكتروني أو بيانات حساب Google.",
     finish: "الدخول إلى مساحة العمل",
     finishing: "جارٍ حفظ الإعداد…",
     pathRequired: "اختر مجلد المكتبة أو أدخل مساره قبل المتابعة.",
@@ -110,7 +103,6 @@ function Onboarding({
   const [driveConnected, setDriveConnected] = useState(false);
   const [driveConfigured, setDriveConfigured] = useState(false);
   const [driveEnabled, setDriveEnabled] = useState(config.driveSyncEnabled);
-  const [telemetryEnabled, setTelemetryEnabled] = useState(config.telemetryOptIn);
   const [error, setError] = useState("");
   const [driveMessage, setDriveMessage] = useState("");
   const [finishing, setFinishing] = useState(false);
@@ -190,9 +182,6 @@ function Onboarding({
     try {
       let path = libraryPath.trim() || null;
       if (isNativeDesktop() && path) path = await setNativeLibraryRoot(path);
-      const telemetryId = telemetryEnabled
-        ? (config.installId || crypto.randomUUID())
-        : null;
       const next = saveStartupConfig({
         ...config,
         onboardingCompleted: true,
@@ -200,10 +189,7 @@ function Onboarding({
         textDirection: dir,
         storageMode: !localOnly && driveEnabled && driveConnected ? "drive" : "local",
         localStoragePath: path,
-        driveSyncEnabled: !localOnly && driveEnabled && driveConnected,
-        telemetryOptIn: telemetryEnabled,
-        installId: telemetryId,
-        lastHeartbeatAt: telemetryEnabled ? config.lastHeartbeatAt : null
+        driveSyncEnabled: !localOnly && driveEnabled && driveConnected
       });
       savePreferredLanguage(language);
       onFinish(next);
@@ -291,22 +277,6 @@ function Onboarding({
           >{t.driveSkip}</button>
         </section>
 
-        <section className="onboarding-card onboarding-privacy-card">
-          <div className="startup-section-heading">
-            <span className="startup-section-icon"><ShieldCheck size={17}/></span>
-            <div>
-              <span className="startup-eyebrow">{language === "en" ? "PRIVACY" : "الخصوصية"}</span>
-              <h2>{t.telemetry}</h2>
-            </div>
-            <span className="startup-optional">{t.optional}</span>
-          </div>
-          <label className="startup-checkbox startup-telemetry-checkbox">
-            <input type="checkbox" checked={telemetryEnabled} onChange={event => setTelemetryEnabled(event.target.checked)}/>
-            <span>{t.telemetryDesc}</span>
-          </label>
-          <p className="startup-inline-note">{t.privacy}</p>
-        </section>
-
         {error && <p className="startup-error" role="alert">{error}</p>}
         <footer className="onboarding-footer">
           <p>{t.resetInfo}</p>
@@ -342,12 +312,6 @@ export default function StartupRouter() {
   const [workspaceReady, setWorkspaceReady] = useState(false);
   const [minimumSplashElapsed, setMinimumSplashElapsed] = useState(false);
   const onWorkspaceReady = useCallback(() => setWorkspaceReady(true), []);
-
-  useEffect(() => {
-    if (config.onboardingCompleted && config.telemetryOptIn) {
-      void sendDailyAnonymousHeartbeat();
-    }
-  }, [config.onboardingCompleted, config.telemetryOptIn, config.installId]);
 
   useEffect(() => {
     if (!config.onboardingCompleted && screen !== "onboarding") setScreen("onboarding");
