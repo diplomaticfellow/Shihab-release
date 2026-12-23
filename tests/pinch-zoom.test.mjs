@@ -38,6 +38,12 @@ test("the startup splash uses the real Shihab logo asset", async () => {
   assert.doesNotMatch(startup, /<span className="startup-brand-mark"[^>]*>\s*ش\s*<\/span>/);
 });
 
+test("Ctrl+wheel is consumed by the app and routed only to a PDF reader", async () => {
+  const app = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.match(app, /if \(!event\.ctrlKey \|\| !event\.cancelable\) return;[\s\S]{0,260}event\.preventDefault\(\);[\s\S]{0,100}if \(!reader\) return;/);
+  assert.match(app, /reader\.dispatchEvent\(new CustomEvent\("shihab:ctrl-wheel-zoom"/);
+});
+
 test("the PDF reader owns touch pointer input and cancels annotation gestures when pinching", async () => {
   const reader = await readFile(new URL("../src/components/PDFReader.tsx", import.meta.url), "utf8");
   assert.match(reader, /onPointerDownCapture=\{handleReaderPointerDownCapture\}/);

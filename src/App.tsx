@@ -347,9 +347,14 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         }
       }
 
-      if (!event.ctrlKey || !event.cancelable || !reader) return;
+      if (!event.ctrlKey || !event.cancelable) return;
+
+      // WebView2's native Ctrl+wheel zoom must never scale the whole interface.
+      // Only a reader under the pointer receives the custom PDF zoom event.
       event.preventDefault();
       event.stopPropagation();
+      if (!reader) return;
+
       reader.dispatchEvent(new CustomEvent("shihab:ctrl-wheel-zoom", {
         detail: {
           deltaY: event.deltaY,
