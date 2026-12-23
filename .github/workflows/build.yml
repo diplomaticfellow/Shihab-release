@@ -65,7 +65,7 @@ jobs:
           npm run desktop:build -- --bundles nsis,msi
       - uses: microsoft/setup-WinAppCli@v0.3.0
         with:
-          version: v0.8.0
+          version: v0.9.0
           github-token: ${{ github.token }}
       - name: Build and verify the unsigned Store-submission MSIX
         shell: pwsh
