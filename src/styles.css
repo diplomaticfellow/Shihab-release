@@ -3216,3 +3216,10 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .graph-focus-actions button:hover,.graph-focus-clear:hover { border-color: var(--blue); }
 .graph-focus-clear { margin-right: 4px; white-space: nowrap; }
 .knowledge-graph-legend i.pdf-reference { border-color: #7294e8; border-top-width: 2px; }
+
+/* Stable PDF citations are visually distinct from note and pin references. */
+.knowledge-pdf-reference {
+  color: var(--blue); text-decoration: underline; text-decoration-style: dotted;
+  text-underline-offset: 3px; cursor: pointer;
+}
+.knowledge-pdf-reference:hover { color: var(--bright); text-decoration-style: solid; }
