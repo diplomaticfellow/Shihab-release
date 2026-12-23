@@ -4,7 +4,7 @@ This directory is a plain static website. It is separate from the Tauri applicat
 
 ## Pages and assets
 - `index.html`: product overview and feature summary.
-- `privacy.html`: privacy statement for the current local-library release candidate.
+- `privacy.html`: privacy statement for the local-first release candidate, including optional Google Drive storage.
 - `404.html`: branded not-found page.
 - `robots.txt`: basic crawler access policy.
 - `styles.css`: responsive dark/crimson design.
