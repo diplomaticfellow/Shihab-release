@@ -22,7 +22,7 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [x] Create the Individual Microsoft Store developer account, reserve the Store name Shihab Study and record its exact package identity and publisher values.
 - [ ] Generate the Store-submission MSIX using the reserved identity, install-test it on a clean Windows machine and submit it for certification.
 - [x] Support and feedback channel: GitHub Issues.
-- [x] Connect Cloudflare Pages to GitHub and publish the static product website at https://shihab-7o7.pages.dev. A custom domain is optional for the first release.
+- [x] Connect Cloudflare Pages to GitHub and publish the static product website at https://shihab-study.pages.dev. A custom domain is optional for the first release.
 - [ ] Final distribution and monetisation policy.
 
 ## Engineering and release
@@ -57,7 +57,7 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 - [x] Desktop development and release builds regenerate the full application icon set from the existing Shihab logo.
 - [ ] Verify the rendered icon in the installer, Start menu shortcut, taskbar and executable properties on Windows.
 - [x] Draft static product website, privacy page, deployment notes and security headers in `website/`.
-- [x] Publish the static product website at https://shihab-7o7.pages.dev. A custom domain is optional for the first release; GitHub Issues is the selected support route.
+- [x] Publish the static product website at https://shihab-study.pages.dev. A custom domain is optional for the first release; GitHub Issues is the selected support route.
 - [ ] Release notes and final licence.
 
 ## Physical Windows acceptance
