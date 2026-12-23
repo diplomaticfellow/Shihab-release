@@ -14,13 +14,18 @@ Official references:
 1. Register a Windows developer account in Partner Center and complete identity verification. Microsoft's current onboarding flow lists no registration fee for Individual or Company accounts.
 2. Choose the account type carefully: use Individual only when publishing in your own capacity, and Company when publishing as a registered legal business. Microsoft says an Individual account cannot later be converted to a Company account. Choose the correct country/region; Microsoft says it cannot be changed after registration.
 3. Create a new app submission and reserve the display name **Shihab Study**. The name must be available; Microsoft allows name reservations up to three months before submission, so do this when the website and package are close to ready.
-4. Open the app's package identity page and copy the exact **Package/Identity Name**, **Publisher** distinguished name (usually begins `CN=`), and publisher display name. Do not guess these values.
-5. Add them as environment variables on the Windows build machine:
-   - `SHIHAB_MSIX_IDENTITY_NAME`
-   - `SHIHAB_MSIX_PUBLISHER`
-   - `SHIHAB_MSIX_PUBLISHER_DISPLAY_NAME`
+4. Open the app's Product identity page and confirm these values match exactly:
 
-Partner Center's publisher and package identity must match the MSIX manifest exactly. The packaging script refuses to proceed if any value is missing.
+| Partner Center field | Exact value |
+|---|---|
+| Package/Identity Name | `DanialJeelani.ShihabStudy` |
+| Publisher | `CN=2E4691EB-5CAE-4E18-919E-1AB6C3333D44` |
+| Publisher Display Name | `Danial Jeelani` |
+| Reserved Store display name | `Shihab Study` |
+
+These values are already configured in `scripts/package-msix.ps1`. Store-submission builds always use the built-in values and reject conflicting environment-variable overrides. You do not need to copy them into your shell.
+
+The MSIX manifest uses **Shihab Study** for the package display-name fields because that is the reserved Store name. The app itself remains branded **Shihab** in its own interface and on the website. Microsoft requires the manifest identity and publisher values to match Partner Center exactly, and the manifest display name to match the name reserved in the Store.
 
 ## Local package test
 
@@ -30,7 +35,7 @@ Install Microsoft WinApp CLI on Windows:
 winget install Microsoft.winappcli --source winget
 ```
 
-For a local test, you may use a temporary package identity such as `ShihabDevPackage`, publisher `CN=Shihab Development` and display name `Shihab Development`. Build and create a locally installable development package:
+For a local test only, you may override the built-in production values with a temporary package identity such as `ShihabDevPackage`, publisher `CN=Shihab Development` and display name `Shihab Development`. Build and create a locally installable development package:
 
 ```powershell
 $env:SHIHAB_MSIX_IDENTITY_NAME = "ShihabDevPackage"
