@@ -281,7 +281,16 @@ fn collect_books(root: &Path) -> Result<(Vec<MirrorItem>, Vec<MirrorItem>), Stri
     let mut books = Vec::new();
     let mut study_notes = Vec::new();
     let documents_root = root.join("documents");
-    if !documents_root.is_dir() { return Ok((books, study_notes)); }
+    let documents_metadata = match fs::symlink_metadata(&documents_root) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok((books, study_notes));
+        }
+        Err(error) => return Err(format!("Could not inspect the Shihab documents folder: {error}")),
+    };
+    if is_link_or_reparse_point(&documents_metadata) || !documents_metadata.is_dir() {
+        return Ok((books, study_notes));
+    }
     for entry in fs::read_dir(&documents_root).map_err(|error| error.to_string())? {
         let entry = entry.map_err(|error| error.to_string())?;
         let metadata = fs::symlink_metadata(entry.path())
