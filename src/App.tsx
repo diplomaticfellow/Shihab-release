@@ -13,7 +13,7 @@ import { deleteLocalPDF, listLocalPDFMetadata, loadLocalPDF, loadLocalPDFs, load
 import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } from "./utils/pinNotes";
 import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks";
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPDFReferenceOptions, createPinReferenceOptions, extractPDFReferenceTargets, extractPinReferenceIds, findNoteBacklinks, findPDFBacklinks, normalizeTag, type KnowledgeBacklink, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
-import { createNoteReferenceOptions, markdownFilename, mergeSyncedNotesPreservingActiveDraft, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
+import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
 import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection, renameNativeDocument, isNativeReadingCopyCurrent } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
@@ -204,7 +204,7 @@ async function hydrateNativeLibrary(): Promise<{
       const document = documents[index]!;
       const id = "native:" + document.id;
       const study = await loadNativeStudyData(document.id).catch(error => {
-        errors.push(document.name);
+        errors.push(document.name + ": " + (error instanceof Error ? error.message : String(error)));
         return null;
       });
       const restoredPins = study && Array.isArray(study.pins)
@@ -221,30 +221,6 @@ async function hydrateNativeLibrary(): Promise<{
     }
   }));
   return { files, pins, marks, errors };
-}
-
-async function loadNativeLibraryMetadata(translateText: (key: TranslationKey) => string) {
-  const warnings: string[] = [];
-  const [rawNotes, rawPdfFolders, rawNoteFolders] = await Promise.all([
-    loadNativeNotes().catch(() => {
-      warnings.push(translateText("notesCouldNotLoad"));
-      return [];
-    }),
-    loadNativeFolderCollection("pdf").catch(() => {
-      warnings.push(translateText("pdfFoldersCouldNotLoad"));
-      return EMPTY_FOLDER_COLLECTION;
-    }),
-    loadNativeFolderCollection("note").catch(() => {
-      warnings.push(translateText("noteFoldersCouldNotLoad"));
-      return EMPTY_FOLDER_COLLECTION;
-    })
-  ]);
-  return {
-    notes: sanitizeStandaloneNotes(rawNotes),
-    pdfFolders: sanitizeFolderCollection(rawPdfFolders),
-    noteFolders: sanitizeFolderCollection(rawNoteFolders),
-    warnings
-  };
 }
 
 export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
@@ -314,12 +290,6 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [selectedNoteFolderId, setSelectedNoteFolderId] = useState<string | null>(null);
   const [noteDraftTitle, setNoteDraftTitle] = useState("");
   const [noteDraftContent, setNoteDraftContent] = useState("");
-  const selectedNoteIdRef = useRef<string | null>(null);
-  selectedNoteIdRef.current = selectedNoteId;
-  const noteDraftTitleRef = useRef("");
-  noteDraftTitleRef.current = noteDraftTitle;
-  const noteDraftContentRef = useRef("");
-  noteDraftContentRef.current = noteDraftContent;
   const [knowledgeQuery, setKnowledgeQuery] = useState("");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [tagRenameDraft, setTagRenameDraft] = useState("");
@@ -390,26 +360,20 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           setNativeStorageSettings(storage);
           if (!root) { setReady(true); return; }
           setChoosingLibrary(true);
-          const [restored, metadata] = await Promise.all([
-            hydrateNativeLibrary(),
-            loadNativeLibraryMetadata(t)
+          const [restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
+            hydrateNativeLibrary(), loadNativeNotes(),
+            loadNativeFolderCollection("pdf"), loadNativeFolderCollection("note")
           ]);
           if (cancelled) return;
           setLibraryRoot(root);
-          notesRef.current = metadata.notes;
-
-          setNotes(metadata.notes);
-          setPdfFolderState(metadata.pdfFolders);
-          setNoteFolderState(metadata.noteFolders);
+          setNotes(sanitizeStandaloneNotes(storedNotes));
+          setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
+          setNoteFolderState(sanitizeFolderCollection(storedNoteFolders));
           setFiles(restored.files);
           setPinsByFile(restored.pins);
           setMarksByFile(restored.marks);
-          const libraryWarnings = [
-            ...metadata.warnings,
-            ...restored.errors.map(name => t("bookStudyDataCouldNotLoad").replace("{name}", name))
-          ];
-          if (libraryWarnings.length) {
-            setUploadStatus(t("libraryStudyDataWarning").replace("{details}", libraryWarnings.join(" ")));
+          if (restored.errors.length) {
+            setUploadStatus(t("libraryStudyDataWarning").replace("{details}", restored.errors.join("; ")));
           }
           setReady(true);
           setChoosingLibrary(false);
@@ -572,25 +536,21 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       // synchronization runs afterwards and never blocks the first library view.
       setLibraryRoot(root);
       setNativeStorageSettings(settings);
-      const [restored, metadata, status] = await Promise.all([
+      const [restored, storedNotes, storedPdfFolders, storedNoteFolders, status] = await Promise.all([
         hydrateNativeLibrary(),
-        loadNativeLibraryMetadata(t),
+        loadNativeNotes(),
+        loadNativeFolderCollection("pdf"),
+        loadNativeFolderCollection("note"),
         getNativeDriveSyncStatus()
       ]);
-      notesRef.current = metadata.notes;
-
-      setNotes(metadata.notes);
-      setPdfFolderState(metadata.pdfFolders);
-      setNoteFolderState(metadata.noteFolders);
+      setNotes(sanitizeStandaloneNotes(storedNotes));
+      setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
+      setNoteFolderState(sanitizeFolderCollection(storedNoteFolders));
       setFiles(restored.files);
       setPinsByFile(restored.pins);
       setMarksByFile(restored.marks);
-      const libraryWarnings = [
-        ...metadata.warnings,
-        ...restored.errors.map(name => t("bookStudyDataCouldNotLoad").replace("{name}", name))
-      ];
-      if (libraryWarnings.length) {
-        setUploadStatus(t("libraryStudyDataWarning").replace("{details}", libraryWarnings.join(" ")));
+      if (restored.errors.length) {
+        setUploadStatus(t("libraryStudyDataWarning").replace("{details}", restored.errors.join("; ")));
       }
       setDriveSyncStatus(status);
       setReady(true);
@@ -626,51 +586,18 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
 
   const refreshDriveLibraryInView = async () => {
     await flushNativeLibraryWrites();
-    const [restored, metadata] = await Promise.all([
+    const [restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
       hydrateNativeLibrary(),
-      loadNativeLibraryMetadata(t)
+      loadNativeNotes(),
+      loadNativeFolderCollection("pdf"),
+      loadNativeFolderCollection("note")
     ]);
     setFiles(restored.files);
     setPinsByFile(restored.pins);
     setMarksByFile(restored.marks);
-    const previouslySavedNotes = notesRef.current;
-    const activeNoteId = selectedNoteIdRef.current;
-    const activeDraftTitle = noteDraftTitleRef.current.trim() || t("untitledNote");
-    const activeDraftContent = noteDraftContentRef.current;
-    const previouslySavedActiveNote = previouslySavedNotes.find(note => note.id === activeNoteId);
-    const hasUnsavedActiveDraft = Boolean(previouslySavedActiveNote && (
-      previouslySavedActiveNote.title !== activeDraftTitle
-      || previouslySavedActiveNote.content !== activeDraftContent
-    ));
-    const mergedNotes = mergeSyncedNotesPreservingActiveDraft(
-      metadata.notes,
-      previouslySavedNotes,
-      activeNoteId,
-      activeDraftTitle,
-      activeDraftContent
-    );
-    notesRef.current = mergedNotes;
-    setNotes(mergedNotes);
-    if (!hasUnsavedActiveDraft && activeNoteId) {
-      const syncedActiveNote = mergedNotes.find(note => note.id === activeNoteId);
-      if (syncedActiveNote) {
-        setNoteDraftTitle(syncedActiveNote.title);
-        setNoteDraftContent(syncedActiveNote.content);
-      } else {
-        setSelectedNoteId(null);
-        setNoteDraftTitle("");
-        setNoteDraftContent("");
-      }
-    }
-    setPdfFolderState(metadata.pdfFolders);
-    setNoteFolderState(metadata.noteFolders);
-    const libraryWarnings = [
-      ...metadata.warnings,
-      ...restored.errors.map(name => t("bookStudyDataCouldNotLoad").replace("{name}", name))
-    ];
-    if (libraryWarnings.length) {
-      setUploadStatus(t("libraryStudyDataWarning").replace("{details}", libraryWarnings.join(" ")));
-    }
+    setNotes(sanitizeStandaloneNotes(storedNotes));
+    setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
+    setNoteFolderState(sanitizeFolderCollection(storedNoteFolders));
   };
 
   // Start an onboarding opt-in only after local hydration; ordinary local
@@ -722,38 +649,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       void loadNativeNotes().then(storedNotes => {
         if (!active) return;
         const refreshed = sanitizeStandaloneNotes(storedNotes);
-        const previouslySavedNotes = notesRef.current;
-        const activeNoteId = selectedNoteIdRef.current;
-        const activeDraftTitle = noteDraftTitleRef.current.trim() || t("untitledNote");
-        const activeDraftContent = noteDraftContentRef.current;
-        const previouslySavedActiveNote = previouslySavedNotes.find(note => note.id === activeNoteId);
-        const hasUnsavedActiveDraft = Boolean(previouslySavedActiveNote && (
-          previouslySavedActiveNote.title !== activeDraftTitle
-          || previouslySavedActiveNote.content !== activeDraftContent
-        ));
-        const merged = mergeSyncedNotesPreservingActiveDraft(
-          refreshed,
-          previouslySavedNotes,
-          activeNoteId,
-          activeDraftTitle,
-          activeDraftContent
-        );
-        notesRef.current = merged;
-        setNotes(merged);
-        // When there was no local draft edit, the synchronized version wins:
-        // update the open editor fields too, otherwise the autosave effect
-        // would write the old editor text back over the remote change.
-        if (!hasUnsavedActiveDraft && activeNoteId) {
-          const syncedActiveNote = merged.find(note => note.id === activeNoteId);
-          if (syncedActiveNote) {
-            setNoteDraftTitle(syncedActiveNote.title);
-            setNoteDraftContent(syncedActiveNote.content);
-          } else {
-            setSelectedNoteId(null);
-            setNoteDraftTitle("");
-            setNoteDraftContent("");
-          }
-        }
+        notesRef.current = refreshed;
+        setNotes(refreshed);
       }).catch(error => {
         if (active) setDriveError(error instanceof Error ? error.message : String(error));
       });
@@ -976,10 +873,12 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           await copyNativeLibraryToFolder(selected);
           const root = await setNativeLibraryRoot(selected);
           try {
-            const [storage, restored, metadata] = await Promise.all([
+            const [storage, restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
               getNativeStorageSettings(),
               hydrateNativeLibrary(),
-              loadNativeLibraryMetadata(t)
+              loadNativeNotes(),
+              loadNativeFolderCollection("pdf"),
+              loadNativeFolderCollection("note")
             ]);
             setLibraryRoot(root);
             setNativeStorageSettings(storage);
@@ -987,11 +886,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             setPinsByFile(restored.pins);
             setMarksByFile(restored.marks);
             setPdfSources({});
-            notesRef.current = metadata.notes;
-
-            setNotes(metadata.notes);
-            setPdfFolderState(metadata.pdfFolders);
-            setNoteFolderState(metadata.noteFolders);
+            setNotes(sanitizeStandaloneNotes(storedNotes));
+            setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
+            setNoteFolderState(sanitizeFolderCollection(storedNoteFolders));
             setSelectedSource("");
             setSelectedNoteId(null);
             setSelectedTag(null);
@@ -1000,12 +897,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             setNoteDraftTitle("");
             setNoteDraftContent("");
             setMode("library");
-            setUploadStatus(metadata.warnings.length || restored.errors.length
-              ? t("libraryStudyDataWarning").replace("{details}", [
-                  ...metadata.warnings,
-                  ...restored.errors.map(name => t("bookStudyDataCouldNotLoad").replace("{name}", name))
-                ].join(" "))
-              : t("libraryCopied"));
+            setUploadStatus(t("libraryCopied"));
             setReady(true);
             setStartupConfig({ localStoragePath: root, storageMode: "local", driveSyncEnabled: false });
           } catch (error) {
@@ -1041,10 +933,12 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           await flushNativeLibraryWrites();
           const root = await setNativeLibraryRoot(selected);
           try {
-            const [storage, restored, metadata] = await Promise.all([
+            const [storage, restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
               getNativeStorageSettings(),
               hydrateNativeLibrary(),
-              loadNativeLibraryMetadata(t)
+              loadNativeNotes(),
+              loadNativeFolderCollection("pdf"),
+              loadNativeFolderCollection("note")
             ]);
             setLibraryRoot(root);
             setNativeStorageSettings(storage);
@@ -1053,11 +947,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             setPinsByFile(restored.pins);
             setMarksByFile(restored.marks);
             setPdfSources({});
-            notesRef.current = metadata.notes;
-
-            setNotes(metadata.notes);
-            setPdfFolderState(metadata.pdfFolders);
-            setNoteFolderState(metadata.noteFolders);
+            setNotes(sanitizeStandaloneNotes(storedNotes));
+            setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
+            setNoteFolderState(sanitizeFolderCollection(storedNoteFolders));
             setSelectedSource("");
             setSelectedNoteId(null);
             setSelectedTag(null);
@@ -1089,28 +981,19 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       const selected = await chooseNativeLibraryFolder(t("chooseLocalFolder"));
       if (!selected) return;
       const root = await setNativeLibraryRoot(selected);
-      const [storage, restored, metadata] = await Promise.all([
+      const [storage, restored, storedNotes, storedPdfFolders, storedNoteFolders] = await Promise.all([
         getNativeStorageSettings(),
-        hydrateNativeLibrary(),
-        loadNativeLibraryMetadata(t)
+        hydrateNativeLibrary(), loadNativeNotes(),
+        loadNativeFolderCollection("pdf"), loadNativeFolderCollection("note")
       ]);
       setLibraryRoot(root);
       setNativeStorageSettings(storage);
-      notesRef.current = metadata.notes;
-
-      setNotes(metadata.notes);
-      setPdfFolderState(metadata.pdfFolders);
-      setNoteFolderState(metadata.noteFolders);
+      setNotes(sanitizeStandaloneNotes(storedNotes));
+      setPdfFolderState(sanitizeFolderCollection(storedPdfFolders));
+      setNoteFolderState(sanitizeFolderCollection(storedNoteFolders));
       setFiles(restored.files);
       setPinsByFile(restored.pins);
       setMarksByFile(restored.marks);
-      const libraryWarnings = [
-        ...metadata.warnings,
-        ...restored.errors.map(name => t("bookStudyDataCouldNotLoad").replace("{name}", name))
-      ];
-      if (libraryWarnings.length) {
-        setUploadStatus(t("libraryStudyDataWarning").replace("{details}", libraryWarnings.join(" ")));
-      }
       setReady(true);
     } catch (error) {
       setLibraryRoot(null);
@@ -2229,7 +2112,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       createdAt: now,
       updatedAt: now
     };
-    saveStandaloneNotes([...notesRef.current, note]);
+    saveStandaloneNotes([...notes, note]);
     if (selectedNoteFolderId && selectedNoteFolderId !== UNFILED_FOLDER_ID) {
       setNoteFolderState(current => ({ ...current, assignments: { ...current.assignments, [note.id]: selectedNoteFolderId } }));
     }
@@ -2265,7 +2148,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       title: activePin.noteTitle.trim() || t("pinTitle").replace("{number}", String(activePin.number)),
       content: sourceContent + promotedContent, createdAt: now, updatedAt: now
     };
-    saveStandaloneNotes([...notesRef.current, note]);
+    saveStandaloneNotes([...notes, note]);
     if (selectedNoteFolderId && selectedNoteFolderId !== UNFILED_FOLDER_ID) {
       setNoteFolderState(current => ({ ...current, assignments: { ...current.assignments, [note.id]: selectedNoteFolderId } }));
     }
@@ -2454,7 +2337,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       cancelLabel: t("dialogCancel"),
       destructive: true,
       onConfirm: () => {
-        saveStandaloneNotes(notesRef.current.filter(note => note.id !== selectedNoteId));
+        saveStandaloneNotes(notes.filter(note => note.id !== selectedNoteId));
         setNoteFolderState(current => {
           const assignments = { ...current.assignments };
           delete assignments[selectedNoteId];
