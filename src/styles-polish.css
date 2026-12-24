@@ -1585,3 +1585,82 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     max-height: min(40dvh, 300px);
   }
 }
+
+
+/* Matched inline accordion controls for the PDF and standalone-note folders. */
+.folder-browser-toolbar {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+.folder-browser-toolbar > div {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.folder-collapse-toggle {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--shihab-border);
+  border-radius: 7px;
+  background: #17171B;
+  color: var(--shihab-text-secondary);
+  cursor: pointer;
+}
+.folder-collapse-toggle:hover,
+.folder-collapse-toggle:focus-visible,
+.folder-collapse-toggle[aria-expanded="true"] {
+  border-color: rgba(224,82,96,.55);
+  color: var(--shihab-text);
+}
+.folder-collapse-toggle svg {
+  transition: transform .18s ease;
+}
+.folder-collapse-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* Keep the notes index reachable below an expanded, internally scrollable
+   folder list. These rules intentionally do not style the note editor. */
+.knowledge-notes-sidebar {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.knowledge-notes-sidebar .knowledge-note-list {
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.knowledge-notes-sidebar .note-folder-card-grid {
+  max-height: min(168px, 22dvh);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+@container shihab-knowledge (max-width: 1400px) {
+  .knowledge-notes-layout > .knowledge-notes-sidebar {
+    max-height: min(390px, 48dvh) !important;
+    min-height: 0;
+    overflow: hidden !important;
+  }
+  .knowledge-notes-layout .knowledge-note-list {
+    min-height: 90px;
+    max-height: min(170px, 24dvh);
+    flex: 1 1 auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .knowledge-notes-sidebar .note-folder-card-grid {
+    max-height: min(108px, 15dvh);
+  }
+}

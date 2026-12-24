@@ -1033,12 +1033,7 @@ export function PDFReader({
     setExporting(true);
     try {
       const completePdf = await readPDFRangeSourceBlob(pdfSource);
-      const url = URL.createObjectURL(completePdf);
-      try {
-        await exportAnnotatedPdf(url, title, marks.filter(mark => mark.type !== "text" || !!mark.text?.trim()) as unknown as PDFAnnotation[], pins);
-      } finally {
-        URL.revokeObjectURL(url);
-      }
+      await exportAnnotatedPdf(completePdf, title, marks.filter(mark => mark.type !== "text" || !!mark.text?.trim()) as unknown as PDFAnnotation[], pins);
     } catch (cause) {
       setAppDialog({ title: t("exportErrorTitle"), message: cause instanceof Error ? cause.message : t("couldNotExportAnnotatedPdf"), confirmLabel: t("dialogClose") });
     } finally { setExporting(false); }

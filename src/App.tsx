@@ -3,7 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import JSZip from "jszip";
-import { Cloud, FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, Download, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Hash, Type, MoreVertical, Settings } from "lucide-react";
+import { ChevronDown, Cloud, FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, Download, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Hash, Type, MoreVertical, Settings } from "lucide-react";
 import { PDFReader } from "./components/PDFReader";
 import { RichTextEditor } from "./components/RichTextEditor";
 import { decoratePlainHashtags, escapeRichText, renameHashtagInPlainText, renameHashtagInRichHtml, richHtmlToPlainText, updateNoteReferenceLabelInRichHtml, updatePDFReferenceLabelInRichHtml } from "./components/knowledgeMarks";
@@ -339,6 +339,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const actionMenuPanelRef = useRef<HTMLDivElement | null>(null);
   const [pdfFolderState, setPdfFolderState] = useState<FolderCollection>(() => readLocalFolderCollection(PDF_FOLDER_STORAGE_KEY));
   const [noteFolderState, setNoteFolderState] = useState<FolderCollection>(() => readLocalFolderCollection(NOTE_FOLDER_STORAGE_KEY));
+  const [pdfFoldersExpanded, setPdfFoldersExpanded] = useState(false);
+  const [noteFoldersExpanded, setNoteFoldersExpanded] = useState(false);
   const [selectedPdfFolderId, setSelectedPdfFolderId] = useState<string | null>(null);
   const [selectedNoteFolderId, setSelectedNoteFolderId] = useState<string | null>(null);
   const [noteDraftTitle, setNoteDraftTitle] = useState("");
@@ -2757,6 +2759,15 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                 </div>
                                 <div className="folder-browser note-folder-browser" aria-label={t("standaloneNoteFolders")}>
                   <div className="folder-browser-toolbar">
+                    <button
+                      type="button"
+                      className="folder-collapse-toggle"
+                      aria-label={t("folders")}
+                      aria-expanded={noteFoldersExpanded}
+                      aria-controls="standalone-note-folder-options"
+                      title={t("folders")}
+                      onClick={() => setNoteFoldersExpanded(expanded => !expanded)}
+                    ><ChevronDown size={15}/></button>
                     <div><strong>{t("folders")}</strong><small>{t("organiseNotes")}</small></div>
                     <button type="button" className="quiet-button" onClick={createNoteFolder}><Plus size={13}/> {t("new")}</button>
                   </div>
@@ -2770,8 +2781,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                       {t("unfiledCount").replace("{count}", String(notes.filter(note => !noteFolderState.assignments[note.id]).length))}
                     </button>
                   </div>
-                  {visibleNoteFolders.length > 0 && (
-                    <div className="folder-card-grid note-folder-card-grid">
+                  {noteFoldersExpanded && visibleNoteFolders.length > 0 && (
+                    <div id="standalone-note-folder-options" className="folder-card-grid note-folder-card-grid">
                       {visibleNoteFolders.map(folder => (
                         <article key={folder.id} className="folder-card">
                           <button type="button" className="folder-card-open" onClick={() => { setSelectedNoteFolderId(folder.id); setSelectedNoteId(null); }}>
@@ -3036,6 +3047,15 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             </div>
             <div className="folder-browser" aria-label={t("pdfFoldersLabel")}>
               <div className="folder-browser-toolbar">
+                <button
+                  type="button"
+                  className="folder-collapse-toggle"
+                  aria-label={t("folders")}
+                  aria-expanded={pdfFoldersExpanded}
+                  aria-controls="pdf-folder-options"
+                  title={t("folders")}
+                  onClick={() => setPdfFoldersExpanded(expanded => !expanded)}
+                ><ChevronDown size={15}/></button>
                 <div><strong>{t("folders")}</strong><small>{t("organiseBooks")}</small></div>
                 <button type="button" className="quiet-button" onClick={createPdfFolder}><Plus size={14}/> {t("newFolder")}</button>
               </div>
@@ -3050,8 +3070,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                   {t("unfiledCount").replace("{count}", String(files.filter(file => !pdfFolderState.assignments[file.id]).length))}
                 </button>
               </div>
-              {visiblePdfFolders.length > 0 && (
-                <div className="folder-card-grid">
+              {pdfFoldersExpanded && visiblePdfFolders.length > 0 && (
+                <div id="pdf-folder-options" className="folder-card-grid">
                   {visiblePdfFolders.map(folder => (
                     <article key={folder.id} className="folder-card">
                       <button type="button" className="folder-card-open" onClick={() => setSelectedPdfFolderId(folder.id)} title={folder.name}>
