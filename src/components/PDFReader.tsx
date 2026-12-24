@@ -1053,7 +1053,7 @@ export function PDFReader({
           <button type="button" onClick={() => adjustZoom(-.1)} disabled={zoom <= .5} title={t("zoomOut")}><Minus size={16}/></button>
           <span className="reader-zoom">{Math.round(zoom * 100)}%</span>
           <button type="button" onClick={() => adjustZoom(.1)} disabled={zoom >= 4} title={t("zoomIn")}><Plus size={16}/></button>
-          <button type="button" onClick={() => void exportMarks()} disabled={exporting || loading || !marks.length} title={t("exportAnnotatedPdf")}><Download size={15}/></button>
+          <button type="button" onClick={() => void exportMarks()} disabled={exporting || loading || (!marks.length && !pins.length)} title={t("exportAnnotatedPdf")}><Download size={15}/></button>
           <button type="button" className="reader-history-button" onClick={undoEdit} disabled={!historyAvailability.canUndo}
             title={t("undo") + " (Ctrl+Z)"} aria-label={t("undo")}><Undo2 size={16}/></button>
           <button type="button" className="reader-history-button" onClick={redoEdit} disabled={!historyAvailability.canRedo}

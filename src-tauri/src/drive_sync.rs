@@ -242,31 +242,89 @@ fn save_state(root: &Path, state: &DeviceSyncState) -> Result<(), String> {
     Ok(())
 }
 
+fn is_syncable_library_path(relative: &str) -> bool {
+    match relative {
+        "library-index.json" | "knowledge-notes.json" | "pdf-folders.json" | "note-folders.json" => true,
+        _ => {
+            let parts: Vec<_> = relative.split('/').collect();
+            parts.len() == 3
+                && parts[0] == "documents"
+                && crate::safe_id(parts[1]).is_ok()
+                && matches!(parts[2], "document.json" | "original.pdf" | "reading.pdf" | "study.json")
+        }
+    }
+}
+
 fn collect_files(
     root: &Path,
     current: &Path,
     files: &mut HashMap<String, PathBuf>,
     pending_deletions: &HashSet<String>,
 ) -> Result<(), String> {
-    for entry in fs::read_dir(current).map_err(|error| format!("Could not scan the local library: {error}"))? {
+    // Only inspect Shihab-managed locations. Never recurse through arbitrary
+    // folders in a user-selected library root (which may be Documents itself).
+    if current != root {
+        return Err("Drive scanning must start at the selected Shihab library root.".into());
+    }
+
+    for entry in fs::read_dir(root).map_err(|error| format!("Could not scan the local library: {error}"))? {
         let entry = entry.map_err(|error| error.to_string())?;
         let file_type = entry.file_type().map_err(|error| error.to_string())?;
         if file_type.is_symlink() { continue; }
         let name = entry.file_name().to_string_lossy().to_string();
-        if file_type.is_dir() {
-            if name.starts_with(".shihab-deleted-") { continue; }
-            collect_files(root, &entry.path(), files, pending_deletions)?;
+
+        if name == "documents" && file_type.is_dir() {
+            for document_entry in fs::read_dir(entry.path())
+                .map_err(|error| format!("Could not scan Shihab documents: {error}"))?
+            {
+                let document_entry = document_entry.map_err(|error| error.to_string())?;
+                let document_type = document_entry.file_type().map_err(|error| error.to_string())?;
+                if !document_type.is_dir() || document_type.is_symlink() { continue; }
+                let id = document_entry.file_name().to_string_lossy().to_string();
+                if crate::safe_id(&id).is_err() || id.starts_with(".shihab-deleted-") { continue; }
+
+                let folder = document_entry.path();
+                let metadata_path = folder.join("document.json");
+                if !metadata_path.is_file() { continue; }
+                let metadata_bytes = fs::read(&metadata_path)
+                    .map_err(|error| format!("Could not read Shihab document metadata: {error}"))?;
+                let metadata: Value = match serde_json::from_slice(&metadata_bytes) {
+                    Ok(value) => value,
+                    Err(_) => continue,
+                };
+                // A folder name alone is not enough to make arbitrary files
+                // syncable. Require Shihab's own metadata and a real PDF.
+                if metadata.get("id").and_then(Value::as_str) != Some(id.as_str())
+                    || !metadata.get("name").and_then(Value::as_str).is_some_and(|name| name.to_lowercase().ends_with(".pdf"))
+                    || metadata.get("addedAt").and_then(Value::as_u64).is_none()
+                {
+                    continue;
+                }
+                let pdf_path = if folder.join("original.pdf").is_file() {
+                    folder.join("original.pdf")
+                } else {
+                    folder.join("reading.pdf")
+                };
+                if !pdf_path.is_file() { continue; }
+                let mut pdf = File::open(&pdf_path).map_err(|error| error.to_string())?;
+                let mut header = [0_u8; 1024];
+                let count = pdf.read(&mut header).map_err(|error| error.to_string())?;
+                if !crate::has_pdf_header(&header[..count]) { continue; }
+
+                for filename in ["document.json", "original.pdf", "reading.pdf", "study.json"] {
+                    let path = folder.join(filename);
+                    if !path.is_file() { continue; }
+                    let relative = format!("documents/{id}/{filename}");
+                    if !is_syncable_library_path(&relative) || pending_deletions.contains(&relative) { continue; }
+                    files.insert(relative, path);
+                }
+            }
             continue;
         }
+
         if !file_type.is_file() { continue; }
-        if name == SYNC_STATE_FILE || name == PENDING_DELETIONS_FILE
-            || name.starts_with(".tmp") || name.ends_with(".uploading") {
-            continue;
-        }
-        let relative = entry.path().strip_prefix(root).map_err(|error| error.to_string())?
-            .to_string_lossy().replace('\\', "/");
-        crate::sync_engine::validate_relative_path(&relative)?;
-        if pending_deletions.contains(&relative) { continue; }
+        let relative = name;
+        if !is_syncable_library_path(&relative) || pending_deletions.contains(&relative) { continue; }
         files.insert(relative, entry.path());
     }
     Ok(())
@@ -718,7 +776,15 @@ where
         uploaded_files: 0, downloaded_files: 0, deleted_files: 0,
         current_file_bytes: 0, current_file_total_bytes: 0,
     });
-    let events = remote_events(&session, &event_folder_id, &mut state, &mut report)?;
+    let mut events = remote_events(&session, &event_folder_id, &mut state, &mut report)?;
+    // Older versions scanned every file below the chosen directory. Forget
+    // those unrelated paths locally and ignore their remote history; do not
+    // upload, download, overwrite or delete arbitrary user files.
+    events.retain(|event| is_syncable_library_path(&event.relative_path));
+    state.baselines.retain(|relative, _| is_syncable_library_path(relative));
+    state.local_fingerprints.retain(|relative, _| is_syncable_library_path(relative));
+    state.remote_event_cache.retain(|_, event| is_syncable_library_path(&event.relative_path));
+    pending_deletions.retain(|relative| is_syncable_library_path(relative));
     report(DriveSyncProgress {
         phase: "listing_remote_objects".into(), current_file: None,
         completed_files: 0, total_files: events.len(),
@@ -1127,17 +1193,30 @@ mod tests {
     }
 
     #[test]
-    fn local_scanner_ignores_only_internal_and_partial_files() {
+    fn local_scanner_collects_only_valid_shihab_documents_and_state() {
         let directory = tempdir().unwrap();
-        fs::create_dir_all(directory.path().join("documents/book")).unwrap();
-        fs::write(directory.path().join("documents/book/original.pdf"), b"%PDF-test").unwrap();
-        fs::write(directory.path().join(".shihab-sync-state.json"), b"{}").unwrap();
-        fs::write(directory.path().join("documents/book/original.uploading"), b"partial").unwrap();
+        let root = directory.path();
+        let folder = root.join("documents/book");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("document.json"), serde_json::to_vec(&serde_json::json!({
+            "id": "book",
+            "name": "Book.pdf",
+            "addedAt": 1
+        })).unwrap()).unwrap();
+        fs::write(folder.join("original.pdf"), b"%PDF-test").unwrap();
+        fs::write(folder.join("original.uploading"), b"partial").unwrap();
+        fs::write(root.join(".shihab-sync-state.json"), b"{}").unwrap();
+        fs::write(root.join("knowledge-notes.json"), b"[]").unwrap();
+        fs::write(root.join(".env"), b"SECRET=value").unwrap();
+
         let mut files = HashMap::new();
-        collect_files(directory.path(), directory.path(), &mut files, &HashSet::new()).unwrap();
+        collect_files(root, root, &mut files, &HashSet::new()).unwrap();
+        assert!(files.contains_key("documents/book/document.json"));
         assert!(files.contains_key("documents/book/original.pdf"));
+        assert!(files.contains_key("knowledge-notes.json"));
         assert!(!files.contains_key(SYNC_STATE_FILE));
         assert!(!files.contains_key(PENDING_DELETIONS_FILE));
+        assert!(!files.contains_key(".env"));
         assert!(!files.contains_key("documents/book/original.uploading"));
     }
 
@@ -1234,6 +1313,66 @@ mod tests {
             revision("r2", None, "documents/book/study.json"),
         ];
         assert!(validate_revision_history(&case_collision).is_err());
+    }
+
+    #[test]
+    fn drive_scanner_only_collects_shihab_managed_files() {
+        let directory = tempdir().unwrap();
+        let root = directory.path();
+        fs::create_dir_all(root.join("Family")).unwrap();
+        fs::write(root.join(".env"), b"SECRET=do-not-upload").unwrap();
+        fs::write(root.join("tax-return.pdf"), b"%PDF-1.7 private").unwrap();
+        fs::write(root.join("Family").join("scan.pdf"), b"%PDF-1.7 private").unwrap();
+        fs::write(root.join("knowledge-notes.json"), b"[]").unwrap();
+        fs::write(root.join("library-index.json"), b"[]").unwrap();
+
+        let document_id = "abc123-def";
+        let document_folder = root.join("documents").join(document_id);
+        fs::create_dir_all(&document_folder).unwrap();
+        fs::write(document_folder.join("document.json"), serde_json::to_vec(&serde_json::json!({
+            "id": document_id,
+            "name": "Book.pdf",
+            "addedAt": 42
+        })).unwrap()).unwrap();
+        fs::write(document_folder.join("original.pdf"), b"%PDF-1.7 book").unwrap();
+        fs::write(document_folder.join("study.json"), b"{\"pins\":[]}").unwrap();
+        fs::write(document_folder.join("personal.txt"), b"not a Shihab file").unwrap();
+
+        let fake_id_folder = root.join("documents").join("tax-records");
+        fs::create_dir_all(&fake_id_folder).unwrap();
+        fs::write(fake_id_folder.join("document.json"), serde_json::to_vec(&serde_json::json!({
+            "id": "different-id",
+            "name": "Private.pdf",
+            "addedAt": 42
+        })).unwrap()).unwrap();
+        fs::write(fake_id_folder.join("original.pdf"), b"%PDF-1.7 private").unwrap();
+
+        let mut files = HashMap::new();
+        collect_files(root, root, &mut files, &HashSet::new()).unwrap();
+        let mut paths: Vec<_> = files.keys().cloned().collect();
+        paths.sort();
+
+        assert_eq!(paths, vec![
+            "documents/abc123-def/document.json",
+            "documents/abc123-def/original.pdf",
+            "documents/abc123-def/study.json",
+            "knowledge-notes.json",
+            "library-index.json",
+        ]);
+        assert!(!is_syncable_library_path(".env"));
+        assert!(!is_syncable_library_path("Family/scan.pdf"));
+        assert!(!is_syncable_library_path("documents/abc123-def/personal.txt"));
+        assert!(!is_syncable_library_path("documents/../outside/original.pdf"));
+    }
+
+    #[test]
+    fn drive_sync_allowlist_accepts_only_known_library_state_files() {
+        for path in ["library-index.json", "knowledge-notes.json", "pdf-folders.json", "note-folders.json"] {
+            assert!(is_syncable_library_path(path), "{path} should be syncable");
+        }
+        for path in ["README.md", ".env", "Conflicts/private.pdf", "Family/tax-return.pdf"] {
+            assert!(!is_syncable_library_path(path), "{path} must not be syncable");
+        }
     }
 
     #[test]

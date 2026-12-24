@@ -183,14 +183,16 @@ async function hydrateNativeLibrary(): Promise<{
   files: PDFEntry[];
   pins: Record<string, StudyPin[]>;
   marks: Record<string, PDFMark[]>;
+  errors: string[];
 }> {
   const documents = await listNativeDocuments();
   const files: PDFEntry[] = [];
-  const urls: Record<string, string> = {};
   const pins: Record<string, StudyPin[]> = {};
   const marks: Record<string, PDFMark[]> = {};
-  // Read small per-document study metadata concurrently, but cap parallel IO so
-  // large libraries do not flood the native bridge or the filesystem.
+  const errors: string[] = [];
+  // A damaged study.json must not make every other book disappear. Keep that
+  // document visible, leave its file untouched, and report that its annotations
+  // could not be loaded.
   let nextDocumentIndex = 0;
   const workerCount = Math.min(8, documents.length);
   await Promise.all(Array.from({ length: workerCount }, async () => {
@@ -199,17 +201,24 @@ async function hydrateNativeLibrary(): Promise<{
       if (index >= documents.length) return;
       const document = documents[index]!;
       const id = "native:" + document.id;
-      const study = await loadNativeStudyData(document.id);
-      const restoredPins = Array.isArray(study.pins) ? study.pins.filter((pin): pin is StudyPin => Boolean(pin && typeof pin === "object" && (pin as StudyPin).type === "pin")) : [];
-      const restoredMarks = migratePDFMarks(study.marks);
+      const study = await loadNativeStudyData(document.id).catch(error => {
+        errors.push(document.name + ": " + (error instanceof Error ? error.message : String(error)));
+        return null;
+      });
+      const restoredPins = study && Array.isArray(study.pins)
+        ? study.pins.filter((pin): pin is StudyPin => Boolean(pin && typeof pin === "object" && (pin as StudyPin).type === "pin"))
+        : [];
+      const restoredMarks = study ? migratePDFMarks(study.marks) : [];
       files[index] = { id, path: id, name: document.name };
       pins[id] = restoredPins;
       marks[id] = restoredMarks;
-      const next = Math.max(Number(study.nextPinNumber) || 1, nextPinNumber(restoredPins));
+      const next = study
+        ? Math.max(Number(study.nextPinNumber) || 1, nextPinNumber(restoredPins))
+        : nextPinNumber(restoredPins);
       localStorage.setItem(pinCounterKey(id), String(next));
     }
   }));
-  return { files, pins, marks };
+  return { files, pins, marks, errors };
 }
 
 export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
@@ -357,6 +366,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           setFiles(restored.files);
           setPinsByFile(restored.pins);
           setMarksByFile(restored.marks);
+          if (restored.errors.length) {
+            setUploadStatus("Some books opened without their saved annotations because their study data could not be read. The original files were left unchanged. " + restored.errors.join("; "));
+          }
           setReady(true);
           setChoosingLibrary(false);
         } catch (error) {
@@ -531,6 +543,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       setFiles(restored.files);
       setPinsByFile(restored.pins);
       setMarksByFile(restored.marks);
+      if (restored.errors.length) {
+        setUploadStatus("Some books opened without their saved annotations because their study data could not be read. The original files were left unchanged. " + restored.errors.join("; "));
+      }
       setDriveSyncStatus(status);
       setReady(true);
       setDriveBusy(false);
@@ -1722,7 +1737,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         "- pdf-folders.json and note-folders.json: nested folders and item assignments.",
         "",
         "The documents folder repeats this structure for each PDF. Keep the complete archive together when restoring."
-      ].join("\\n"));
+      ].join("\n"));
       archive.file("manifest.json", JSON.stringify({
         format: "study-lab-backup",
         version: 1,

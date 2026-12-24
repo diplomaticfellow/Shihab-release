@@ -163,6 +163,16 @@ fn safe_id(id: &str) -> Result<&str, String> {
     Ok(id)
 }
 
+fn ensure_study_file_is_readable(path: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Ok(());
+    }
+    let bytes = fs::read(path).map_err(|error| format!("Could not read existing study data: {error}"))?;
+    serde_json::from_slice::<DocumentStudyData>(&bytes).map(|_| ()).map_err(|error| {
+        format!("Existing study data is damaged and was left unchanged: {error}")
+    })
+}
+
 fn write_bytes_safely(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let parent = path.parent().ok_or_else(|| "Invalid storage path.".to_string())?;
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -1116,8 +1126,10 @@ async fn save_document_study_data(
         if !folder.is_dir() {
             return Err("This document is not present in the selected Shihab library.".to_string());
         }
+        let study_path = folder.join("study.json");
+        ensure_study_file_is_readable(&study_path)?;
         let data = DocumentStudyData { pins, marks, next_pin_number };
-        write_json_safely(&folder.join("study.json"), &data)
+        write_json_safely(&study_path, &data)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1392,6 +1404,27 @@ mod tests {
         });
         let parsed: StoragePreferences = serde_json::from_value(invalid).expect("deserialize preferences");
         assert!(parsed.mode != "local" && parsed.mode != "drive");
+    }
+
+    #[test]
+    fn damaged_study_data_is_never_overwritten_by_a_save() {
+        let directory = tempdir().expect("temporary directory");
+        let path = directory.path().join("study.json");
+        let damaged = b"{this is not valid JSON".to_vec();
+        fs::write(&path, &damaged).expect("write damaged study data");
+
+        let result = ensure_study_file_is_readable(&path);
+
+        assert!(result.is_err());
+        assert_eq!(fs::read(&path).expect("read original damaged bytes"), damaged);
+    }
+
+    #[test]
+    fn missing_study_data_can_be_created_on_first_save() {
+        let directory = tempdir().expect("temporary directory");
+        let path = directory.path().join("study.json");
+        assert!(ensure_study_file_is_readable(&path).is_ok());
+        assert!(!path.exists());
     }
 
     #[test]
