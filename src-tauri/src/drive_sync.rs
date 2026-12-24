@@ -101,6 +101,9 @@ struct FileFingerprint {
 struct DeviceSyncState {
     schema_version: u32,
     device_id: String,
+    /// Google Drive root folder whose immutable revision history is represented below.
+    /// None identifies sync state written by older app versions.
+    library_folder_id: Option<String>,
     baselines: HashMap<String, LocalSyncBaseline>,
     local_fingerprints: HashMap<String, FileFingerprint>,
     remote_event_cache: HashMap<String, RemoteRevisionEvent>,
@@ -118,6 +121,7 @@ impl Default for DeviceSyncState {
         Self {
             schema_version: 1,
             device_id: String::new(),
+            library_folder_id: None,
             baselines: HashMap::new(),
             local_fingerprints: HashMap::new(),
             remote_event_cache: HashMap::new(),
@@ -130,6 +134,43 @@ impl Default for DeviceSyncState {
             last_readable_deleted_files: 0,
         }
     }
+}
+
+
+/// Starts a new local revision lineage when the connected Drive root changes.
+/// The local library files themselves are never touched; only metadata tied to
+/// the previous remote history is discarded. Legacy state without a recorded
+/// folder ID is reset only when both remote event and object folders are empty.
+fn prepare_remote_library_lineage(
+    state: &mut DeviceSyncState,
+    library_folder_id: &str,
+    remote_history_is_empty: bool,
+) -> bool {
+    let has_previous_remote_state =
+        !state.baselines.is_empty()
+        || !state.remote_event_cache.is_empty()
+        || state.last_synced_at.is_some();
+
+    let changed = match state.library_folder_id.as_deref() {
+        Some(previous) => previous != library_folder_id,
+        None => remote_history_is_empty && has_previous_remote_state,
+    };
+
+    if changed {
+        state.baselines.clear();
+        state.local_fingerprints.clear();
+        state.remote_event_cache.clear();
+        state.conflicts.clear();
+        state.last_synced_at = None;
+        state.last_uploaded_files = 0;
+        state.last_downloaded_files = 0;
+        state.last_deleted_files = 0;
+        state.last_readable_uploaded_files = 0;
+        state.last_readable_deleted_files = 0;
+    }
+
+    state.library_folder_id = Some(library_folder_id.to_string());
+    changed
 }
 
 fn now_unix_seconds() -> u64 {
@@ -854,10 +895,31 @@ where
     let object_folder_id = session.ensure_child_folder(library_folder_id, "_objects", "objects-folder")?;
 
     let mut state = load_state(root)?;
+    let remote_history_is_empty =
+        session.list_role_files(&event_folder_id, EVENT_ROLE)?.is_empty()
+        && session.list_role_files(&object_folder_id, OBJECT_ROLE)?.is_empty();
+    let remote_lineage_changed = prepare_remote_library_lineage(
+        &mut state,
+        library_folder_id,
+        remote_history_is_empty,
+    );
+    // Persist the new root identity before the first remote mutation. An
+    // interrupted initial upload can then resume against the same lineage.
+    if remote_lineage_changed || state.last_synced_at.is_none() {
+        save_state(root, &state)?;
+    }
     let mut pending_deletions = {
         let _guard = PENDING_DELETIONS_LOCK.lock()
             .map_err(|_| "The pending deletion journal is unavailable.".to_string())?;
-        read_pending_deletions_unlocked(root)?
+        let mut pending = read_pending_deletions_unlocked(root)?;
+        if remote_lineage_changed {
+            // Deletion tombstones belong to the old remote history. A genuinely
+            // new Drive root starts empty, so those old tombstones must not be
+            // published as children of revisions that no longer exist.
+            pending.clear();
+            write_pending_deletions_unlocked(root, &pending)?;
+        }
+        pending
     };
 
     let mut local_files = HashMap::new();
@@ -1265,6 +1327,9 @@ pub fn resolve_conflicts_using_local(root: &Path, library_folder_id: &str) -> Re
     let event_folder_id = session.ensure_child_folder(library_folder_id, "_events", "events-folder")?;
     let object_folder_id = session.ensure_child_folder(library_folder_id, "_objects", "objects-folder")?;
     let mut state = load_state(root)?;
+    if state.library_folder_id.as_deref().is_some_and(|known| known != library_folder_id) {
+        return Err("The connected Google Drive library has changed. Sync the library before resolving its old conflicts.".into());
+    }
     if state.conflicts.is_empty() {
         return Ok(0);
     }
@@ -1533,6 +1598,98 @@ mod tests {
         }
     }
 
+    fn populated_sync_state(library_folder_id: Option<&str>) -> DeviceSyncState {
+        let mut state = DeviceSyncState::default();
+        state.device_id = "device-stable".into();
+        state.library_folder_id = library_folder_id.map(str::to_string);
+        state.baselines.insert(
+            "documents/book/study.json".into(),
+            LocalSyncBaseline {
+                revision_id: "revision-1".into(),
+                sha256: Some("a".repeat(64)),
+                deleted: false,
+            },
+        );
+        state.local_fingerprints.insert(
+            "documents/book/study.json".into(),
+            FileFingerprint {
+                size: 3,
+                modified_unix_nanos: 10,
+                sha256: sha256_bytes(b"old"),
+            },
+        );
+        let event = revision("revision-1", None, "documents/book/study.json");
+        state.remote_event_cache.insert(event.revision_id.clone(), event);
+        state.conflicts.push(SyncConflictRecord {
+            relative_path: "documents/book/study.json".into(),
+            reason: "old remote conflict".into(),
+            local_sha256: None,
+            remote_revision_ids: vec!["revision-1".into()],
+        });
+        state.last_synced_at = Some(123);
+        state.last_uploaded_files = 4;
+        state.last_downloaded_files = 5;
+        state.last_deleted_files = 6;
+        state.last_readable_uploaded_files = 7;
+        state.last_readable_deleted_files = 8;
+        state
+    }
+
+    #[test]
+    fn changing_drive_library_resets_only_remote_lineage_metadata() {
+        let mut state = populated_sync_state(Some("old-root"));
+        let device_id = state.device_id.clone();
+
+        assert!(prepare_remote_library_lineage(&mut state, "new-root", false));
+
+        assert_eq!(state.device_id, device_id);
+        assert_eq!(state.library_folder_id.as_deref(), Some("new-root"));
+        assert!(state.baselines.is_empty());
+        assert!(state.local_fingerprints.is_empty());
+        assert!(state.remote_event_cache.is_empty());
+        assert!(state.conflicts.is_empty());
+        assert_eq!(state.last_synced_at, None);
+        assert_eq!(state.last_uploaded_files, 0);
+        assert_eq!(state.last_downloaded_files, 0);
+        assert_eq!(state.last_deleted_files, 0);
+        assert_eq!(state.last_readable_uploaded_files, 0);
+        assert_eq!(state.last_readable_deleted_files, 0);
+    }
+
+    #[test]
+    fn legacy_sync_state_recovers_when_a_new_remote_root_is_completely_empty() {
+        let mut state = populated_sync_state(None);
+
+        assert!(prepare_remote_library_lineage(&mut state, "new-root", true));
+
+        assert_eq!(state.library_folder_id.as_deref(), Some("new-root"));
+        assert!(state.remote_event_cache.is_empty());
+        assert!(state.baselines.is_empty());
+        assert!(state.conflicts.is_empty());
+        assert_eq!(state.device_id, "device-stable");
+    }
+
+    #[test]
+    fn legacy_sync_state_does_not_reset_when_remote_objects_still_exist() {
+        let mut state = populated_sync_state(None);
+
+        assert!(!prepare_remote_library_lineage(&mut state, "possibly-same-root", false));
+
+        assert_eq!(state.library_folder_id.as_deref(), Some("possibly-same-root"));
+        assert!(state.remote_event_cache.contains_key("revision-1"));
+        assert!(state.baselines.contains_key("documents/book/study.json"));
+    }
+
+    #[test]
+    fn reconnecting_to_the_same_drive_root_preserves_revision_history() {
+        let mut state = populated_sync_state(Some("same-root"));
+
+        assert!(!prepare_remote_library_lineage(&mut state, "same-root", true));
+
+        assert!(state.remote_event_cache.contains_key("revision-1"));
+        assert!(state.baselines.contains_key("documents/book/study.json"));
+    }
+
     #[test]
     fn remote_drive_identifiers_are_safe_for_api_paths() {
         assert!(valid_remote_id("abc-123_XYZ"));
@@ -1674,6 +1831,7 @@ mod tests {
         assert_eq!(state.device_id, "device-123");
         assert!(state.local_fingerprints.is_empty());
         assert!(state.remote_event_cache.is_empty());
+        assert_eq!(state.library_folder_id, None);
     }
 
     #[test]

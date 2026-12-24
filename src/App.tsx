@@ -2829,7 +2829,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                   {!filteredStandaloneNotes.length && <div className="empty-state compact">{notes.length ? t("noNotesInFolderMatch") : t("noStandaloneNotes")}</div>}
                 </div>
               </aside>
-              <main className="knowledge-note-editor">
+              <main className={selectedNoteId && notes.some(note => note.id === selectedNoteId)
+                  ? "knowledge-note-editor knowledge-note-editor-active"
+                  : "knowledge-note-editor"}>
                 {selectedNoteId && notes.some(note => note.id === selectedNoteId) ? (
                   <>
                     <div className="knowledge-note-editor-heading">

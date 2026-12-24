@@ -1084,3 +1084,42 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   border-radius: 6px;
   box-shadow: inset 0 0 0 1px rgba(224,82,96,.5);
 }
+
+
+/* Standalone knowledge notes: the Save row is fixed in the panel flow;
+   only the editable text surface scrolls as the note grows. */
+.knowledge-notes-layout > .knowledge-note-editor.knowledge-note-editor-active {
+  box-sizing: border-box;
+  height: clamp(460px, 72dvh, 700px);
+  max-height: calc(100dvh - 110px);
+  min-height: 0;
+  overflow: visible;
+}
+.knowledge-note-editor-active .knowledge-standalone-editor {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  max-height: none;
+  flex: 1 1 0;
+  flex-direction: column;
+}
+.knowledge-note-editor-active .knowledge-standalone-editor > .rich-editor-toolbar {
+  flex: 0 0 auto;
+}
+.knowledge-note-editor-active .knowledge-standalone-editor > .rich-editor-content {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  max-height: none;
+  height: 0;
+  flex: 1 1 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.knowledge-note-editor-active .knowledge-note-editor-actions {
+  position: relative;
+  flex: 0 0 auto;
+  margin-top: auto;
+}

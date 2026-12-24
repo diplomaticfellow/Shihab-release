@@ -9,6 +9,9 @@ test("new users are routed to onboarding and completing it shows the splash befo
   const config = await read("src/utils/startupConfig.ts");
   assert.match(config, /onboardingCompleted: false/);
   assert.match(startup, /loadStartupConfig\(\)\.onboardingCompleted \? "splash" : "onboarding"/);
+  assert.match(startup, /if \(!isNativeDesktop\(\) \|\| !config\.onboardingCompleted\)/);
+  assert.match(startup, /getNativeLibraryRoot\(\)[\s\S]*if \(!root\) setScreen\("onboarding"\)/);
+  assert.match(startup, /if \(!startupStorageChecked\)[\s\S]*return <SplashScreen language=\{config\.language\}\/>/);
   assert.match(startup, /const completeOnboarding = \(next: StartupConfig\) => \{[\s\S]*setScreen\("splash"\);/);
   assert.match(startup, /screen === "splash" && <SplashScreen language=\{config\.language\}\/>/);
 });

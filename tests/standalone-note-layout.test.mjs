@@ -4,13 +4,31 @@ import { readFileSync } from "node:fs";
 
 const styles = readFileSync(new URL("../src/styles-polish.css", import.meta.url), "utf8");
 
-test("standalone note content stays inside a bounded, internally scrollable editor", () => {
-  const rule = styles.match(/\.knowledge-standalone-editor\s+\.rich-editor-content\s*\{([^}]*)\}/s);
-  assert.ok(rule, "standalone editor content rule exists");
-  assert.match(rule[1], /min-height:\s*min\(250px,\s*24dvh\)/);
-  assert.match(rule[1], /max-height:\s*min\(48dvh,\s*560px\)/);
-  assert.match(rule[1], /overflow-y:\s*auto/);
-  assert.match(rule[1], /overscroll-behavior:\s*contain/);
+test("active standalone notes keep the Save row inside a bounded panel", () => {
+  const panel = styles.match(/\.knowledge-notes-layout\s*>\s*\.knowledge-note-editor\.knowledge-note-editor-active\s*\{([^}]*)\}/s);
+  assert.ok(panel, "active note panel containment rule exists");
+  assert.match(panel[1], /height:\s*clamp\(460px,\s*72dvh,\s*700px\)/);
+  assert.match(panel[1], /max-height:\s*calc\(100dvh\s*-\s*110px\)/);
+  assert.match(panel[1], /min-height:\s*0/);
+
+  const editor = styles.match(/\.knowledge-note-editor-active\s+\.knowledge-standalone-editor\s*\{([^}]*)\}/s);
+  assert.ok(editor, "standalone rich editor flex column rule exists");
+  assert.match(editor[1], /display:\s*flex/);
+  assert.match(editor[1], /min-height:\s*0/);
+  assert.match(editor[1], /flex-direction:\s*column/);
+
+  const content = styles.match(/\.knowledge-note-editor-active\s+\.knowledge-standalone-editor\s*>\s*\.rich-editor-content\s*\{([^}]*)\}/s);
+  assert.ok(content, "Tiptap content scroll surface rule exists");
+  assert.match(content[1], /min-height:\s*0/);
+  assert.match(content[1], /height:\s*0/);
+  assert.match(content[1], /flex:\s*1\s+1\s+0/);
+  assert.match(content[1], /overflow-y:\s*auto/);
+  assert.match(content[1], /overscroll-behavior:\s*contain/);
+
+  const actions = styles.match(/\.knowledge-note-editor-active\s+\.knowledge-note-editor-actions\s*\{([^}]*)\}/s);
+  assert.ok(actions, "save bar containment rule exists");
+  assert.match(actions[1], /flex:\s*0\s+0\s+auto/);
+  assert.match(actions[1], /margin-top:\s*auto/);
 });
 
 test("standalone editor focus treatment stays inside the content boundary", () => {

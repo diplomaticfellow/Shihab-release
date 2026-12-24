@@ -313,7 +313,32 @@ export default function StartupRouter() {
   const [screen, setScreen] = useState<StartupScreen>(() => loadStartupConfig().onboardingCompleted ? "splash" : "onboarding");
   const [workspaceReady, setWorkspaceReady] = useState(false);
   const [minimumSplashElapsed, setMinimumSplashElapsed] = useState(false);
+  const [startupStorageChecked, setStartupStorageChecked] = useState(!isNativeDesktop());
   const onWorkspaceReady = useCallback(() => setWorkspaceReady(true), []);
+
+  useEffect(() => {
+    if (!isNativeDesktop() || !config.onboardingCompleted) {
+      setStartupStorageChecked(true);
+      return;
+    }
+    let cancelled = false;
+    setStartupStorageChecked(false);
+    void getNativeLibraryRoot()
+      .then(root => {
+        if (cancelled) return;
+        // A completed onboarding flag without a native library root is an
+        // incomplete setup. Route through the full onboarding UI, not the
+        // separate legacy local-folder-only setup panel in WorkspaceApp.
+        if (!root) setScreen("onboarding");
+        setStartupStorageChecked(true);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setScreen("onboarding");
+        setStartupStorageChecked(true);
+      });
+    return () => { cancelled = true; };
+  }, [config.onboardingCompleted]);
 
   useEffect(() => {
     if (!config.onboardingCompleted && screen !== "onboarding") setScreen("onboarding");
@@ -360,6 +385,12 @@ export default function StartupRouter() {
 
   if (screen === "onboarding") {
     return <Onboarding config={config} onFinish={completeOnboarding}/>;
+  }
+
+  // Do not mount the legacy workspace setup route while a persisted first-run
+  // state is being checked against the native library root.
+  if (!startupStorageChecked) {
+    return <SplashScreen language={config.language}/>;
   }
 
   return (
