@@ -304,7 +304,7 @@ export function RichTextEditor({
         <ToolbarButton title={t("undo")} onClick={() => editor.chain().focus().undo().run()}><Undo2 size={15}/></ToolbarButton>
         <ToolbarButton title={t("redo")} onClick={() => editor.chain().focus().redo().run()}><Redo2 size={15}/></ToolbarButton>
       </div>}
-      <EditorContent editor={editor}/>
+      <EditorContent editor={editor} className="rich-editor-content-host"/>
       {editable && mention && <div className={"pin-reference-suggestions" + (mention.kind === "tag" ? " tag-reference-suggestions" : "")}
         role="listbox" aria-label={mention.kind === "pin" ? t("linkNumberedPin") : mention.kind === "note" ? t("linkReferences") : t("chooseExistingTag")}>
         <div className="pin-reference-suggestions-heading">

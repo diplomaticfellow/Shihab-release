@@ -1106,7 +1106,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .knowledge-note-editor-active .knowledge-standalone-editor > .rich-editor-toolbar {
   flex: 0 0 auto;
 }
-.knowledge-note-editor-active .knowledge-standalone-editor > .rich-editor-content {
+.knowledge-note-editor-active .knowledge-standalone-editor > .rich-editor-content-host {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+.knowledge-note-editor-active .knowledge-standalone-editor .rich-editor-content {
   box-sizing: border-box;
   min-width: 0;
   min-height: 0;

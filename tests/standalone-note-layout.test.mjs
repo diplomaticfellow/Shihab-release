@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const styles = readFileSync(new URL("../src/styles-polish.css", import.meta.url), "utf8");
+const richTextEditor = readFileSync(new URL("../src/components/RichTextEditor.tsx", import.meta.url), "utf8");
 
 test("active standalone notes keep the Save row inside a bounded panel", () => {
   const panel = styles.match(/\.knowledge-notes-layout\s*>\s*\.knowledge-note-editor\.knowledge-note-editor-active\s*\{([^}]*)\}/s);
@@ -17,7 +18,12 @@ test("active standalone notes keep the Save row inside a bounded panel", () => {
   assert.match(editor[1], /min-height:\s*0/);
   assert.match(editor[1], /flex-direction:\s*column/);
 
-  const content = styles.match(/\.knowledge-note-editor-active\s+\.knowledge-standalone-editor\s*>\s*\.rich-editor-content\s*\{([^}]*)\}/s);
+  assert.match(richTextEditor, /<EditorContent editor=\{editor\} className="rich-editor-content-host"\/>/);
+  const host = styles.match(/\.knowledge-note-editor-active\s+\.knowledge-standalone-editor\s*>\s*\.rich-editor-content-host\s*\{([^}]*)\}/s);
+  assert.ok(host, "Tiptap EditorContent host is a flex column");
+  assert.match(host[1], /display:\s*flex/);
+  assert.match(host[1], /min-height:\s*0/);
+  const content = styles.match(/\.knowledge-note-editor-active\s+\.knowledge-standalone-editor\s+\.rich-editor-content\s*\{([^}]*)\}/s);
   assert.ok(content, "Tiptap content scroll surface rule exists");
   assert.match(content[1], /min-height:\s*0/);
   assert.match(content[1], /height:\s*0/);
