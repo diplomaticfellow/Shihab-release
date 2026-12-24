@@ -40,3 +40,9 @@ test("global search includes nested PDF and standalone-note folders", () => {
   assert.deepEqual({ folderId: pdfFolder.folderId, scope: pdfFolder.scope }, { folderId: "folder-pdf", scope: "pdf" });
   assert.deepEqual({ folderId: noteFolder.folderId, scope: noteFolder.scope }, { folderId: "folder-notes", scope: "note" });
 });
+
+test("global search indexing is debounced so large note collections are not rescanned on every keystroke", async () => {
+  const app = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.match(app, /setTimeout\(\(\) => setGlobalSearchIndexQuery\(globalSearchQuery\), 140\)/);
+  assert.match(app, /searchLibrary\(globalSearchIndexQuery/);
+});
