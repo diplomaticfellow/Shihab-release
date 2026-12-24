@@ -496,10 +496,15 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   // starting a long network pass during reading, editing, uploads or settings.
   useEffect(() => {
     if (!isNativeDesktop()) return;
-    const pause = !ready || !libraryRoot || uploading || backupBusy || choosingLibrary
-      || ((driveBusy || settingsOpen) && !driveSyncRunning)
+    // An active manual or onboarding sync owns the pause flag. Never let
+    // unrelated view state (selected PDF/note, tab, or open settings) pause
+    // the native upload loop after its remote folders have been created.
+    const pause = !driveSyncRunning && (
+      !ready || !libraryRoot || uploading || backupBusy || choosingLibrary
+      || driveBusy || settingsOpen
       || mode !== "library" || Boolean(selectedSource) || Boolean(selectedNoteId)
-      || folderDialog !== null || pdfRenameDialog !== null;
+      || folderDialog !== null || pdfRenameDialog !== null
+    );
     void setNativeDriveSyncPaused(pause).catch(error => {
       console.warn("Could not update background Drive sync scheduling.", error);
     });

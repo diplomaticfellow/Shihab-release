@@ -1,5 +1,5 @@
 use crate::{
-    drive::DriveSession,
+    drive::{DriveSession, DriveSyncBackend},
     sync_engine::{
         merge_note_collections, note_collections_equal, plan_file_sync,
         LocalFileSnapshot, LocalSyncBaseline, RemoteRevisionEvent, SyncDecision,
@@ -629,8 +629,8 @@ fn validate_revision_history(events: &[RemoteRevisionEvent]) -> Result<(), Strin
 /// Uses Drive appProperties hashes to cache immutable event bodies locally.
 /// Existing events without a payload hash are still accepted, but fetched again
 /// on subsequent syncs until all supported clients have been upgraded.
-fn remote_events(
-    session: &DriveSession,
+fn remote_events<S: DriveSyncBackend>(
+    session: &S,
     event_folder_id: &str,
     state: &mut DeviceSyncState,
     report: &mut dyn FnMut(DriveSyncProgress),
@@ -733,8 +733,8 @@ fn app_properties(role: &str, hash: Option<&str>) -> Value {
     Value::Object(properties)
 }
 
-fn ensure_object(
-    session: &DriveSession,
+fn ensure_object<S: DriveSyncBackend>(
+    session: &S,
     object_folder_id: &str,
     hash: &str,
     local_path: &Path,
@@ -772,8 +772,8 @@ fn ensure_object(
     Ok(id)
 }
 
-fn publish_event(
-    session: &DriveSession,
+fn publish_event<S: DriveSyncBackend>(
+    session: &S,
     event_folder_id: &str,
     event: &RemoteRevisionEvent,
 ) -> Result<(), String> {
@@ -790,8 +790,8 @@ fn publish_event(
     Ok(())
 }
 
-fn read_remote_revision_bytes(
-    session: &DriveSession,
+fn read_remote_revision_bytes<S: DriveSyncBackend>(
+    session: &S,
     root: &Path,
     event: &RemoteRevisionEvent,
 ) -> Result<Option<Vec<u8>>, String> {
@@ -876,8 +876,8 @@ fn conflict_copy_path(root: &Path, relative_path: &str, revision_id: &str) -> Pa
     root.join("Conflicts").join(format!("{safe_stem}-{}-{}.remote.{}", &short_path[..8], short_revision, extension))
 }
 
-fn preserve_remote_conflict(
-    session: &DriveSession,
+fn preserve_remote_conflict<S: DriveSyncBackend>(
+    session: &S,
     root: &Path,
     event: &RemoteRevisionEvent,
 ) -> Result<(), String> {
@@ -910,10 +910,30 @@ pub fn sync_library<F, P>(
     root: &Path,
     library_folder_id: &str,
     readable_scope: crate::readable_mirror::ReadableMirrorScope,
+    report: F,
+    should_pause: P,
+) -> Result<DriveSyncSummary, String>
+where
+    F: FnMut(DriveSyncProgress),
+    P: Fn() -> bool,
+{
+    if !root.is_dir() {
+        return Err("The local Shihab library folder is unavailable. Choose the library folder again.".into());
+    }
+    let session = DriveSession::new(library_folder_id)?;
+    sync_library_with_backend(&session, root, library_folder_id, readable_scope, report, should_pause)
+}
+
+fn sync_library_with_backend<S, F, P>(
+    session: &S,
+    root: &Path,
+    library_folder_id: &str,
+    readable_scope: crate::readable_mirror::ReadableMirrorScope,
     mut report: F,
     should_pause: P,
 ) -> Result<DriveSyncSummary, String>
 where
+    S: DriveSyncBackend,
     F: FnMut(DriveSyncProgress),
     P: Fn() -> bool,
 {
@@ -925,14 +945,13 @@ where
         uploaded_files: 0, downloaded_files: 0, deleted_files: 0,
         current_file_bytes: 0, current_file_total_bytes: 0,
     });
-    let session = DriveSession::new(library_folder_id)?;
     let event_folder_id = session.ensure_child_folder(library_folder_id, "_events", "events-folder")?;
     let object_folder_id = session.ensure_child_folder(library_folder_id, "_objects", "objects-folder")?;
 
     // Materialize the visible library folders before any local-state parsing,
     // file enumeration or fingerprinting can abort the sync.
     let _readable_folders =
-        crate::readable_mirror::ensure_readable_folders(&session, library_folder_id)?;
+        crate::readable_mirror::ensure_readable_folders(session, library_folder_id)?;
     let mut readable_summary = crate::readable_mirror::ReadableMirrorSummary::default();
 
     let mut state = load_state(root)?;
@@ -1016,7 +1035,7 @@ where
     }
 
     let (mut events, mut missing_cached_revision_ids) =
-        remote_events(&session, &event_folder_id, &mut state, &mut report)?;
+        remote_events(session, &event_folder_id, &mut state, &mut report)?;
     // Older versions scanned every file below the chosen directory. Forget
     // those unrelated paths locally and ignore their remote history; do not
     // upload, download, overwrite or delete arbitrary user files.
@@ -1082,14 +1101,14 @@ where
                     current_file_bytes: bytes, current_file_total_bytes: total_bytes,
                 });
                 let object_id = ensure_object(
-                    &session, &object_folder_id, expected_hash, local_path,
+                    session, &object_folder_id, expected_hash, local_path,
                     &mut known_objects, &mut progress,
                 )?;
                 event.object_id = Some(object_id.clone());
                 remote_object_hashes_by_id.insert(object_id, expected_hash.to_string());
             }
         }
-        publish_event(&session, &event_folder_id, &event)?;
+        publish_event(session, &event_folder_id, &event)?;
         state.remote_event_cache.insert(event.revision_id.clone(), event.clone());
         if let Some(cached) = events.iter_mut().find(|cached| cached.revision_id == event.revision_id) {
             *cached = event;
@@ -1146,7 +1165,7 @@ where
                     current_file_bytes: bytes, current_file_total_bytes: total_bytes,
                 });
                 let object_id = ensure_object(
-                    &session, &object_folder_id, expected_hash, local_path,
+                    session, &object_folder_id, expected_hash, local_path,
                     &mut known_objects, &mut progress,
                 )?;
                 let repaired = new_revision(
@@ -1157,7 +1176,7 @@ where
                     false,
                     &state.device_id,
                 );
-                publish_event(&session, &event_folder_id, &repaired)?;
+                publish_event(session, &event_folder_id, &repaired)?;
                 remote_object_hashes_by_id.insert(object_id, expected_hash.to_string());
                 state.remote_event_cache.insert(repaired.revision_id.clone(), repaired.clone());
                 state.baselines.insert(relative_path.clone(), baseline_for(&repaired));
@@ -1263,13 +1282,13 @@ where
                     current_file_bytes: bytes, current_file_total_bytes: total,
                 });
                 let object_id = ensure_object(
-                    &session, &object_folder_id, &sha256, path, &mut known_objects, &mut progress
+                    session, &object_folder_id, &sha256, path, &mut known_objects, &mut progress
                 )?;
                 let event = new_revision(
                     &relative_path, parent_revision_id, Some(sha256.clone()),
                     Some(object_id), false, &state.device_id,
                 );
-                publish_event(&session, &event_folder_id, &event)?;
+                publish_event(session, &event_folder_id, &event)?;
                 state.remote_event_cache.insert(event.revision_id.clone(), event.clone());
                 state.baselines.insert(relative_path.clone(), baseline_for(&event));
                 uploaded_files += 1;
@@ -1284,7 +1303,7 @@ where
                 let event = new_revision(
                     &relative_path, Some(parent_revision_id), None, None, true, &state.device_id,
                 );
-                publish_event(&session, &event_folder_id, &event)?;
+                publish_event(session, &event_folder_id, &event)?;
                 state.remote_event_cache.insert(event.revision_id.clone(), event.clone());
                 state.baselines.insert(relative_path.clone(), baseline_for(&event));
                 uploaded_files += 1;
@@ -1363,8 +1382,8 @@ where
                         if let (Some(base_event), Some(remote_head)) = (base_event, remote_head) {
                             if !base.deleted && !base_event.deleted && !remote_head.deleted {
                                 if let (Some(base_bytes), Some(remote_bytes)) = (
-                                    read_remote_revision_bytes(&session, root, base_event)?,
-                                    read_remote_revision_bytes(&session, root, remote_head)?,
+                                    read_remote_revision_bytes(session, root, base_event)?,
+                                    read_remote_revision_bytes(session, root, remote_head)?,
                                 ) {
                                     if local_path.is_file() {
                                         let local_bytes = fs::read(&local_path)
@@ -1387,7 +1406,7 @@ where
                                                 let merged_hash = sha256_path(&local_path)?;
                                                 let mut no_progress = |_, _| {};
                                                 let object_id = ensure_object(
-                                                    &session, &object_folder_id, &merged_hash, &local_path,
+                                                    session, &object_folder_id, &merged_hash, &local_path,
                                                     &mut known_objects, &mut no_progress
                                                 )?;
                                                 let event = new_revision(
@@ -1398,7 +1417,7 @@ where
                                                     false,
                                                     &state.device_id,
                                                 );
-                                                publish_event(&session, &event_folder_id, &event)?;
+                                                publish_event(session, &event_folder_id, &event)?;
                                                 state.remote_event_cache.insert(event.revision_id.clone(), event.clone());
                                                 state.baselines.insert(relative_path.clone(), baseline_for(&event));
                                                 state.local_fingerprints.insert(
@@ -1422,7 +1441,7 @@ where
                         event.relative_path == relative_path && event_set.contains(event.revision_id.as_str())
                     ) {
                         if remote_object_matches_event(event, &remote_object_hashes_by_id) {
-                            preserve_remote_conflict(&session, root, event)?;
+                            preserve_remote_conflict(session, root, event)?;
                         }
                     }
                     conflicts.push(SyncConflictRecord {
@@ -1463,7 +1482,7 @@ where
         // Refresh readable exports only after revision reconciliation succeeds.
         // A conflict retains the last good readable copies for manual recovery.
         let final_readable_summary = crate::readable_mirror::sync_readable_library(
-            &session, root, library_folder_id, readable_scope, true, &mut report, &should_pause,
+            session, root, library_folder_id, readable_scope, true, &mut report, &should_pause,
         )?;
         readable_summary.uploaded_files += final_readable_summary.uploaded_files;
         readable_summary.deleted_files += final_readable_summary.deleted_files;
@@ -2097,4 +2116,305 @@ mod tests {
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
     }
+    #[derive(Clone)]
+    struct FakeDriveEntry {
+        name: String,
+        parent_id: String,
+        app_properties: Value,
+        bytes: Vec<u8>,
+        is_folder: bool,
+    }
+
+    #[derive(Default)]
+    struct FakeDrive {
+        entries: std::sync::Mutex<HashMap<String, FakeDriveEntry>>,
+        next_id: std::sync::atomic::AtomicUsize,
+    }
+
+    impl FakeDrive {
+        fn insert_entry(
+            &self,
+            parent_id: &str,
+            name: &str,
+            app_properties: Value,
+            bytes: Vec<u8>,
+            is_folder: bool,
+        ) -> String {
+            let id = format!("remote-{}", self.next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+            self.entries.lock().unwrap().insert(id.clone(), FakeDriveEntry {
+                name: name.to_string(),
+                parent_id: parent_id.to_string(),
+                app_properties,
+                bytes,
+                is_folder,
+            });
+            id
+        }
+
+        fn folder_id(&self, name: &str) -> String {
+            self.entries.lock().unwrap().iter()
+                .find(|(_, entry)| entry.is_folder && entry.name == name)
+                .map(|(id, _)| id.clone())
+                .unwrap_or_else(|| panic!("missing fake Drive folder {name}"))
+        }
+
+        fn read_entry(&self, id: &str) -> Vec<u8> {
+            self.entries.lock().unwrap().get(id)
+                .unwrap_or_else(|| panic!("missing fake Drive file {id}"))
+                .bytes.clone()
+        }
+
+        fn write_download<F>(
+            &self,
+            file_id: &str,
+            destination: &Path,
+            expected_sha256: &str,
+            expected_current_sha256: Option<&str>,
+            mut on_progress: F,
+        ) -> Result<(), String>
+        where
+            F: FnMut(u64, u64),
+        {
+            let bytes = self.download_bytes(file_id)?;
+            if sha256_bytes(&bytes) != expected_sha256 {
+                return Err("Fake Drive download checksum mismatch.".into());
+            }
+            if let Some(expected_current) = expected_current_sha256 {
+                if destination.is_file() && sha256_path(destination)? != expected_current {
+                    return Err("Fake Drive destination changed during download.".into());
+                }
+            }
+            let parent = destination.parent().ok_or_else(|| "Invalid fake download path.".to_string())?;
+            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+            fs::write(destination, &bytes).map_err(|error| error.to_string())?;
+            on_progress(bytes.len() as u64, bytes.len() as u64);
+            Ok(())
+        }
+
+        fn update_or_insert(
+            &self,
+            parent_id: &str,
+            file_id: Option<&str>,
+            name: &str,
+            app_properties: Value,
+            bytes: Vec<u8>,
+        ) -> String {
+            if let Some(file_id) = file_id {
+                let mut entries = self.entries.lock().unwrap();
+                if let Some(entry) = entries.get_mut(file_id) {
+                    entry.name = name.to_string();
+                    entry.parent_id = parent_id.to_string();
+                    entry.app_properties = app_properties;
+                    entry.bytes = bytes;
+                    return file_id.to_string();
+                }
+            }
+            self.insert_entry(parent_id, name, app_properties, bytes, false)
+        }
+    }
+
+    impl DriveSyncBackend for FakeDrive {
+        fn ensure_child_folder(&self, parent_id: &str, name: &str, role: &str) -> Result<String, String> {
+            if let Some((id, _)) = self.entries.lock().unwrap().iter().find(|(_, entry)| {
+                entry.is_folder
+                    && entry.parent_id == parent_id
+                    && entry.name == name
+                    && entry.app_properties.get("shihabRole").and_then(Value::as_str) == Some(role)
+            }) {
+                return Ok(id.clone());
+            }
+            Ok(self.insert_entry(
+                parent_id,
+                name,
+                serde_json::json!({
+                    "shihabApp": "shihab",
+                    "shihabRole": role,
+                    "shihabSchema": "1"
+                }),
+                Vec::new(),
+                true,
+            ))
+        }
+
+        fn list_role_files(&self, parent_id: &str, role: &str) -> Result<Vec<crate::drive::RemoteDriveFile>, String> {
+            let entries = self.entries.lock().unwrap();
+            Ok(entries.iter().filter_map(|(id, entry)| {
+                (!entry.is_folder
+                    && entry.parent_id == parent_id
+                    && entry.app_properties.get("shihabApp").and_then(Value::as_str) == Some("shihab")
+                    && entry.app_properties.get("shihabRole").and_then(Value::as_str) == Some(role)
+                ).then(|| crate::drive::RemoteDriveFile {
+                    id: id.clone(),
+                    name: entry.name.clone(),
+                    app_properties: entry.app_properties.clone(),
+                })
+            }).collect())
+        }
+
+        fn upload_reader_with_progress<R, F>(
+            &self, parent_id: &str, name: &str, _mime_type: &str, app_properties: Value,
+            content_length: u64, mut reader: R, mut on_progress: F,
+        ) -> Result<String, String>
+        where R: std::io::Read + std::io::Seek + Send + 'static, F: FnMut(u64, u64) {
+            let mut bytes = Vec::new();
+            std::io::Read::read_to_end(&mut reader, &mut bytes).map_err(|error| error.to_string())?;
+            if bytes.len() as u64 != content_length {
+                return Err("Fake Drive upload length mismatch.".into());
+            }
+            on_progress(content_length, content_length);
+            Ok(self.insert_entry(parent_id, name, app_properties, bytes, false))
+        }
+
+        fn upload_bytes(
+            &self, parent_id: &str, name: &str, _mime_type: &str,
+            app_properties: Value, bytes: Vec<u8>,
+        ) -> Result<String, String> {
+            Ok(self.insert_entry(parent_id, name, app_properties, bytes, false))
+        }
+
+        fn upload_reader_to_file<R, F>(
+            &self, parent_id: &str, file_id: Option<&str>, name: &str, _mime_type: &str,
+            app_properties: Value, content_length: u64, mut reader: R, mut on_progress: F,
+        ) -> Result<String, String>
+        where R: std::io::Read + std::io::Seek + Send + 'static, F: FnMut(u64, u64) {
+            let mut bytes = Vec::new();
+            std::io::Read::read_to_end(&mut reader, &mut bytes).map_err(|error| error.to_string())?;
+            if bytes.len() as u64 != content_length {
+                return Err("Fake Drive readable-copy length mismatch.".into());
+            }
+            on_progress(content_length, content_length);
+            Ok(self.update_or_insert(parent_id, file_id, name, app_properties, bytes))
+        }
+
+        fn upload_bytes_to_file(
+            &self, parent_id: &str, file_id: Option<&str>, name: &str, _mime_type: &str,
+            app_properties: Value, bytes: Vec<u8>,
+        ) -> Result<String, String> {
+            Ok(self.update_or_insert(parent_id, file_id, name, app_properties, bytes))
+        }
+
+        fn download_bytes(&self, file_id: &str) -> Result<Vec<u8>, String> {
+            self.entries.lock().unwrap().get(file_id)
+                .map(|entry| entry.bytes.clone())
+                .ok_or_else(|| format!("Fake Drive file {file_id} does not exist."))
+        }
+
+        fn download_verified(
+            &self, file_id: &str, destination: &Path, expected_sha256: &str,
+            expected_current_sha256: Option<&str>,
+        ) -> Result<(), String> {
+            self.write_download(file_id, destination, expected_sha256, expected_current_sha256, |_, _| {})
+        }
+
+        fn download_verified_with_progress<F>(
+            &self, file_id: &str, destination: &Path, expected_sha256: &str,
+            expected_current_sha256: Option<&str>, on_progress: F,
+        ) -> Result<(), String>
+        where F: FnMut(u64, u64) {
+            self.write_download(file_id, destination, expected_sha256, expected_current_sha256, on_progress)
+        }
+
+        fn trash_file(&self, file_id: &str) -> Result<(), String> {
+            self.entries.lock().unwrap().remove(file_id)
+                .map(|_| ())
+                .ok_or_else(|| format!("Fake Drive file {file_id} does not exist."))
+        }
+    }
+
+    #[test]
+    fn first_sync_writes_verifiable_pdf_note_and_study_payloads_to_remote_storage() {
+        let directory = tempdir().unwrap();
+        let root = directory.path();
+        let book_id = "book123";
+        let book_folder = root.join("documents").join(book_id);
+        fs::create_dir_all(&book_folder).unwrap();
+
+        let pdf_bytes = b"%PDF-1.7\\nA real Shihab library PDF fixture".to_vec();
+        let study_bytes = serde_json::to_vec(&serde_json::json!({
+            "pins": [{
+                "type": "pin",
+                "number": 1,
+                "page": 3,
+                "noteTitle": "Definition",
+                "noteContent": "<p>Keep this study explanation.</p>"
+            }],
+            "marks": [],
+            "nextPinNumber": 2
+        })).unwrap();
+        let notes_bytes = serde_json::to_vec(&serde_json::json!([{
+            "id": "standalone-1",
+            "title": "Standalone note",
+            "content": "<p>Keep this standalone note.</p>"
+        }])).unwrap();
+
+        fs::write(book_folder.join("document.json"), serde_json::to_vec(&serde_json::json!({
+            "id": book_id,
+            "name": "Study Book.pdf",
+            "addedAt": 1
+        })).unwrap()).unwrap();
+        fs::write(book_folder.join("original.pdf"), &pdf_bytes).unwrap();
+        fs::write(book_folder.join("study.json"), &study_bytes).unwrap();
+        fs::write(root.join("knowledge-notes.json"), &notes_bytes).unwrap();
+
+        let remote = FakeDrive::default();
+        let summary = sync_library_with_backend(
+            &remote,
+            root,
+            "library-root",
+            crate::readable_mirror::ReadableMirrorScope::default(),
+            |_| {},
+            || false,
+        ).expect("first sync should publish the local library");
+
+        let event_folder = remote.folder_id("_events");
+        let object_folder = remote.folder_id("_objects");
+        let event_files = remote.list_role_files(&event_folder, EVENT_ROLE).unwrap();
+        let object_files = remote.list_role_files(&object_folder, OBJECT_ROLE).unwrap();
+
+        assert_eq!(summary.uploaded_files, 4, "every allowlisted local file needs a revision");
+        assert_eq!(event_files.len(), 4, "revision event payloads must exist remotely");
+        assert_eq!(object_files.len(), 4, "content-addressed object payloads must exist remotely");
+        assert_eq!(summary.readable_uploaded_files, 3, "Books, Notes and Study Notes mirrors must upload");
+
+        let object_ids: HashSet<_> = object_files.iter().map(|file| file.id.as_str()).collect();
+        let mut published_paths = HashSet::new();
+        for event_file in event_files {
+            let bytes = remote.download_bytes(&event_file.id).unwrap();
+            let event: RemoteRevisionEvent = serde_json::from_slice(&bytes).unwrap();
+            assert!(published_paths.insert(event.relative_path.clone()));
+            assert!(!event.deleted);
+            let object_id = event.object_id.as_deref().expect("live revision references a CAS object");
+            assert!(object_ids.contains(object_id), "revision points at a remote object");
+            let object_bytes = remote.download_bytes(object_id).unwrap();
+            let expected_hash = event.sha256.as_deref().expect("live revision has a checksum");
+            assert_eq!(sha256_bytes(&object_bytes), expected_hash, "remote CAS bytes match revision checksum");
+        }
+
+        let notes_hash = sha256_bytes(&notes_bytes);
+        let notes_object = object_files.iter().find(|file| {
+            file.app_properties.get("shihabHash").and_then(Value::as_str)
+                == Some(notes_hash.as_str())
+        }).expect("standalone notes JSON was uploaded as a canonical object");
+        let published_notes = remote.download_bytes(&notes_object.id).unwrap();
+        assert_eq!(published_notes, notes_bytes);
+        assert!(published_paths.contains("documents/book123/document.json"));
+        assert!(published_paths.contains("documents/book123/original.pdf"));
+        assert!(published_paths.contains("documents/book123/study.json"));
+        assert!(published_paths.contains("knowledge-notes.json"));
+
+        let books = remote.list_role_files(&remote.folder_id("Books"), "readable-copy").unwrap();
+        let notes = remote.list_role_files(&remote.folder_id("Notes"), "readable-copy").unwrap();
+        let study_notes = remote.list_role_files(&remote.folder_id("Study Notes"), "readable-copy").unwrap();
+        assert_eq!(books.len(), 1);
+        assert_eq!(notes.len(), 1);
+        assert_eq!(study_notes.len(), 1);
+        let readable_note = String::from_utf8(remote.download_bytes(&notes[0].id).unwrap()).unwrap();
+        assert!(readable_note.contains("# Standalone note"));
+        assert!(readable_note.contains("Keep this standalone note."));
+        let study_markdown = String::from_utf8(remote.download_bytes(&study_notes[0].id).unwrap()).unwrap();
+        assert!(study_markdown.contains("Pin 1"));
+        assert!(study_markdown.contains("Keep this study explanation."));
+        assert!(remote.download_bytes(&books[0].id).unwrap().starts_with(b"%PDF-1.7"));
+    }
+
 }

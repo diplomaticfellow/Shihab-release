@@ -114,6 +114,106 @@ pub struct RemoteDriveFile {
     pub app_properties: Value,
 }
 
+
+/// Narrow storage contract used by the sync engine. Keeping orchestration
+/// independent of HTTP lets the complete upload path be tested without a
+/// live Google account or a real Drive folder.
+pub trait DriveSyncBackend {
+    fn ensure_child_folder(&self, parent_id: &str, name: &str, role: &str) -> Result<String, String>;
+    fn list_role_files(&self, parent_id: &str, role: &str) -> Result<Vec<RemoteDriveFile>, String>;
+    fn upload_reader_with_progress<R, F>(
+        &self, parent_id: &str, name: &str, mime_type: &str, app_properties: Value,
+        content_length: u64, reader: R, on_progress: F,
+    ) -> Result<String, String>
+    where R: Read + Seek + Send + 'static, F: FnMut(u64, u64);
+    fn upload_bytes(
+        &self, parent_id: &str, name: &str, mime_type: &str,
+        app_properties: Value, bytes: Vec<u8>,
+    ) -> Result<String, String>;
+    fn upload_reader_to_file<R, F>(
+        &self, parent_id: &str, file_id: Option<&str>, name: &str, mime_type: &str,
+        app_properties: Value, content_length: u64, reader: R, on_progress: F,
+    ) -> Result<String, String>
+    where R: Read + Seek + Send + 'static, F: FnMut(u64, u64);
+    fn upload_bytes_to_file(
+        &self, parent_id: &str, file_id: Option<&str>, name: &str,
+        mime_type: &str, app_properties: Value, bytes: Vec<u8>,
+    ) -> Result<String, String>;
+    fn download_bytes(&self, file_id: &str) -> Result<Vec<u8>, String>;
+    fn download_verified(
+        &self, file_id: &str, destination: &std::path::Path,
+        expected_sha256: &str, expected_current_sha256: Option<&str>,
+    ) -> Result<(), String>;
+    fn download_verified_with_progress<F>(
+        &self, file_id: &str, destination: &std::path::Path,
+        expected_sha256: &str, expected_current_sha256: Option<&str>, on_progress: F,
+    ) -> Result<(), String>
+    where F: FnMut(u64, u64);
+    fn trash_file(&self, file_id: &str) -> Result<(), String>;
+}
+
+impl DriveSyncBackend for DriveSession {
+    fn ensure_child_folder(&self, parent_id: &str, name: &str, role: &str) -> Result<String, String> {
+        DriveSession::ensure_child_folder(self, parent_id, name, role)
+    }
+    fn list_role_files(&self, parent_id: &str, role: &str) -> Result<Vec<RemoteDriveFile>, String> {
+        DriveSession::list_role_files(self, parent_id, role)
+    }
+    fn upload_reader_with_progress<R, F>(
+        &self, parent_id: &str, name: &str, mime_type: &str, app_properties: Value,
+        content_length: u64, reader: R, on_progress: F,
+    ) -> Result<String, String>
+    where R: Read + Seek + Send + 'static, F: FnMut(u64, u64) {
+        DriveSession::upload_reader_with_progress(
+            self, parent_id, name, mime_type, app_properties, content_length, reader, on_progress
+        )
+    }
+    fn upload_bytes(
+        &self, parent_id: &str, name: &str, mime_type: &str,
+        app_properties: Value, bytes: Vec<u8>,
+    ) -> Result<String, String> {
+        DriveSession::upload_bytes(self, parent_id, name, mime_type, app_properties, bytes)
+    }
+    fn upload_reader_to_file<R, F>(
+        &self, parent_id: &str, file_id: Option<&str>, name: &str, mime_type: &str,
+        app_properties: Value, content_length: u64, reader: R, on_progress: F,
+    ) -> Result<String, String>
+    where R: Read + Seek + Send + 'static, F: FnMut(u64, u64) {
+        DriveSession::upload_reader_to_file(
+            self, parent_id, file_id, name, mime_type, app_properties, content_length, reader, on_progress
+        )
+    }
+    fn upload_bytes_to_file(
+        &self, parent_id: &str, file_id: Option<&str>, name: &str,
+        mime_type: &str, app_properties: Value, bytes: Vec<u8>,
+    ) -> Result<String, String> {
+        DriveSession::upload_bytes_to_file(
+            self, parent_id, file_id, name, mime_type, app_properties, bytes
+        )
+    }
+    fn download_bytes(&self, file_id: &str) -> Result<Vec<u8>, String> {
+        DriveSession::download_bytes(self, file_id)
+    }
+    fn download_verified(
+        &self, file_id: &str, destination: &std::path::Path,
+        expected_sha256: &str, expected_current_sha256: Option<&str>,
+    ) -> Result<(), String> {
+        DriveSession::download_verified(self, file_id, destination, expected_sha256, expected_current_sha256)
+    }
+    fn download_verified_with_progress<F>(
+        &self, file_id: &str, destination: &std::path::Path,
+        expected_sha256: &str, expected_current_sha256: Option<&str>, on_progress: F,
+    ) -> Result<(), String>
+    where F: FnMut(u64, u64) {
+        DriveSession::download_verified_with_progress(
+            self, file_id, destination, expected_sha256, expected_current_sha256, on_progress
+        )
+    }
+    fn trash_file(&self, file_id: &str) -> Result<(), String> {
+        DriveSession::trash_file(self, file_id)
+    }
+}
+
 /// Authenticated Drive API session. Access tokens are kept only in memory;
 /// refresh tokens remain in Windows Credential Manager.
 pub struct DriveSession {

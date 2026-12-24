@@ -1460,3 +1460,128 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     min-height: 200px;
   }
 }
+
+
+/* Final standalone-note containment. The focused ProseMirror surface is the
+   actual editable element; sizing only EditorContent's wrapper left its child
+   free to overflow the card in wide layouts. Keep the Save row in normal flow. */
+.knowledge-notes-layout > .knowledge-note-editor.knowledge-note-editor-active {
+  box-sizing: border-box;
+  align-self: start;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
+  border-radius: 13px;
+  gap: 8px;
+}
+
+.knowledge-note-editor-active .knowledge-standalone-editor {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+  flex: 0 0 auto;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.knowledge-note-editor-active .knowledge-standalone-editor > .rich-editor-content-host {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 0;
+  height: auto;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: 9px;
+}
+
+.knowledge-note-editor-active .knowledge-standalone-editor .rich-editor-content {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 120px;
+  height: clamp(120px, 30dvh, 360px);
+  max-height: min(44dvh, 420px);
+  flex: 0 0 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  border-radius: 8px;
+  outline: none !important;
+  outline-offset: 0;
+}
+
+.knowledge-note-editor-active .knowledge-standalone-editor .rich-editor-content:focus,
+.knowledge-note-editor-active .knowledge-standalone-editor .rich-editor-content:focus-visible {
+  outline: none !important;
+  outline-offset: 0;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px rgba(224,82,96,.5);
+}
+
+.knowledge-note-editor-active .knowledge-note-editor-actions {
+  position: static;
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  flex-direction: row;
+  gap: 12px;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+}
+
+.knowledge-note-editor-active .knowledge-note-editor-actions > span {
+  display: block;
+  width: auto;
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.knowledge-note-editor-active .knowledge-note-editor-actions > .primary-button {
+  width: auto;
+  min-width: 112px;
+  min-height: 40px;
+  flex: 0 0 auto;
+}
+
+@container shihab-knowledge (max-width: 1400px) {
+  .knowledge-note-editor-active .knowledge-note-editor-actions {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .knowledge-note-editor-active .knowledge-note-editor-actions > span,
+  .knowledge-note-editor-active .knowledge-note-editor-actions > .primary-button {
+    width: 100%;
+  }
+}
+
+@media (max-height: 720px) {
+  .knowledge-note-editor-active .knowledge-standalone-editor .rich-editor-content {
+    height: clamp(120px, 27dvh, 240px);
+    max-height: min(40dvh, 300px);
+  }
+}

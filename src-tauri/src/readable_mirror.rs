@@ -1,4 +1,4 @@
-use crate::drive::{DriveSession, RemoteDriveFile};
+use crate::drive::{DriveSyncBackend, RemoteDriveFile};
 use crate::drive_sync::DriveSyncProgress;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -36,8 +36,8 @@ pub struct ReadableMirrorSummary {
 /// Ensures the user-browsable Drive structure exists independently of the
 /// revision-history and local-library scan. This lets users find the intended
 /// library layout even when a later sync stage has to stop safely.
-pub fn ensure_readable_folders(
-    session: &DriveSession,
+pub fn ensure_readable_folders<S: DriveSyncBackend>(
+    session: &S,
     library_folder_id: &str,
 ) -> Result<(String, String, String), String> {
     let books = session.ensure_child_folder(library_folder_id, "Books", "readable-books-folder")?;
@@ -375,8 +375,8 @@ fn collect_notes(root: &Path) -> Result<Vec<MirrorItem>, String> {
     }).collect())
 }
 
-fn sync_item<F>(
-    session: &DriveSession,
+fn sync_item<S: DriveSyncBackend, F>(
+    session: &S,
     folder_id: &str,
     folder_name: &str,
     item: &MirrorItem,
@@ -441,8 +441,8 @@ where
 
 /// Maintains user-browsable copies of source PDFs and Markdown study notes.
 /// Shihab's immutable revision history remains the authoritative sync format.
-pub fn sync_readable_library<F, P>(
-    session: &DriveSession,
+pub fn sync_readable_library<S: DriveSyncBackend, F, P>(
+    session: &S,
     root: &Path,
     library_folder_id: &str,
     scope: ReadableMirrorScope,
