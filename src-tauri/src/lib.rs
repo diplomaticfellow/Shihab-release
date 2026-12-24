@@ -15,6 +15,16 @@ use std::{
 use tauri::{ipc::{InvokeBody, Request, Response}, AppHandle, Emitter, Manager};
 
 static DRIVE_SYNC_LOCK: Mutex<()> = Mutex::new(());
+const MAX_STUDY_BACKUP_CHUNK_BYTES: usize = 8 * 1024 * 1024;
+
+struct StudyBackupWriteSession {
+    destination: PathBuf,
+    temporary: tempfile::NamedTempFile,
+    bytes_written: u64,
+}
+
+static STUDY_BACKUP_WRITE_SESSIONS: Mutex<Vec<(String, StudyBackupWriteSession)>> = Mutex::new(Vec::new());
+
 static DRIVE_SYNC_PAUSED: AtomicBool = AtomicBool::new(false);
 
 #[tauri::command]
@@ -1217,19 +1227,115 @@ async fn write_markdown_export(path: String, content: String) -> Result<(), Stri
         .map_err(|error| error.to_string())?
 }
 
-#[tauri::command]
-async fn write_study_backup(path: String, bytes: Vec<u8>) -> Result<(), String> {
-    let output = PathBuf::from(path);
+fn begin_study_backup_write(output: PathBuf) -> Result<String, String> {
     let extension = output.extension().and_then(|value| value.to_str()).unwrap_or("");
     if !extension.eq_ignore_ascii_case("studybackup") {
         return Err("Choose a .studybackup file for the export.".to_string());
     }
-    if bytes.len() < 4 || &bytes[0..2] != b"PK" {
-        return Err("The backup archive is invalid.".to_string());
+    if output.file_name().is_none() {
+        return Err("Choose a valid file name for the backup.".to_string());
     }
-    tauri::async_runtime::spawn_blocking(move || write_bytes_safely(&output, &bytes))
-        .await
-        .map_err(|error| error.to_string())?
+    let parent = output.parent().ok_or_else(|| "The backup destination is invalid.".to_string())?;
+    if !parent.is_dir() {
+        return Err("The selected backup folder does not exist.".to_string());
+    }
+    let temporary = tempfile::NamedTempFile::new_in(parent)
+        .map_err(|error| format!("Could not create a temporary backup file: {error}"))?;
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let session = StudyBackupWriteSession {
+        destination: output,
+        temporary,
+        bytes_written: 0,
+    };
+    STUDY_BACKUP_WRITE_SESSIONS.lock()
+        .map_err(|_| "The backup writer is unavailable.".to_string())?
+        .push((id.clone(), session));
+    Ok(id)
+}
+
+fn append_study_backup_chunk(id: &str, offset: u64, bytes: &[u8]) -> Result<(), String> {
+    if bytes.is_empty() || bytes.len() > MAX_STUDY_BACKUP_CHUNK_BYTES {
+        return Err("The backup chunk has an invalid size.".to_string());
+    }
+    let mut sessions = STUDY_BACKUP_WRITE_SESSIONS.lock()
+        .map_err(|_| "The backup writer is unavailable.".to_string())?;
+    let session = sessions.iter_mut().find(|(session_id, _)| session_id == id)
+        .map(|(_, session)| session)
+        .ok_or_else(|| "The backup export session has expired.".to_string())?;
+    if session.bytes_written != offset {
+        return Err("The backup chunk arrived at an unexpected offset.".to_string());
+    }
+    session.temporary.as_file_mut().write_all(bytes)
+        .map_err(|error| format!("Could not write the backup chunk: {error}"))?;
+    session.bytes_written += bytes.len() as u64;
+    Ok(())
+}
+
+fn finish_study_backup_write(id: &str, expected_length: u64) -> Result<(), String> {
+    let mut sessions = STUDY_BACKUP_WRITE_SESSIONS.lock()
+        .map_err(|_| "The backup writer is unavailable.".to_string())?;
+    let index = sessions.iter().position(|(session_id, _)| session_id == id)
+        .ok_or_else(|| "The backup export session has expired.".to_string())?;
+    let mut session = sessions.remove(index).1;
+    if expected_length < 4 || session.bytes_written != expected_length {
+        return Err("The backup archive was not transferred completely.".to_string());
+    }
+    {
+        let file = session.temporary.as_file_mut();
+        file.flush().map_err(|error| error.to_string())?;
+        file.seek(SeekFrom::Start(0)).map_err(|error| error.to_string())?;
+        let mut header = [0_u8; 4];
+        file.read_exact(&mut header).map_err(|error| error.to_string())?;
+        if &header[0..2] != b"PK" {
+            return Err("The backup archive is invalid.".to_string());
+        }
+        file.seek(SeekFrom::End(0)).map_err(|error| error.to_string())?;
+        file.sync_all().map_err(|error| format!("Could not flush the completed backup: {error}"))?;
+    }
+    session.temporary.persist(&session.destination)
+        .map_err(|error| format!("Could not finalize the backup file: {}", error.error))?;
+    Ok(())
+}
+
+fn cancel_study_backup_write(id: &str) -> Result<(), String> {
+    let mut sessions = STUDY_BACKUP_WRITE_SESSIONS.lock()
+        .map_err(|_| "The backup writer is unavailable.".to_string())?;
+    if let Some(index) = sessions.iter().position(|(session_id, _)| session_id == id) {
+        sessions.remove(index);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn begin_study_backup(path: String) -> Result<String, String> {
+    begin_study_backup_write(PathBuf::from(path))
+}
+
+#[tauri::command]
+fn write_study_backup_chunk(request: Request<'_>) -> Result<(), String> {
+    let headers = request.headers();
+    let id = headers.get("x-backup-id")
+        .ok_or_else(|| "Missing backup export identifier.".to_string())?
+        .to_str().map_err(|error| error.to_string())?.to_string();
+    let offset = headers.get("x-backup-offset")
+        .ok_or_else(|| "Missing backup chunk offset.".to_string())?
+        .to_str().map_err(|error| error.to_string())?
+        .parse::<u64>().map_err(|_| "Invalid backup chunk offset.".to_string())?;
+    let bytes = match request.body() {
+        InvokeBody::Raw(bytes) => bytes.clone(),
+        InvokeBody::Json(_) => return Err("Expected a raw binary backup chunk.".to_string()),
+    };
+    append_study_backup_chunk(&id, offset, &bytes)
+}
+
+#[tauri::command]
+fn finish_study_backup(id: String, expected_length: u64) -> Result<(), String> {
+    finish_study_backup_write(&id, expected_length)
+}
+
+#[tauri::command]
+fn cancel_study_backup(id: String) -> Result<(), String> {
+    cancel_study_backup_write(&id)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -1340,7 +1446,10 @@ pub fn run() {
             load_library_folder_state,
             save_library_folder_state,
             write_markdown_export,
-            write_study_backup
+            begin_study_backup,
+            write_study_backup_chunk,
+            finish_study_backup,
+            cancel_study_backup
         ])
         .run(tauri::generate_context!())
         .expect("error while running Shihab");
@@ -1558,6 +1667,36 @@ mod tests {
         write_bytes_safely(&path, b"%PDF-1.7 test").expect("write PDF");
         assert_eq!(fs::read(path).expect("read PDF"), b"%PDF-1.7 test");
     }
+    #[test]
+    fn study_backup_writer_appends_binary_chunks_and_finalizes_atomically() {
+        let directory = tempdir().expect("temporary directory");
+        let destination = directory.path().join("study.studybackup");
+        let id = begin_study_backup_write(destination.clone()).expect("begin backup");
+        append_study_backup_chunk(&id, 0, b"PKfirst").expect("write first backup chunk");
+        assert!(append_study_backup_chunk(&id, 0, b"out of order").is_err());
+        append_study_backup_chunk(&id, 7, b"second").expect("write second backup chunk");
+        assert!(!destination.exists());
+
+        finish_study_backup_write(&id, 13).expect("finalize backup");
+
+        assert_eq!(fs::read(destination).expect("read completed backup"), b"PKfirstsecond");
+    }
+
+    #[test]
+    fn study_backup_writer_rejects_incomplete_or_non_zip_archives() {
+        let directory = tempdir().expect("temporary directory");
+        let destination = directory.path().join("bad.studybackup");
+        let id = begin_study_backup_write(destination.clone()).expect("begin backup");
+        append_study_backup_chunk(&id, 0, b"NOPEbad").expect("write invalid bytes");
+        assert!(finish_study_backup_write(&id, 7).is_err());
+        assert!(!destination.exists());
+
+        let id = begin_study_backup_write(destination.clone()).expect("begin second backup");
+        append_study_backup_chunk(&id, 0, b"PKpartial").expect("write partial bytes");
+        assert!(finish_study_backup_write(&id, 999).is_err());
+        assert!(!destination.exists());
+    }
+
     #[test]
     fn pdf_upload_chunks_append_in_order_and_support_bounded_reads() {
         let directory = tempdir().expect("temporary directory");

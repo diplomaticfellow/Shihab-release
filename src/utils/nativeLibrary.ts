@@ -336,14 +336,30 @@ export function saveNativeStudyData(
 
 export async function writeNativeStudyBackup(blob: Blob): Promise<boolean> {
   const path = await save({
-    title: "Export Study Lab backup",
-    defaultPath: "Study-Lab-Backup.studybackup",
-    filters: [{ name: "Study Lab backup", extensions: ["studybackup"] }]
+    title: "Export Shihab backup",
+    defaultPath: "Shihab-Backup.studybackup",
+    filters: [{ name: "Shihab backup", extensions: ["studybackup"] }]
   });
   if (!path) return false;
-  const bytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
-  await invoke<void>("write_study_backup", { path, bytes });
-  return true;
+
+  const id = await invoke<string>("begin_study_backup", { path });
+  try {
+    for (let offset = 0; offset < blob.size; offset += PDF_TRANSFER_CHUNK_SIZE) {
+      const part = blob.slice(offset, Math.min(blob.size, offset + PDF_TRANSFER_CHUNK_SIZE));
+      const bytes = new Uint8Array(await part.arrayBuffer());
+      await invoke<void>("write_study_backup_chunk", bytes, {
+        headers: {
+          "x-backup-id": id,
+          "x-backup-offset": String(offset)
+        }
+      });
+    }
+    await invoke<void>("finish_study_backup", { id, expectedLength: blob.size });
+    return true;
+  } catch (error) {
+    await invoke<void>("cancel_study_backup", { id }).catch(() => undefined);
+    throw error;
+  }
 }
 
 export function loadNativeNotes(): Promise<unknown[]> {
