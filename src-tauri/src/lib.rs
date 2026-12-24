@@ -173,6 +173,27 @@ fn safe_id(id: &str) -> Result<&str, String> {
     Ok(id)
 }
 
+fn ensure_library_notes_file_is_readable(path: &Path) -> Result<(), String> {
+    if !path.exists() { return Ok(()); }
+    let bytes = fs::read(path).map_err(|error| format!("Could not read existing standalone notes: {error}"))?;
+    serde_json::from_slice::<Vec<Value>>(&bytes).map(|_| ()).map_err(|error| {
+        format!("Existing standalone notes are damaged and were left unchanged: {error}")
+    })
+}
+
+fn ensure_folder_state_file_is_readable(path: &Path) -> Result<(), String> {
+    if !path.exists() { return Ok(()); }
+    let bytes = fs::read(path).map_err(|error| format!("Could not read existing folder data: {error}"))?;
+    let value: Value = serde_json::from_slice(&bytes).map_err(|error| {
+        format!("Existing folder data is damaged and was left unchanged: {error}")
+    })?;
+    if !value.get("folders").is_some_and(Value::is_array)
+        || !value.get("assignments").is_some_and(Value::is_object) {
+        return Err("Existing folder data has an invalid structure and was left unchanged.".into());
+    }
+    Ok(())
+}
+
 fn ensure_study_file_is_readable(path: &Path) -> Result<(), String> {
     if !path.exists() {
         return Ok(());
@@ -183,13 +204,26 @@ fn ensure_study_file_is_readable(path: &Path) -> Result<(), String> {
     })
 }
 
+fn sync_parent_directory(path: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        let parent = path.parent().ok_or_else(|| "Invalid storage path.".to_string())?;
+        fs::File::open(parent)
+            .and_then(|directory| directory.sync_all())
+            .map_err(|error| format!("Could not flush the library directory entry: {error}"))?;
+    }
+    Ok(())
+}
+
 fn write_bytes_safely(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let parent = path.parent().ok_or_else(|| "Invalid storage path.".to_string())?;
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
     temp.write_all(bytes).map_err(|e| e.to_string())?;
     temp.flush().map_err(|e| e.to_string())?;
+    temp.as_file().sync_all().map_err(|e| format!("Could not flush the temporary file to disk: {e}"))?;
     temp.persist(path).map_err(|e| e.error.to_string())?;
+    sync_parent_directory(path)?;
     Ok(())
 }
 fn write_json_safely<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
@@ -197,7 +231,10 @@ fn write_json_safely<T: Serialize>(path: &Path, value: &T) -> Result<(), String>
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
     serde_json::to_writer_pretty(&mut temp, value).map_err(|e| e.to_string())?;
+    temp.flush().map_err(|e| e.to_string())?;
+    temp.as_file().sync_all().map_err(|e| format!("Could not flush the temporary JSON to disk: {e}"))?;
     temp.persist(path).map_err(|e| e.error.to_string())?;
+    sync_parent_directory(path)?;
     Ok(())
 }
 
@@ -1167,6 +1204,7 @@ async fn save_library_notes(app: AppHandle, notes: Vec<Value>) -> Result<(), Str
         let _guard = DRIVE_SYNC_LOCK.lock()
             .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
         let path = library_root(&app)?.join("knowledge-notes.json");
+        ensure_library_notes_file_is_readable(&path)?;
         write_json_safely(&path, &notes)
     })
     .await
@@ -1191,12 +1229,17 @@ async fn load_library_folder_state(app: AppHandle, kind: String) -> Result<Value
             return Ok(serde_json::json!({ "folders": [], "assignments": {} }));
         }
         let raw = fs::read_to_string(path).map_err(|error| error.to_string())?;
-        serde_json::from_str(&raw).map_err(|error| format!("Could not read folder data: {error}"))
+        let state: Value = serde_json::from_str(&raw)
+            .map_err(|error| format!("Could not read folder data: {error}"))?;
+        if !state.get("folders").is_some_and(Value::is_array)
+            || !state.get("assignments").is_some_and(Value::is_object) {
+            return Err("Folder data has an invalid structure.".into());
+        }
+        Ok(state)
     })
     .await
     .map_err(|error| error.to_string())?
 }
-
 #[tauri::command]
 async fn save_library_folder_state(app: AppHandle, kind: String, state: Value) -> Result<(), String> {
     if !state.get("folders").is_some_and(Value::is_array)
@@ -1208,6 +1251,7 @@ async fn save_library_folder_state(app: AppHandle, kind: String, state: Value) -
             .map_err(|_| "The Drive sync coordinator is unavailable.".to_string())?;
         let root = library_root(&app)?;
         let path = folder_state_path(&root, &kind)?;
+        ensure_folder_state_file_is_readable(&path)?;
         write_json_safely(&path, &state)
     })
     .await
@@ -1513,6 +1557,71 @@ mod tests {
         });
         let parsed: StoragePreferences = serde_json::from_value(invalid).expect("deserialize preferences");
         assert!(parsed.mode != "local" && parsed.mode != "drive");
+    }
+
+    #[test]
+    fn damaged_standalone_notes_are_never_overwritten_by_a_save() {
+        let directory = tempdir().expect("temporary directory");
+        let path = directory.path().join("knowledge-notes.json");
+        let damaged = b"{not-json".to_vec();
+        fs::write(&path, &damaged).expect("write damaged note data");
+        assert!(ensure_library_notes_file_is_readable(&path).is_err());
+        assert_eq!(fs::read(&path).expect("read preserved damaged note data"), damaged);
+    }
+
+    #[test]
+    fn damaged_folder_state_is_never_overwritten_by_a_save() {
+        let directory = tempdir().expect("temporary directory");
+        let path = directory.path().join("pdf-folders.json");
+        let damaged = br#"{"folders":"not-an-array","assignments":{}}"#.to_vec();
+        fs::write(&path, &damaged).expect("write damaged folder data");
+        assert!(ensure_folder_state_file_is_readable(&path).is_err());
+        assert_eq!(fs::read(&path).expect("read preserved damaged folder data"), damaged);
+    }
+
+    #[test]
+    fn missing_notes_and_folder_files_are_allowed_on_first_save() {
+        let directory = tempdir().expect("temporary directory");
+        assert!(ensure_library_notes_file_is_readable(&directory.path().join("knowledge-notes.json")).is_ok());
+        assert!(ensure_folder_state_file_is_readable(&directory.path().join("pdf-folders.json")).is_ok());
+    }
+
+    #[test]
+    fn damaged_standalone_notes_are_never_overwritten_by_a_save() {
+        let directory = tempdir().expect("temporary directory");
+        let path = directory.path().join("knowledge-notes.json");
+        let damaged = b"{not-json".to_vec();
+        fs::write(&path, &damaged).expect("write damaged note data");
+        assert!(ensure_library_notes_file_is_readable(&path).is_err());
+        assert_eq!(fs::read(&path).expect("read preserved damaged note data"), damaged);
+    }
+
+    #[test]
+    fn damaged_folder_state_is_never_overwritten_by_a_save() {
+        let directory = tempdir().expect("temporary directory");
+        let path = directory.path().join("pdf-folders.json");
+        let damaged = br#"{"folders":"not-an-array","assignments":{}}"#.to_vec();
+        fs::write(&path, &damaged).expect("write damaged folder data");
+        assert!(ensure_folder_state_file_is_readable(&path).is_err());
+        assert_eq!(fs::read(&path).expect("read preserved folder data"), damaged);
+    }
+
+    #[test]
+    fn missing_notes_and_folder_files_are_allowed_on_first_save() {
+        let directory = tempdir().expect("temporary directory");
+        assert!(ensure_library_notes_file_is_readable(&directory.path().join("knowledge-notes.json")).is_ok());
+        assert!(ensure_folder_state_file_is_readable(&directory.path().join("pdf-folders.json")).is_ok());
+    }
+
+    #[test]
+    fn atomic_json_writes_leave_a_complete_parseable_file() {
+        let directory = tempdir().expect("temporary directory");
+        let path = directory.path().join("knowledge-notes.json");
+        let expected = vec![serde_json::json!({"id":"note-1","title":"Test"})];
+        write_json_safely(&path, &expected).expect("write JSON atomically");
+        let restored: Vec<Value> = serde_json::from_slice(&fs::read(path).expect("read JSON file"))
+            .expect("parse complete JSON");
+        assert_eq!(restored, expected);
     }
 
     #[test]
