@@ -242,6 +242,12 @@ fn save_state(root: &Path, state: &DeviceSyncState) -> Result<(), String> {
     Ok(())
 }
 
+fn is_regular_file_without_following_symlinks(path: &Path) -> bool {
+    fs::symlink_metadata(path)
+        .map(|metadata| metadata.file_type().is_file())
+        .unwrap_or(false)
+}
+
 fn is_syncable_library_path(relative: &str) -> bool {
     match relative {
         "library-index.json" | "knowledge-notes.json" | "pdf-folders.json" | "note-folders.json" => true,
@@ -285,7 +291,7 @@ fn collect_files(
 
                 let folder = document_entry.path();
                 let metadata_path = folder.join("document.json");
-                if !metadata_path.is_file() { continue; }
+                if !is_regular_file_without_following_symlinks(&metadata_path) { continue; }
                 let metadata_bytes = fs::read(&metadata_path)
                     .map_err(|error| format!("Could not read Shihab document metadata: {error}"))?;
                 let metadata: Value = match serde_json::from_slice(&metadata_bytes) {
@@ -300,12 +306,15 @@ fn collect_files(
                 {
                     continue;
                 }
-                let pdf_path = if folder.join("original.pdf").is_file() {
-                    folder.join("original.pdf")
+                let original_path = folder.join("original.pdf");
+                let reading_path = folder.join("reading.pdf");
+                let pdf_path = if is_regular_file_without_following_symlinks(&original_path) {
+                    original_path
+                } else if is_regular_file_without_following_symlinks(&reading_path) {
+                    reading_path
                 } else {
-                    folder.join("reading.pdf")
+                    continue;
                 };
-                if !pdf_path.is_file() { continue; }
                 let mut pdf = File::open(&pdf_path).map_err(|error| error.to_string())?;
                 let mut header = [0_u8; 1024];
                 let count = pdf.read(&mut header).map_err(|error| error.to_string())?;
@@ -313,7 +322,7 @@ fn collect_files(
 
                 for filename in ["document.json", "original.pdf", "reading.pdf", "study.json"] {
                     let path = folder.join(filename);
-                    if !path.is_file() { continue; }
+                    if !is_regular_file_without_following_symlinks(&path) { continue; }
                     let relative = format!("documents/{id}/{filename}");
                     if !is_syncable_library_path(&relative) || pending_deletions.contains(&relative) { continue; }
                     files.insert(relative, path);
@@ -1316,6 +1325,62 @@ mod tests {
         assert!(!files.contains_key(PENDING_DELETIONS_FILE));
         assert!(!files.contains_key(".env"));
         assert!(!files.contains_key("documents/book/original.uploading"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn drive_scanner_never_follows_symlinks_inside_document_folders() {
+        use std::os::unix::fs::symlink;
+
+        let directory = tempdir().unwrap();
+        let root = directory.path();
+        let outside = tempdir().unwrap();
+
+        let external_metadata = outside.path().join("document.json");
+        fs::write(&external_metadata, serde_json::to_vec(&serde_json::json!({
+            "id": "metadata-link",
+            "name": "Private.pdf",
+            "addedAt": 1
+        })).unwrap()).unwrap();
+        let external_pdf = outside.path().join("private.pdf");
+        fs::write(&external_pdf, b"%PDF-1.7 private").unwrap();
+        let external_study = outside.path().join("study.json");
+        fs::write(&external_study, br#"{"pins":[{"noteContent":"private notes"}]}"#).unwrap();
+
+        let metadata_link = root.join("documents/metadata-link");
+        fs::create_dir_all(&metadata_link).unwrap();
+        symlink(&external_metadata, metadata_link.join("document.json")).unwrap();
+        fs::write(metadata_link.join("original.pdf"), b"%PDF-1.7 book").unwrap();
+
+        let pdf_link = root.join("documents/pdf-link");
+        fs::create_dir_all(&pdf_link).unwrap();
+        fs::write(pdf_link.join("document.json"), serde_json::to_vec(&serde_json::json!({
+            "id": "pdf-link",
+            "name": "Book.pdf",
+            "addedAt": 1
+        })).unwrap()).unwrap();
+        symlink(&external_pdf, pdf_link.join("original.pdf")).unwrap();
+
+        let study_link = root.join("documents/study-link");
+        fs::create_dir_all(&study_link).unwrap();
+        fs::write(study_link.join("document.json"), serde_json::to_vec(&serde_json::json!({
+            "id": "study-link",
+            "name": "Book.pdf",
+            "addedAt": 1
+        })).unwrap()).unwrap();
+        fs::write(study_link.join("original.pdf"), b"%PDF-1.7 book").unwrap();
+        symlink(&external_study, study_link.join("study.json")).unwrap();
+
+        let mut files = HashMap::new();
+        collect_files(root, root, &mut files, &HashSet::new()).unwrap();
+
+        assert!(!files.contains_key("documents/metadata-link/document.json"));
+        assert!(!files.contains_key("documents/metadata-link/original.pdf"));
+        assert!(!files.contains_key("documents/pdf-link/document.json"));
+        assert!(!files.contains_key("documents/pdf-link/original.pdf"));
+        assert!(files.contains_key("documents/study-link/document.json"));
+        assert!(files.contains_key("documents/study-link/original.pdf"));
+        assert!(!files.contains_key("documents/study-link/study.json"));
     }
 
     #[test]
