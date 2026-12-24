@@ -21,19 +21,36 @@ test("Drive sync is debounced after local writes and retried on reconnect or for
   assert.match(app, /queueAutomaticDriveSync\(1600\)/);
   assert.match(app, /window\.addEventListener\("online"/);
   assert.match(app, /window\.setInterval\([\s\S]*?120000/);
-  assert.match(app, /await flushNativeLibraryWrites\(\);[\s\S]*?await syncNativeGoogleDrive\(\)/);
+  assert.ok(app.includes("await flushNativeLibraryWrites();"));
+  assert.ok(app.includes("await runNativeDriveSync()"));
   assert.match(app, /retryDelayMs = 30000/);
-  assert.match(app, /Changes are saved locally and waiting to sync with Google Drive/);
+  assert.ok(app.includes('t("driveSyncPending")'));
 });
 
-test("reading and editing views no longer pause Drive sync solely because a document or note is open", async () => {
+test("background sync pauses during configuration and imports, not during ordinary reading", async () => {
   const app = await read("src/App.tsx");
-  const start = app.indexOf("// Keep background Drive sync out of the way");
-  const end = app.indexOf("// All three-dot menus share", start);
+  const start = app.indexOf("const pause = !driveSyncRunning && (");
+  const end = app.indexOf(");", start);
   assert.ok(start >= 0 && end > start);
-  const pauseEffect = app.slice(start, end);
-  assert.doesNotMatch(pauseEffect, /mode !== "library"/);
-  assert.doesNotMatch(pauseEffect, /Boolean\(selectedSource\)/);
-  assert.doesNotMatch(pauseEffect, /Boolean\(selectedNoteId\)/);
-  assert.doesNotMatch(pauseEffect, /settingsOpen/);
+  const pauseBlock = app.slice(start, end);
+  for (const reason of ["!ready", "!libraryRoot", "uploading", "backupBusy", "choosingLibrary", "driveBusy", "settingsOpen", "folderDialog !== null", "pdfRenameDialog !== null"]) {
+    assert.ok(pauseBlock.includes(reason), "pause while " + reason);
+  }
+  for (const reason of ['mode !== "library"', "Boolean(selectedSource)", "Boolean(selectedNoteId)"]) {
+    assert.ok(!pauseBlock.includes(reason), "do not pause while " + reason);
+  }
+});
+
+test("closing Shihab flushes local writes and attempts a final Drive sync when enabled", async () => {
+  const app = await read("src/App.tsx");
+  const closeStart = app.indexOf("onCloseRequested(async event =>");
+  const closeEnd = app.indexOf("}).then(dispose =>", closeStart);
+  assert.ok(closeStart >= 0 && closeEnd > closeStart);
+  const closeHandler = app.slice(closeStart, closeEnd);
+  assert.ok(closeHandler.includes("saveStandaloneNoteRef.current()"));
+  assert.ok(closeHandler.includes("await flushNativeLibraryWrites()"));
+  assert.ok(closeHandler.includes("storage.driveConnected"));
+  assert.ok(closeHandler.includes("startupConfigRef.current.driveSyncEnabled"));
+  assert.ok(closeHandler.includes("await runNativeDriveSync()"));
+  assert.ok(closeHandler.indexOf("await flushNativeLibraryWrites()") < closeHandler.indexOf("await runNativeDriveSync()"));
 });

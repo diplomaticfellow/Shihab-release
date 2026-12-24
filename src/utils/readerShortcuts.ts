@@ -27,7 +27,7 @@ export const DEFAULT_READER_SHORTCUTS: ReaderShortcutMap = {
 const STORAGE_KEY = "shihab:reader-shortcuts:v1";
 const RESERVED_SHORTCUTS = new Set([
   "Alt+F4", "Alt+Tab", "Ctrl+F", "Ctrl+L", "Ctrl+N", "Ctrl+O", "Ctrl+P",
-  "Ctrl+R", "Ctrl+S", "Ctrl+T", "Ctrl+W", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z", "Ctrl+Shift+Esc", "Ctrl+Shift+C", "F5",
+  "Ctrl+K", "Ctrl+R", "Ctrl+S", "Ctrl+T", "Ctrl+W", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z", "Ctrl+Shift+Esc", "Ctrl+Shift+C", "F5",
   "Ctrl+Shift+I", "Ctrl+Shift+J", "Ctrl+Shift+N",
   "Ctrl+Plus", "Ctrl+Minus", "Ctrl+0", "Ctrl+Shift+0"
 ]);

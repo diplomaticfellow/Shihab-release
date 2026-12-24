@@ -296,6 +296,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [pdfSources, setPdfSources] = useState<Record<string, PDFRangeSource>>({});
   const [ready, setReady] = useState(false);
   const [startupConfig, setStartupConfig] = useStartupConfig();
+  const startupConfigRef = useRef(startupConfig);
+  startupConfigRef.current = startupConfig;
   const [language, setLanguage] = useState<AppLanguage>(() => loadPreferredLanguage());
   const t = (key: TranslationKey) => translate(language, key);
   const [libraryRoot, setLibraryRoot] = useState<string | null>(null);
@@ -308,6 +310,16 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [driveSyncSummary, setDriveSyncSummary] = useState<NativeDriveSyncSummary | null>(null);
   const [driveSyncStatus, setDriveSyncStatus] = useState<NativeDriveSyncStatus | null>(null);
   const initialDriveSyncStarted = useRef(false);
+  const nativeDriveSyncPromiseRef = useRef<Promise<NativeDriveSyncSummary> | null>(null);
+  const runNativeDriveSync = useCallback((): Promise<NativeDriveSyncSummary> => {
+    if (nativeDriveSyncPromiseRef.current) return nativeDriveSyncPromiseRef.current;
+    let tracked: Promise<NativeDriveSyncSummary>;
+    tracked = syncNativeGoogleDrive().finally(() => {
+      if (nativeDriveSyncPromiseRef.current === tracked) nativeDriveSyncPromiseRef.current = null;
+    });
+    nativeDriveSyncPromiseRef.current = tracked;
+    return tracked;
+  }, []);
   const autoDriveSyncTimerRef = useRef<number | null>(null);
   const autoDriveSyncInFlightRef = useRef(false);
   const autoDriveSyncQueuedRef = useRef(false);
@@ -658,7 +670,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       void (async () => {
         try {
           await setNativeDriveSyncPaused(false);
-          const summary = await syncNativeGoogleDrive();
+          const summary = await runNativeDriveSync();
           setDriveSyncSummary(summary);
           setNativeStorageSettings(await getNativeStorageSettings());
           setDriveSyncStatus(await getNativeDriveSyncStatus());
@@ -769,7 +781,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     try {
       await setNativeDriveSyncPaused(false);
       await flushNativeLibraryWrites();
-      const summary = await syncNativeGoogleDrive();
+      const summary = await runNativeDriveSync();
       setDriveSyncSummary(summary);
       setNativeStorageSettings(await getNativeStorageSettings());
       setDriveSyncStatus(await getNativeDriveSyncStatus());
@@ -883,7 +895,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       try {
         await setNativeDriveSyncPaused(false);
         await flushNativeLibraryWrites();
-        const summary = await syncNativeGoogleDrive();
+        const summary = await runNativeDriveSync();
         setDriveSyncSummary(summary);
         setNativeStorageSettings(await getNativeStorageSettings());
         setDriveSyncStatus(await getNativeDriveSyncStatus());
@@ -1026,7 +1038,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     try {
       await setNativeDriveSyncPaused(false);
       await flushNativeLibraryWrites();
-      const summary = await syncNativeGoogleDrive();
+      const summary = await runNativeDriveSync();
       setDriveSyncSummary(summary);
       setStartupConfig({
         storageMode: "drive",
@@ -1070,7 +1082,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       await setNativeDriveSyncPaused(false);
       await flushNativeLibraryWrites();
       await resolveNativeDriveConflicts();
-      const summary = await syncNativeGoogleDrive();
+      const summary = await runNativeDriveSync();
       setDriveSyncSummary(summary);
       setNativeStorageSettings(await getNativeStorageSettings());
       setDriveSyncStatus(await getNativeDriveSyncStatus());
@@ -2643,6 +2655,35 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       try {
         saveStandaloneNoteRef.current();
         await flushNativeLibraryWrites();
+
+        // A last local edit may still be inside the debounce window, or a
+        // previous sync may have started before this close request. Drain it,
+        // then run one final pass so closing Shihab does not silently discard
+        // the most recent cloud backup opportunity.
+        const storage = await getNativeStorageSettings();
+        const driveSyncEnabled = storage.driveConnected && (
+          storage.mode === "drive" || startupConfigRef.current.driveSyncEnabled
+        );
+        const inFlightSync = nativeDriveSyncPromiseRef.current;
+        if (inFlightSync) {
+          try { await inFlightSync; }
+          catch (syncError) { console.warn("A previous Drive sync failed before close; retrying the final pass.", syncError); }
+        }
+        if (autoDriveSyncTimerRef.current !== null) {
+          window.clearTimeout(autoDriveSyncTimerRef.current);
+          autoDriveSyncTimerRef.current = null;
+        }
+        autoDriveSyncQueuedRef.current = false;
+        if (driveSyncEnabled && navigator.onLine) {
+          try {
+            await setNativeDriveSyncPaused(false);
+            await runNativeDriveSync();
+          } catch (syncError) {
+            // Local persistence has already completed. Do not trap the user
+            // in the app because their network or Google session is unavailable.
+            console.warn("The local library is safe, but its final Google Drive sync did not complete. Shihab will retry next time.", syncError);
+          }
+        }
         await getCurrentWindow().destroy();
       } catch (error) {
         closing = false;
@@ -3738,6 +3779,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                 <span className="library-storage-status">{!nativeStorageSettings?.driveConfigured ? t("notAvailable") : nativeStorageSettings.driveConnected ? t("driveConnectedLabel") : t("driveNotConnected")}</span>
               </div>
               <p>{t("driveSetupDescription")}</p>
+              {nativeStorageSettings?.driveConnected && <p className="settings-privacy-note">{t("driveAutoSyncDescription")}</p>}
               {nativeStorageSettings?.driveConnected && (
                 <div className="settings-drive-account">
                   <span>{t("driveAccountMetadata")}</span>
@@ -3764,7 +3806,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                   </button>
                 </div>
               )}
-              {autoDriveSyncPending && nativeStorageSettings?.mode === "drive" && !driveSyncRunning && <p className="settings-privacy-note" role="status">Changes are saved locally and waiting to sync with Google Drive.</p>}
+              {autoDriveSyncPending && nativeStorageSettings?.driveConnected && (nativeStorageSettings.mode === "drive" || startupConfig.driveSyncEnabled) && !driveSyncRunning && <p className="settings-privacy-note" role="status">{t("driveSyncPending")}</p>}
               {driveError && <p className="settings-drive-error" role="alert">{driveError}</p>}
               {driveSyncRunning && driveSyncProgress && (
                 <div className="drive-sync-progress" role="status" aria-live="polite">

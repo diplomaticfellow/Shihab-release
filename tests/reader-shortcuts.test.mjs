@@ -28,5 +28,6 @@ test("custom shortcut validation rejects duplicates and reserved application key
   assert.match(validateReaderShortcut("H", DEFAULT_READER_SHORTCUTS, "select") || "", /already assigned/);
   assert.match(validateReaderShortcut("Ctrl+S", DEFAULT_READER_SHORTCUTS, "select") || "", /reserved/);
   assert.match(validateReaderShortcut("Ctrl+Z", DEFAULT_READER_SHORTCUTS, "select") || "", /reserved/);
+  assert.match(validateReaderShortcut("Ctrl+K", DEFAULT_READER_SHORTCUTS, "select") || "", /reserved/);
   assert.equal(validateReaderShortcut("Ctrl+Shift+H", DEFAULT_READER_SHORTCUTS, "highlight"), null);
 });
