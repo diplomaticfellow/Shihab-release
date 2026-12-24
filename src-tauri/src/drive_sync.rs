@@ -905,7 +905,14 @@ where
     );
     // Persist the new root identity before the first remote mutation. An
     // interrupted initial upload can then resume against the same lineage.
-    if remote_lineage_changed || state.last_synced_at.is_none() {
+    if remote_lineage_changed
+        || (
+            state.last_synced_at.is_none()
+            && state.baselines.is_empty()
+            && state.remote_event_cache.is_empty()
+            && state.conflicts.is_empty()
+        )
+    {
         save_state(root, &state)?;
     }
     let mut pending_deletions = {
