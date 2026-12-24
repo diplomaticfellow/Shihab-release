@@ -1,4 +1,4 @@
-import { isKnowledgeFolderNode, type KnowledgeEdge, type KnowledgeGraphData, type KnowledgeNode } from "./knowledge";
+import type { KnowledgeEdge, KnowledgeGraphData, KnowledgeNode } from "./knowledge";
 
 export interface GraphPoint { x: number; y: number; }
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
@@ -287,7 +287,7 @@ export function collectGraphDragGroupIds(
   if (!start) return result;
   result.add(startId);
 
-  if (isKnowledgeFolderNode(start)) {
+  if (start.type === "bookFolder" || start.type === "noteFolder") {
     const pending = [startId];
     const expanded = new Set<string>();
     while (pending.length) {
