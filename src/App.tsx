@@ -851,6 +851,13 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     };
   }, [queueAutomaticDriveSync]);
 
+  // A local edit can arrive while a user-triggered sync/import is active.
+  // Re-schedule it immediately once the operation releases the library.
+  useEffect(() => {
+    if (driveSyncRunning || driveBusy || uploading || backupBusy || choosingLibrary) return;
+    if (autoDriveSyncQueuedRef.current && navigator.onLine) queueAutomaticDriveSync(500);
+  }, [backupBusy, choosingLibrary, driveBusy, driveSyncRunning, queueAutomaticDriveSync, uploading]);
+
   // Pull remote changes on startup, reconnect and when the user returns to the
   // application. A low-frequency foreground check also catches edits from a
   // second computer while this one remains open.
@@ -858,8 +865,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     if (
       !isNativeDesktop() || !ready || !libraryRoot ||
       !nativeStorageSettings?.driveConnected ||
-      (nativeStorageSettings.mode !== "drive" && !startupConfig.driveSyncEnabled) ||
-      (startupConfig.driveSyncEnabled && nativeStorageSettings.mode !== "drive")
+      (nativeStorageSettings.mode !== "drive" && !startupConfig.driveSyncEnabled)
     ) return;
     queueAutomaticDriveSync(900);
     const handleOnline = () => queueAutomaticDriveSync(500);

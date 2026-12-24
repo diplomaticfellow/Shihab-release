@@ -27,6 +27,17 @@ test("Drive sync is debounced after local writes and retried on reconnect or for
   assert.ok(app.includes('t("driveSyncPending")'));
 });
 
+test("Drive backup opt-in in Local Storage mode also performs reconnect and periodic remote checks", async () => {
+  const app = await read("src/App.tsx");
+  const schedulerStart = app.indexOf("// Pull remote changes on startup, reconnect and when the user returns to the");
+  const schedulerEnd = app.indexOf("const interval = window.setInterval", schedulerStart);
+  assert.ok(schedulerStart >= 0 && schedulerEnd > schedulerStart);
+  const scheduler = app.slice(schedulerStart, schedulerEnd);
+  assert.ok(scheduler.includes("nativeStorageSettings.mode !== \"drive\" && !startupConfig.driveSyncEnabled"));
+  assert.ok(!scheduler.includes("startupConfig.driveSyncEnabled && nativeStorageSettings.mode !== \"drive\""));
+  assert.ok(app.includes("if (autoDriveSyncQueuedRef.current && navigator.onLine) queueAutomaticDriveSync(500)"));
+});
+
 test("background sync pauses during configuration and imports, not during ordinary reading", async () => {
   const app = await read("src/App.tsx");
   const start = app.indexOf("const pause = !driveSyncRunning && (");
