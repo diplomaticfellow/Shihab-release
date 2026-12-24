@@ -9,7 +9,7 @@ test("large knowledge graphs hide overview labels and reveal them as the user zo
   assert.ok(graph.includes("const denseGraph = visibleNodes.length > 320"));
   assert.ok(graph.includes("clamp((relativeZoom - 1.25) / .65, 0, 1)"));
   assert.ok(graph.includes("isHovered ? 1"));
-  assert.ok(graph.includes('node.type === "bookFolder" || node.type === "noteFolder" || node.type === "pdf"'));
+  assert.ok(graph.includes('isKnowledgeFolderNode(node) || node.type === "pdf"'));
 });
 
 test("book and notes folders are separate graph groups with distinct default colours", async () => {
