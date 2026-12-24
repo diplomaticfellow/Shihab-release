@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -288,8 +288,125 @@ pub fn plan_file_sync(
     }
 }
 
+
+fn note_collection_map(bytes: &[u8]) -> Result<(HashMap<String, serde_json::Value>, Vec<String>), String> {
+    let notes: Vec<serde_json::Value> = serde_json::from_slice(bytes)
+        .map_err(|error| format!("Could not parse the standalone notes collection: {error}"))?;
+    let mut indexed = HashMap::new();
+    let mut order = Vec::with_capacity(notes.len());
+    for note in notes {
+        let id = note.get("id").and_then(serde_json::Value::as_str)
+            .filter(|id| !id.trim().is_empty())
+            .ok_or_else(|| "A standalone note has no valid ID; automatic merge was stopped.".to_string())?;
+        if indexed.insert(id.to_string(), note).is_some() {
+            return Err("The standalone notes collection contains duplicate IDs; automatic merge was stopped.".into());
+        }
+        order.push(id.to_string());
+    }
+    Ok((indexed, order))
+}
+
+/// Three-way merge for Shihab's whole-file notes document. Notes are independent
+/// records keyed by ID: edits to different notes combine; concurrent changes
+/// to the same note (including delete-vs-edit) remain an explicit conflict.
+/// Remote ordering is retained, and local-only additions are appended.
+pub fn merge_note_collections(
+    base_bytes: &[u8],
+    local_bytes: &[u8],
+    remote_bytes: &[u8],
+) -> Result<Option<Vec<serde_json::Value>>, String> {
+    let (base, base_order) = note_collection_map(base_bytes)?;
+    let (local, local_order) = note_collection_map(local_bytes)?;
+    let (remote, remote_order) = note_collection_map(remote_bytes)?;
+    let ids: BTreeSet<String> = base.keys().chain(local.keys()).chain(remote.keys()).cloned().collect();
+    let mut merged = HashMap::new();
+
+    for id in ids {
+        let base_note = base.get(&id);
+        let local_note = local.get(&id);
+        let remote_note = remote.get(&id);
+        let selected = if local_note == remote_note {
+            local_note
+        } else if local_note == base_note {
+            remote_note
+        } else if remote_note == base_note {
+            local_note
+        } else {
+            return Ok(None);
+        };
+        if let Some(note) = selected {
+            merged.insert(id, note.clone());
+        }
+    }
+
+    let mut output = Vec::with_capacity(merged.len());
+    let mut emitted = HashSet::new();
+    for id in remote_order.iter().chain(local_order.iter()).chain(base_order.iter()) {
+        if emitted.insert(id.as_str()) {
+            if let Some(note) = merged.get(id) {
+                output.push(note.clone());
+            }
+        }
+    }
+    Ok(Some(output))
+}
+
+pub fn note_collections_equal(left_bytes: &[u8], right_bytes: &[u8]) -> Result<bool, String> {
+    let (left, _) = note_collection_map(left_bytes)?;
+    let (right, _) = note_collection_map(right_bytes)?;
+    Ok(left == right)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn note_collection_merge_combines_edits_to_different_notes() {
+        let base = br#"[{"id":"a","title":"A","content":"old"},{"id":"b","title":"B","content":"old"}]"#;
+        let local = br#"[{"id":"a","title":"A local","content":"local"},{"id":"b","title":"B","content":"old"}]"#;
+        let remote = br#"[{"id":"a","title":"A","content":"old"},{"id":"b","title":"B remote","content":"remote"}]"#;
+
+        let merged = merge_note_collections(base, local, remote)
+            .expect("valid collections")
+            .expect("different notes merge without conflict");
+
+        let ids: Vec<_> = merged.iter().map(|note| note["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, vec!["a", "b"]);
+        assert_eq!(merged[0]["content"], "local");
+        assert_eq!(merged[1]["content"], "remote");
+    }
+
+    #[test]
+    fn note_collection_merge_keeps_same_note_edits_as_a_conflict() {
+        let base = br#"[{"id":"a","title":"A","content":"old"}]"#;
+        let local = br#"[{"id":"a","title":"A","content":"local"}]"#;
+        let remote = br#"[{"id":"a","title":"A","content":"remote"}]"#;
+        assert!(merge_note_collections(base, local, remote)
+            .expect("valid collections")
+            .is_none());
+    }
+
+    #[test]
+    fn note_collection_merge_handles_independent_note_additions_and_deletions() {
+        let base = br#"[{"id":"keep","title":"Keep","content":"same"},{"id":"delete","title":"Delete","content":"same"}]"#;
+        let local = br#"[{"id":"keep","title":"Keep","content":"same"},{"id":"local-new","title":"Local","content":"one"}]"#;
+        let remote = br#"[{"id":"keep","title":"Keep","content":"same"},{"id":"delete","title":"Delete","content":"same"},{"id":"remote-new","title":"Remote","content":"two"}]"#;
+        let merged = merge_note_collections(base, local, remote).expect("valid collections").unwrap();
+        assert_eq!(merged.len(), 3);
+        assert!(merged.iter().any(|note| note["id"] == "local-new"));
+        assert!(merged.iter().any(|note| note["id"] == "remote-new"));
+        assert!(!merged.iter().any(|note| note["id"] == "delete"));
+    }
+
+    #[test]
+    fn note_collection_merge_rejects_duplicate_or_missing_ids() {
+        let base = br#"[{"id":"a"}]"#;
+        let duplicate = br#"[{"id":"a"},{"id":"a"}]"#;
+        let missing_id = br#"[{"title":"no ID"}]"#;
+        assert!(merge_note_collections(base, duplicate, base).is_err());
+        assert!(merge_note_collections(base, missing_id, base).is_err());
+    }
+
+
     #[test]
     fn merge_revision_becomes_the_only_head() {
         let events = vec![

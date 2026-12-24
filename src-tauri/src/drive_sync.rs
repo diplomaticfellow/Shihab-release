@@ -1,8 +1,8 @@
 use crate::{
     drive::DriveSession,
     sync_engine::{
-        plan_file_sync, LocalFileSnapshot, LocalSyncBaseline, RemoteRevisionEvent,
-        SyncDecision,
+        merge_note_collections, note_collections_equal, plan_file_sync,
+        LocalFileSnapshot, LocalSyncBaseline, RemoteRevisionEvent, SyncDecision,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -656,6 +656,40 @@ fn publish_event(
     Ok(())
 }
 
+fn read_remote_revision_bytes(
+    session: &DriveSession,
+    root: &Path,
+    event: &RemoteRevisionEvent,
+) -> Result<Option<Vec<u8>>, String> {
+    if event.deleted { return Ok(None); }
+    let object_id = event.object_id.as_deref()
+        .ok_or_else(|| "A remote note revision is missing its content object.".to_string())?;
+    let sha256 = event.sha256.as_deref()
+        .ok_or_else(|| "A remote note revision is missing its checksum.".to_string())?;
+    let temporary_directory = tempfile::tempdir_in(root)
+        .map_err(|error| format!("Could not stage a remote notes revision: {error}"))?;
+    let destination = temporary_directory.path().join("notes.json");
+    session.download_verified(object_id, &destination, sha256, None)?;
+    fs::read(destination).map(Some)
+        .map_err(|error| format!("Could not read a verified remote notes revision: {error}"))
+}
+
+fn write_synced_file_safely(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let parent = path.parent().ok_or_else(|| "Invalid library file path.".to_string())?;
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)
+        .map_err(|error| format!("Could not stage merged notes: {error}"))?;
+    temporary.write_all(bytes).map_err(|error| error.to_string())?;
+    temporary.flush().map_err(|error| error.to_string())?;
+    temporary.as_file().sync_all().map_err(|error| format!("Could not flush merged notes: {error}"))?;
+    temporary.persist(path)
+        .map_err(|error| format!("Could not safely replace the notes file: {}", error.error))?;
+    #[cfg(unix)]
+    fs::File::open(parent).and_then(|directory| directory.sync_all())
+        .map_err(|error| format!("Could not flush the notes directory entry: {error}"))?;
+    Ok(())
+}
+
 fn new_revision(
     relative_path: &str,
     parent_revision_id: Option<String>,
@@ -989,18 +1023,82 @@ where
                 }
             }
             SyncDecision::Conflict { reason, local_sha256, remote_revision_ids } => {
-                let event_set: HashSet<&str> = remote_revision_ids.iter().map(String::as_str).collect();
-                for event in events.iter().filter(|event|
-                    event.relative_path == relative_path && event_set.contains(event.revision_id.as_str())
-                ) {
-                    preserve_remote_conflict(&session, root, event)?;
+                let mut merged_notes = false;
+                if relative_path == "knowledge-notes.json" && remote_revision_ids.len() == 1 {
+                    if let Some(base) = baseline {
+                        let remote_head_id = &remote_revision_ids[0];
+                        let base_event = events.iter().find(|event| event.revision_id == base.revision_id);
+                        let remote_head = events.iter().find(|event| event.revision_id == *remote_head_id);
+                        if let (Some(base_event), Some(remote_head)) = (base_event, remote_head) {
+                            if !base.deleted && !base_event.deleted && !remote_head.deleted {
+                                if let (Some(base_bytes), Some(remote_bytes)) = (
+                                    read_remote_revision_bytes(&session, root, base_event)?,
+                                    read_remote_revision_bytes(&session, root, remote_head)?,
+                                ) {
+                                    if local_path.is_file() {
+                                        let local_bytes = fs::read(&local_path)
+                                            .map_err(|error| format!("Could not read local standalone notes for merge: {error}"))?;
+                                        if let Some(merged) = merge_note_collections(&base_bytes, &local_bytes, &remote_bytes)? {
+                                            let merged_bytes = serde_json::to_vec_pretty(&merged)
+                                                .map_err(|error| format!("Could not encode merged standalone notes: {error}"))?;
+                                            if note_collections_equal(&merged_bytes, &remote_bytes)? {
+                                                // The remote revision already contains every local note edit. Adopt it
+                                                // instead of publishing another identical revision.
+                                                write_synced_file_safely(&local_path, &remote_bytes)?;
+                                                state.local_fingerprints.insert(
+                                                    relative_path.clone(),
+                                                    fingerprint_file(&local_path, None)?,
+                                                );
+                                                state.baselines.insert(relative_path.clone(), baseline_for(remote_head));
+                                                downloaded_files += 1;
+                                            } else {
+                                                write_synced_file_safely(&local_path, &merged_bytes)?;
+                                                let merged_hash = sha256_path(&local_path)?;
+                                                let mut no_progress = |_, _| {};
+                                                let object_id = ensure_object(
+                                                    &session, &object_folder_id, &merged_hash, &local_path,
+                                                    &mut known_objects, &mut no_progress
+                                                )?;
+                                                let event = new_revision(
+                                                    &relative_path,
+                                                    Some(remote_head.revision_id.clone()),
+                                                    Some(merged_hash.clone()),
+                                                    Some(object_id),
+                                                    false,
+                                                    &state.device_id,
+                                                );
+                                                publish_event(&session, &event_folder_id, &event)?;
+                                                state.remote_event_cache.insert(event.revision_id.clone(), event.clone());
+                                                state.baselines.insert(relative_path.clone(), baseline_for(&event));
+                                                state.local_fingerprints.insert(
+                                                    relative_path.clone(),
+                                                    fingerprint_file(&local_path, None)?,
+                                                );
+                                                uploaded_files += 1;
+                                            }
+                                            merged_notes = true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-                conflicts.push(SyncConflictRecord {
-                    relative_path: relative_path.clone(),
-                    reason: format!("{reason:?}"),
-                    local_sha256,
-                    remote_revision_ids,
-                });
+
+                if !merged_notes {
+                    let event_set: HashSet<&str> = remote_revision_ids.iter().map(String::as_str).collect();
+                    for event in events.iter().filter(|event|
+                        event.relative_path == relative_path && event_set.contains(event.revision_id.as_str())
+                    ) {
+                        preserve_remote_conflict(&session, root, event)?;
+                    }
+                    conflicts.push(SyncConflictRecord {
+                        relative_path: relative_path.clone(),
+                        reason: format!("{reason:?}"),
+                        local_sha256,
+                        remote_revision_ids,
+                    });
+                }
             }
         }
 

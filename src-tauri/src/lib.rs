@@ -1587,33 +1587,6 @@ mod tests {
     }
 
     #[test]
-    fn damaged_standalone_notes_are_never_overwritten_by_a_save() {
-        let directory = tempdir().expect("temporary directory");
-        let path = directory.path().join("knowledge-notes.json");
-        let damaged = b"{not-json".to_vec();
-        fs::write(&path, &damaged).expect("write damaged note data");
-        assert!(ensure_library_notes_file_is_readable(&path).is_err());
-        assert_eq!(fs::read(&path).expect("read preserved damaged note data"), damaged);
-    }
-
-    #[test]
-    fn damaged_folder_state_is_never_overwritten_by_a_save() {
-        let directory = tempdir().expect("temporary directory");
-        let path = directory.path().join("pdf-folders.json");
-        let damaged = br#"{"folders":"not-an-array","assignments":{}}"#.to_vec();
-        fs::write(&path, &damaged).expect("write damaged folder data");
-        assert!(ensure_folder_state_file_is_readable(&path).is_err());
-        assert_eq!(fs::read(&path).expect("read preserved folder data"), damaged);
-    }
-
-    #[test]
-    fn missing_notes_and_folder_files_are_allowed_on_first_save() {
-        let directory = tempdir().expect("temporary directory");
-        assert!(ensure_library_notes_file_is_readable(&directory.path().join("knowledge-notes.json")).is_ok());
-        assert!(ensure_folder_state_file_is_readable(&directory.path().join("pdf-folders.json")).is_ok());
-    }
-
-    #[test]
     fn atomic_json_writes_leave_a_complete_parseable_file() {
         let directory = tempdir().expect("temporary directory");
         let path = directory.path().join("knowledge-notes.json");

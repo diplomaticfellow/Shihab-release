@@ -397,7 +397,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           if (cancelled) return;
           setLibraryRoot(root);
           notesRef.current = metadata.notes;
-      setNotes(metadata.notes);
+
+          setNotes(metadata.notes);
           setPdfFolderState(metadata.pdfFolders);
           setNoteFolderState(metadata.noteFolders);
           setFiles(restored.files);
@@ -632,9 +633,35 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     setFiles(restored.files);
     setPinsByFile(restored.pins);
     setMarksByFile(restored.marks);
-    notesRef.current = metadata.notes;
-
-    setNotes(metadata.notes);
+    const previouslySavedNotes = notesRef.current;
+    const activeNoteId = selectedNoteIdRef.current;
+    const activeDraftTitle = noteDraftTitleRef.current.trim() || t("untitledNote");
+    const activeDraftContent = noteDraftContentRef.current;
+    const previouslySavedActiveNote = previouslySavedNotes.find(note => note.id === activeNoteId);
+    const hasUnsavedActiveDraft = Boolean(previouslySavedActiveNote && (
+      previouslySavedActiveNote.title !== activeDraftTitle
+      || previouslySavedActiveNote.content !== activeDraftContent
+    ));
+    const mergedNotes = mergeSyncedNotesPreservingActiveDraft(
+      metadata.notes,
+      previouslySavedNotes,
+      activeNoteId,
+      activeDraftTitle,
+      activeDraftContent
+    );
+    notesRef.current = mergedNotes;
+    setNotes(mergedNotes);
+    if (!hasUnsavedActiveDraft && activeNoteId) {
+      const syncedActiveNote = mergedNotes.find(note => note.id === activeNoteId);
+      if (syncedActiveNote) {
+        setNoteDraftTitle(syncedActiveNote.title);
+        setNoteDraftContent(syncedActiveNote.content);
+      } else {
+        setSelectedNoteId(null);
+        setNoteDraftTitle("");
+        setNoteDraftContent("");
+      }
+    }
     setPdfFolderState(metadata.pdfFolders);
     setNoteFolderState(metadata.noteFolders);
     const libraryWarnings = [
@@ -721,6 +748,10 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           if (syncedActiveNote) {
             setNoteDraftTitle(syncedActiveNote.title);
             setNoteDraftContent(syncedActiveNote.content);
+          } else {
+            setSelectedNoteId(null);
+            setNoteDraftTitle("");
+            setNoteDraftContent("");
           }
         }
       }).catch(error => {
@@ -1035,13 +1066,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             setNoteDraftTitle("");
             setNoteDraftContent("");
             setMode("library");
-            const libraryWarnings = [
-              ...metadata.warnings,
-              ...restored.errors.map(name => t("bookStudyDataCouldNotLoad").replace("{name}", name))
-            ];
-            setUploadStatus(libraryWarnings.length
-              ? t("libraryStudyDataWarning").replace("{details}", libraryWarnings.join(" "))
-              : t("libraryFolderChanged"));
+            setUploadStatus(t("libraryFolderChanged"));
             setReady(true);
           } catch (error) {
             if (previousActiveRoot) {
