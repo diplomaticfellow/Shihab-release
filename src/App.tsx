@@ -2125,7 +2125,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       createdAt: now,
       updatedAt: now
     };
-    saveStandaloneNotes([...notes, note]);
+    saveStandaloneNotes([...notesRef.current, note]);
     if (selectedNoteFolderId && selectedNoteFolderId !== UNFILED_FOLDER_ID) {
       setNoteFolderState(current => ({ ...current, assignments: { ...current.assignments, [note.id]: selectedNoteFolderId } }));
     }
@@ -2161,7 +2161,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       title: activePin.noteTitle.trim() || t("pinTitle").replace("{number}", String(activePin.number)),
       content: sourceContent + promotedContent, createdAt: now, updatedAt: now
     };
-    saveStandaloneNotes([...notes, note]);
+    saveStandaloneNotes([...notesRef.current, note]);
     if (selectedNoteFolderId && selectedNoteFolderId !== UNFILED_FOLDER_ID) {
       setNoteFolderState(current => ({ ...current, assignments: { ...current.assignments, [note.id]: selectedNoteFolderId } }));
     }
@@ -2350,7 +2350,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       cancelLabel: t("dialogCancel"),
       destructive: true,
       onConfirm: () => {
-        saveStandaloneNotes(notes.filter(note => note.id !== selectedNoteId));
+        saveStandaloneNotes(notesRef.current.filter(note => note.id !== selectedNoteId));
         setNoteFolderState(current => {
           const assignments = { ...current.assignments };
           delete assignments[selectedNoteId];
