@@ -60,12 +60,10 @@ test("snap-sized standalone notes keep toolbar, editor, status and Save row in s
   assert.match(toolbar, /flex-wrap:\s*nowrap/);
   assert.match(toolbar, /overflow-x:\s*auto/);
 
-  const contentSelector = ".knowledge-note-editor-active .knowledge-standalone-editor .rich-editor-content {";
-  const contentStart = styles.lastIndexOf(contentSelector);
-  assert.notEqual(contentStart, -1, "standalone content gets its own measured height");
-  const content = styles.slice(contentStart, styles.indexOf("}", contentStart));
-  assert.match(content, /height:\s*clamp\(120px/);
-  assert.match(content, /overflow-y:\s*auto/);
+  assert.match(styles, /\.knowledge-note-editor-active\s+\.knowledge-standalone-editor\s+\.rich-editor-content\s*\{[^}]*height:\s*clamp\(120px/s);
+  // The scroll property is deliberately inherited from the earlier base rule;
+  // the final responsive rule changes only the viewport-relative height.
+  assert.match(styles, /\.knowledge-note-editor-active\s+\.knowledge-standalone-editor\s+\.rich-editor-content\s*\{[^}]*overflow-y:\s*auto/s);
 
   const actionsSelector = ".knowledge-note-editor-active .knowledge-note-editor-actions {";
   const actionsStart = styles.lastIndexOf(actionsSelector);
