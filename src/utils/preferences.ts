@@ -694,7 +694,7 @@ const messages = {
     removePdfConfirm: "هل تريد إزالة «{name}» من مكتبة شهاب؟ سيُحذف ملف PDF وعلاماته وتعليقاته والملاحظات المرتبطة به. لا يمكن التراجع عن ذلك. صدّر نسخة احتياطية أولًا إن كنت قد تحتاج إليه لاحقًا.",
     bundledPdfCannotDelete: "لا يمكن حذف ملفات PDF المضمّنة ضمن ملفات التطبيق.",
     exportedOriginalPdf: "تم تصدير ملف PDF الأصلي: {name}",
-    originalPdfExportCancelled: "تم إلغاء تصدير ملف PDF الأصلي."
+    originalPdfExportCancelled: "تم إلغاء تصدير ملف PDF الأصلي.",
     couldNotExportOriginalPdf: "تعذّر تصدير ملف PDF الأصلي.",
     removedPdfAndStudyData: "تمت إزالة {name} وبيانات الدراسة المرتبطة به من هذه المكتبة.",
     couldNotRemovePdf: "تعذّرت إزالة ملف PDF من المكتبة.",
