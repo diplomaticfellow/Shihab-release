@@ -119,9 +119,26 @@ export function richHtmlToPlainText(value: string): string {
     .replace(/\n{3,}/g, "\n\n").trim();
 }
 
-export function decoratePlainHashtags(value: string): string {
+export function decoratePlainHashtags(value: string, includeTrailing = false): string {
   if (!value || typeof DOMParser === "undefined") return value;
   const document = new DOMParser().parseFromString(value, "text/html");
+
+  // Older builds could mark a hashtag as soon as its first character was
+  // typed. Because the mark is non-inclusive, later letters were left beside
+  // it. Rejoin an adjacent continuation before indexing/saving the tag.
+  document.body.querySelectorAll<HTMLElement>("span[data-study-tag]").forEach(span => {
+    const next = span.nextSibling;
+    if (!next || next.nodeType !== Node.TEXT_NODE) return;
+    const textNode = next as Text;
+    const continuation = textNode.data.match(/^[\p{L}\p{N}\p{M}_/-]+/u)?.[0];
+    if (!continuation) return;
+    const tag = (span.dataset.studyTag || span.textContent?.replace(/^#/, "") || "") + continuation;
+    span.dataset.studyTag = tag;
+    span.textContent = "#" + tag;
+    textNode.data = textNode.data.slice(continuation.length);
+    if (!textNode.data) textNode.remove();
+  });
+
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
   while (walker.nextNode()) {
@@ -134,11 +151,15 @@ export function decoratePlainHashtags(value: string): string {
     const text = node.data;
     const fragment = document.createDocumentFragment();
     let cursor = 0;
+    let changed = false;
     let match: RegExpExecArray | null;
     while ((match = pattern.exec(text))) {
       const tag = match[1]!;
       const tokenStart = match.index;
       const tokenEnd = tokenStart + tag.length + 1;
+      // Do not create a live mark around a token the user is still typing.
+      // Save actions pass includeTrailing=true to commit a final trailing tag.
+      if (tokenEnd === text.length && !includeTrailing) continue;
       if (tokenStart > cursor) fragment.append(document.createTextNode(text.slice(cursor, tokenStart)));
       const span = document.createElement("span");
       span.setAttribute("data-study-tag", tag);
@@ -146,8 +167,9 @@ export function decoratePlainHashtags(value: string): string {
       span.textContent = "#" + tag;
       fragment.append(span);
       cursor = tokenEnd;
+      changed = true;
     }
-    if (cursor) {
+    if (changed) {
       if (cursor < text.length) fragment.append(document.createTextNode(text.slice(cursor)));
       node.replaceWith(fragment);
     }
@@ -155,7 +177,6 @@ export function decoratePlainHashtags(value: string): string {
   }
   return document.body.innerHTML;
 }
-
 
 export const NoteReferenceMark = Mark.create({
   name: "noteReference",

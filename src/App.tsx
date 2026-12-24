@@ -6,7 +6,7 @@ import JSZip from "jszip";
 import { Cloud, FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, Download, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Hash, Type, MoreVertical, Settings } from "lucide-react";
 import { PDFReader } from "./components/PDFReader";
 import { RichTextEditor } from "./components/RichTextEditor";
-import { escapeRichText, renameHashtagInPlainText, renameHashtagInRichHtml, richHtmlToPlainText, updateNoteReferenceLabelInRichHtml, updatePDFReferenceLabelInRichHtml } from "./components/knowledgeMarks";
+import { decoratePlainHashtags, escapeRichText, renameHashtagInPlainText, renameHashtagInRichHtml, richHtmlToPlainText, updateNoteReferenceLabelInRichHtml, updatePDFReferenceLabelInRichHtml } from "./components/knowledgeMarks";
 import { KnowledgeGraph, type GraphColours } from "./components/KnowledgeGraph";
 import { rasterizePdfForLibrary } from "./utils/pdfRasterizer";
 import { deleteLocalPDF, listLocalPDFMetadata, loadLocalPDF, loadLocalPDFs, loadWorkspace, renameLocalPDF, saveLocalPDF } from "./utils/workspaceStorage";
@@ -1545,7 +1545,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     const updated = {
       ...activePin,
       noteTitle: draftTitle.trim() || "Pin " + activePin.number,
-      noteContent: draftContent,
+      noteContent: decoratePlainHashtags(draftContent, true),
       updatedAt: Date.now()
     };
     savePins(dialog.fileId, currentPins.map(pin => pin.id === updated.id ? updated : pin));
@@ -2220,11 +2220,12 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     const currentNote = currentNotes.find(note => note.id === selectedNoteId);
     if (!currentNote) return;
     const nextTitle = noteDraftTitle.trim() || t("untitledNote");
-    if (currentNote.title === nextTitle && currentNote.content === noteDraftContent) return;
+    const nextContent = decoratePlainHashtags(noteDraftContent, true);
+    if (currentNote.title === nextTitle && currentNote.content === nextContent) return;
     const now = Date.now();
     const previousTitle = currentNote.title || t("untitledNote");
     let next = currentNotes.map(note => note.id === selectedNoteId
-      ? { ...note, title: nextTitle, content: noteDraftContent, updatedAt: now }
+      ? { ...note, title: nextTitle, content: nextContent, updatedAt: now }
       : note);
 
     if (previousTitle !== nextTitle) {
