@@ -655,15 +655,34 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       void loadNativeNotes().then(storedNotes => {
         if (!active) return;
         const refreshed = sanitizeStandaloneNotes(storedNotes);
+        const previouslySavedNotes = notesRef.current;
+        const activeNoteId = selectedNoteIdRef.current;
+        const activeDraftTitle = noteDraftTitleRef.current.trim() || t("untitledNote");
+        const activeDraftContent = noteDraftContentRef.current;
+        const previouslySavedActiveNote = previouslySavedNotes.find(note => note.id === activeNoteId);
+        const hasUnsavedActiveDraft = Boolean(previouslySavedActiveNote && (
+          previouslySavedActiveNote.title !== activeDraftTitle
+          || previouslySavedActiveNote.content !== activeDraftContent
+        ));
         const merged = mergeSyncedNotesPreservingActiveDraft(
           refreshed,
-          notesRef.current,
-          selectedNoteIdRef.current,
-          noteDraftTitleRef.current.trim() || t("untitledNote"),
-          noteDraftContentRef.current
+          previouslySavedNotes,
+          activeNoteId,
+          activeDraftTitle,
+          activeDraftContent
         );
         notesRef.current = merged;
         setNotes(merged);
+        // When there was no local draft edit, the synchronized version wins:
+        // update the open editor fields too, otherwise the autosave effect
+        // would write the old editor text back over the remote change.
+        if (!hasUnsavedActiveDraft && activeNoteId) {
+          const syncedActiveNote = merged.find(note => note.id === activeNoteId);
+          if (syncedActiveNote) {
+            setNoteDraftTitle(syncedActiveNote.title);
+            setNoteDraftContent(syncedActiveNote.content);
+          }
+        }
       }).catch(error => {
         if (active) setDriveError(error instanceof Error ? error.message : String(error));
       });
