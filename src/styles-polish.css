@@ -2148,3 +2148,39 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .library-search-controls .document-search,
   .knowledge-search-controls .knowledge-search { flex-basis: 100%; }
 }
+
+
+/* Minimal live Drive status stays visible during reading as well as in Settings. */
+.drive-global-sync-status {
+  position: fixed;
+  z-index: 850;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  display: flex;
+  max-width: min(460px, calc(100vw - 28px));
+  min-height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(16, 18, 20, .96);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(0,0,0,.24);
+  font-size: 10px;
+  line-height: 1.45;
+  backdrop-filter: blur(10px);
+}
+.drive-global-sync-status > svg { flex: 0 0 auto; color: var(--blue); }
+.drive-global-sync-status > span { min-width: 0; overflow-wrap: anywhere; }
+.drive-global-sync-status.error { border-color: rgba(220,80,80,.65); }
+.drive-global-sync-status.error > svg { color: #df6868; }
+.drive-global-sync-status > button {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: var(--bright);
+  font-size: 10px;
+  text-decoration: underline;
+  cursor: pointer;
+}

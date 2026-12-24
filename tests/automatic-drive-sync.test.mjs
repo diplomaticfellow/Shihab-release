@@ -25,6 +25,8 @@ test("Drive sync is debounced after local writes and retried on reconnect or for
   assert.ok(app.includes("await runNativeDriveSync()"));
   assert.match(app, /retryDelayMs = 30000/);
   assert.ok(app.includes('t("driveSyncPending")'));
+  assert.match(app, /drive-global-sync-status/);
+  assert.ok(app.includes('t("driveSyncPendingShort")'));
 });
 
 test("Drive backup opt-in in Local Storage mode also performs reconnect and periodic remote checks", async () => {

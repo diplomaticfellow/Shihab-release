@@ -2981,6 +2981,15 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
 
   return (
     <main className="app-shell" dir={getTextDirection(language)}>
+      {nativeStorageSettings?.driveConnected &&
+        (nativeStorageSettings.mode === "drive" || startupConfig.driveSyncEnabled) &&
+        (driveSyncRunning || autoDriveSyncPending || Boolean(driveError)) && (
+          <div className={driveError ? "drive-global-sync-status error" : "drive-global-sync-status"} role="status" aria-live="polite">
+            <Cloud size={14}/>
+            <span>{driveError || (driveSyncRunning ? t("driveSyncing") : t("driveSyncPendingShort"))}</span>
+            {driveError && <button type="button" onClick={() => void openSettings()}>{t("settingsButton")}</button>}
+          </div>
+        )}
       {globalSearchOpen && (
         <div className="global-search-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setGlobalSearchOpen(false); }}>
           <section className="global-search-dialog" role="dialog" aria-modal="true" aria-label={t("globalSearchDialogLabel")}>
