@@ -56,27 +56,23 @@ This document records the agreed first-release decisions. It is the source of tr
 - Keep the existing Tauri application identifier stable during the Shihab rebrand so the app continues to find the user's existing per-user library-selection configuration.
 
 
-## Automatic PDF preparation
-- Every PDF added through file import, bundled sample import, or backup restoration must receive an image-based reading copy automatically.
-- Preserve the original PDF byte-for-byte beside the prepared reading copy. Never replace the user's original with the image-based version.
-- The reading copy is the PDF used by the reader and annotation export. The original is available for original-file export and complete backups.
-- Do not expose a rasterization/rebuild choice to users. Rasterization is an internal import-time step with page-by-page progress; opening a library document must never trigger it.
-- A newly imported document must not be added to the Library unless the prepared reading copy is successfully persisted. On failure, keep the source file untouched and clean up any incomplete native library record. Existing legacy documents without a reading copy must open their stored original directly rather than rasterizing during open.
-- Existing libraries created by earlier versions are upgraded lazily the first time each document is opened. The native backend records a reading-copy version marker; browser-local records use a version field in IndexedDB.
+## Original-first PDF storage and compatibility fallback
+- Keep the exact original PDF as the canonical library file. New imports and backup restores must not rasterize every page or create an image-only copy eagerly.
+- Open the original with PDF.js using byte-range reads. The normal reading path must not materialize the entire PDF into JavaScript memory before the first page appears.
+- Only when PDF.js cannot open or read the original, create a rasterized compatibility copy locally and retry the reader against that copy. Show page-by-page progress while this fallback runs.
+- Never replace or delete the original when generating a compatibility copy. Existing libraries that already contain a prepared reading copy keep it; the reader may use that copy as a fallback without rebuilding it.
+- Keep the compatibility-copy version marker and storage migration additive and rollback-safe. New documents without a compatibility copy must remain valid Shihab documents and must sync, back up, restore, export and appear in readable Drive mirrors using the original.
+- Native import transfers original PDF chunks through raw binary Tauri IPC requests. Compatibility copies, when needed, use the same bounded binary transfer and validate the document ID, target file and write offset in Rust.
 - Keep rendering batches bounded and avoid loading all rendered pages into canvases simultaneously. Correctness and memory safety take priority over aggressive parallelism.
-- Native import transfers PDF chunks through raw binary Tauri IPC requests to avoid serializing each byte as a JSON number. Keep chunk sizes bounded and validate the document ID, target file and write offset in Rust.
 
-
-## Fast opening of prepared PDFs
-
-- Normal reading must not read the entire PDF into JavaScript memory before the first page appears. Use PDF.js `PDFDataRangeTransport` with a seekable source; PDF.js requests the byte ranges it needs for document initialisation and page rendering.
-- The Windows backend exposes the stored reading-copy length and reads requested offsets directly from the library file. The browser development build reads ranges using `Blob.slice()` from a single IndexedDB PDF record.
-- Library startup must load document metadata separately from PDF content. Do not enumerate or materialise every stored PDF Blob merely to populate the Library.
+## Fast opening of original PDFs
+- Normal reading uses PDF.js `PDFDataRangeTransport` with a seekable source. It must not read the entire original PDF into JavaScript memory before the first page appears.
+- The Windows backend exposes the original (or compatibility-copy) file length and reads requested offsets directly from the library file. The browser development build reads ranges using `Blob.slice()` from a single IndexedDB PDF record.
+- Library startup loads document metadata separately from PDF content. Do not enumerate or materialize every stored PDF Blob merely to populate the Library.
 - Virtualize the continuous reader. Keep only a bounded range of page components around the visible area; represent the rest of the document with spacers. Keep page proxies and canvases lazy.
-- Operations that genuinely require all original bytes (backup/export and one-time migration) may read the complete PDF. The ordinary open-and-read path must not.
-- Preserve the existing original PDF, reading-copy version marker, pin/annotation data, and current IndexedDB/native folder formats. Storage migrations must be additive and rollback-safe.
-- Performance acceptance: on a representative machine, a previously prepared, local 1,400-page book should show its first page within a few seconds after a cold application launch. Record document size, storage backend, first-page time, and page-navigation/scroll behaviour. This is a target that must be verified on physical hardware, not a claimed benchmark.
-
+- Full-original reads are reserved for explicit export, backup and the one-time compatibility fallback. The ordinary open-and-read path must not read the complete PDF up front.
+- Preserve the original PDF, optional compatibility-copy version marker, pins, annotations and existing IndexedDB/native folder formats. Storage migrations must be additive and rollback-safe.
+- Performance acceptance: on a representative Windows machine, a local 1,400-page original PDF should show its first page within a few seconds after a cold launch. Record document size, storage backend, first-page time and page-navigation/scroll behaviour. This is a target to verify on physical hardware, not a claimed benchmark.
 
 ## Google Drive implementation
 - Optional two-way Google Drive synchronization is implemented in the Windows desktop branch. Local storage remains the default and requires no account.

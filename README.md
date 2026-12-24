@@ -6,7 +6,7 @@ The first release is a **Windows desktop application** built with Tauri 2, React
 
 ## Features
 
-- **PDF library:** Import PDFs, organise them into nested folders, and keep the original file unchanged. Shihab prepares a separate reading copy for reliable rendering.
+- **PDF library:** Import PDFs, organise them into nested folders, and keep the original file unchanged. Shihab reads the original directly and creates a rasterized compatibility copy only when PDF.js cannot open it.
 - **Reading and annotation:** Read long documents in a continuous, virtualised reader. Add highlights, underlines, brackets, revision marks, text and image annotations.
 - **Numbered study pins:** Place numbered pins on pages and attach formatted notes to each one.
 - **Connected knowledge:** Create standalone notes, use `#tags`, link notes with `[[wikilinks]]`, reference numbered pins with `@`, browse backlinks, and explore the knowledge graph.

@@ -181,7 +181,7 @@ async function sendBlobInChunks(id: string, kind: "original" | "reading", blob: 
 export async function saveNativeDocument(
   name: string,
   original: Blob,
-  readingCopy: Blob
+  readingCopy?: Blob
 ): Promise<NativeLibraryDocument> {
   let id: string;
   try {
@@ -212,17 +212,18 @@ export async function saveNativeDocument(
       (error instanceof Error ? error.message : String(error)));
   }
 
-  // A document is not considered imported until its normalized reading copy
-  // has been written successfully. Preserve the original and roll back the
-  // incomplete library entry if that second step fails.
-  try {
-    await replaceNativeReadingCopy(saved.id, readingCopy);
-  } catch (error) {
-    await deleteNativeDocument(saved.id).catch(cleanupError => {
-      console.error("Could not clean up an incomplete PDF import.", cleanupError);
-    });
-    throw new Error("The original PDF was saved, but Shihab could not save the prepared reading copy. The incomplete library entry was rolled back. " +
-      (error instanceof Error ? error.message : String(error)));
+  // Normal imports store only the original PDF. A rasterized compatibility
+  // copy is written only if the reader cannot open this original.
+  if (readingCopy) {
+    try {
+      await replaceNativeReadingCopy(saved.id, readingCopy);
+    } catch (error) {
+      await deleteNativeDocument(saved.id).catch(cleanupError => {
+        console.error("Could not clean up an incomplete PDF import.", cleanupError);
+      });
+      throw new Error("The original PDF was saved, but Shihab could not save the compatibility reading copy. The incomplete library entry was rolled back. " +
+        (error instanceof Error ? error.message : String(error)));
+    }
   }
   return saved;
 }

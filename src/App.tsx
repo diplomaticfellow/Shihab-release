@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
@@ -15,7 +15,7 @@ import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks"
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPDFReferenceOptions, createPinReferenceOptions, extractPDFReferenceTargets, extractPinReferenceIds, findNoteBacklinks, findPDFBacklinks, normalizeTag, type KnowledgeBacklink, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
-import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection, renameNativeDocument } from "./utils/nativeLibrary";
+import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection, renameNativeDocument, isNativeReadingCopyCurrent } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
@@ -302,6 +302,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [noteQuery, setNoteQuery] = useState("");
   const [isAddingPin, setIsAddingPin] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [rasterizedFallbackFiles, setRasterizedFallbackFiles] = useState<Record<string, boolean>>({});
   const [backupBusy, setBackupBusy] = useState(false);
   const [uploadStatus, setUploadStatus] = useState("");
   const [preparingSource, setPreparingSource] = useState(false);
@@ -1074,6 +1075,45 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   }, [ready, libraryRoot, noteFolderState]);
 
   const selectedFile = files.find(file => file.id === selectedSource);
+  const prepareSelectedRasterizedFallback = useCallback(async () => {
+    if (!selectedFile) throw new Error("No PDF is selected.");
+    setUploadStatus("Preparing a compatible reading copy for " + selectedFile.name + "…");
+    if (selectedFile.id.startsWith("native:")) {
+      const documentId = selectedFile.id.slice("native:".length);
+      if (await isNativeReadingCopyCurrent(documentId)) {
+        // Older installations may already contain a usable rasterized copy.
+        const existingSource = await getNativePdfRangeSource(documentId, "reading");
+        setPdfSources(current => ({ ...current, [selectedFile.id]: existingSource }));
+      } else {
+        const original = await readNativeDocumentPdf(documentId, "original");
+        const reading = await rasterizePdfForLibrary(
+          new File([original], selectedFile.name, { type: "application/pdf" }),
+          (page, total) => setUploadStatus("Preparing " + selectedFile.name + " · page " + page + " of " + total)
+        );
+        await replaceNativeReadingCopy(documentId, reading);
+        const source = await getNativePdfRangeSource(documentId, "reading");
+        setPdfSources(current => ({ ...current, [selectedFile.id]: source }));
+      }
+    } else {
+      const localId = selectedFile.id.slice("local:".length);
+      const stored = await loadLocalPDF(localId);
+      if (!stored) throw new Error("The original PDF could not be found in browser storage.");
+      if (stored.readingCopyVersion === 1) {
+        // A previous build already generated a compatibility copy; use it.
+        setPdfSources(current => ({ ...current, [selectedFile.id]: createBlobPDFRangeSource(stored.blob) }));
+      } else {
+        const original = stored.originalBlob ?? stored.blob;
+        const reading = await rasterizePdfForLibrary(
+          new File([original], selectedFile.name, { type: "application/pdf" }),
+          (page, total) => setUploadStatus("Preparing " + selectedFile.name + " · page " + page + " of " + total)
+        );
+        await saveLocalPDF({ ...stored, blob: reading, originalBlob: original, readingCopyVersion: 1 });
+        setPdfSources(current => ({ ...current, [selectedFile.id]: createBlobPDFRangeSource(reading) }));
+      }
+    }
+    setRasterizedFallbackFiles(current => ({ ...current, [selectedFile.id]: true }));
+    setUploadStatus("A compatible reading copy was prepared for " + selectedFile.name + ". The original PDF remains unchanged.");
+  }, [selectedFile?.id, selectedFile?.name]);
   const selectedPins = selectedSource ? pinsByFile[selectedSource] ?? [] : [];
   const selectedMarks = selectedSource ? marksByFile[selectedSource] ?? [] : [];
   const activePin = dialog
@@ -1316,18 +1356,17 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       try {
         let source: PDFRangeSource;
         if (selectedFile.id.startsWith("native:")) {
-          // The native range source already prefers reading.pdf and falls back
-          // to original.pdf when an older library entry has no reading copy.
-          // Opening a book must never run the full-book rasterizer.
+          // Prefer the original file. Older rasterized copies are reserved for
+          // the explicit compatibility fallback if PDF.js cannot open it.
           const documentId = selectedFile.id.slice("native:".length);
-          source = await getNativePdfRangeSource(documentId, "reading");
+          source = await getNativePdfRangeSource(documentId, "original");
         } else {
           const storedId = selectedFile.id.slice("local:".length);
           const item = await loadLocalPDF(storedId);
           if (!item) throw new Error(t("pdfNotFound"));
 
           // Open the stored bytes directly; there are no bundled PDFs.
-          const storedBlob = item.blob?.size ? item.blob : item.originalBlob;
+          const storedBlob = item.originalBlob?.size ? item.originalBlob : item.blob;
           if (!storedBlob?.size) throw new Error(t("storedPdfUnavailable"));
           source = createBlobPDFRangeSource(storedBlob);
         }
@@ -1611,7 +1650,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
 
         // Snapshot the user's selection immediately. A File obtained from the
         // picker may still be backed by a path on disk; later reads during
-        // rasterization or chunked saving must not depend on that path staying
+        // compatibility fallback or chunked saving must not depend on that path staying
         // available. Keep the input selection alive until this batch finishes.
         let sourceBuffer: ArrayBuffer;
         try {
@@ -1640,24 +1679,18 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           lastModified: selectedFile.lastModified
         });
 
-        currentStage = "rasterizing the reading copy";
-        setUploadStatus("Preparing " + selectedFile.name + " for reading…");
-        const readingCopy = await rasterizePdfForLibrary(stableOriginal, (page, total) => {
-          setUploadStatus("Preparing " + selectedFile.name + " · page " + page + " of " + total);
-        }, sourceBytes);
-
-        currentStage = "saving the original and prepared reading copy";
+        currentStage = "saving the original PDF";
         setUploadStatus("Saving " + selectedFile.name + " to your library…");
         let entryId: string;
         if (isNativeDesktop()) {
-          const saved = await saveNativeDocument(selectedFile.name, stableOriginal, readingCopy);
+          const saved = await saveNativeDocument(selectedFile.name, stableOriginal);
           entryId = "native:" + saved.id;
         } else {
           const id = uid();
           entryId = "local:" + id;
           await saveLocalPDF({
-            id, name: selectedFile.name, blob: readingCopy, originalBlob: stableOriginal,
-            readingCopyVersion: 1, addedAt: Date.now()
+            id, name: selectedFile.name, blob: stableOriginal,
+            readingCopyVersion: 0, addedAt: Date.now()
           });
         }
 
@@ -1667,7 +1700,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       }
 
       publishImportedPDFs();
-      setUploadStatus("Imported " + additions.length + " PDF" + (additions.length === 1 ? "" : "s") + ". Your original files are preserved; Shihab has prepared a compatible reading copy automatically.");
+      setUploadStatus("Imported " + additions.length + " PDF" + (additions.length === 1 ? "" : "s") + ". Your original files are preserved; compatible reading copies are generated only when necessary.");
       setDocumentQuery("");
     } catch (error) {
       publishImportedPDFs();
@@ -1701,19 +1734,12 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       for (let index = 0; index < files.length; index++) {
         const file = files[index]!;
         let original: Blob;
-        let reading: Blob;
-
         if (file.id.startsWith("native:")) {
-          const documentId = file.id.slice("native:".length);
-          [original, reading] = await Promise.all([
-            readNativeDocumentPdf(documentId, "original"),
-            readNativeDocumentPdf(documentId, "reading")
-          ]);
+          original = await readNativeDocumentPdf(file.id.slice("native:".length), "original");
         } else {
           const storedId = file.id.slice("local:".length);
           const stored = browserPDFs.find(item => item.id === storedId);
           if (!stored) throw new Error("Could not retrieve the original PDF for " + file.name + ".");
-          reading = stored.blob;
           original = stored.originalBlob ?? stored.blob;
         }
 
@@ -1725,7 +1751,6 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           nextPinNumber(pins)
         );
         archive.file(folder + "/original.pdf", original);
-        archive.file(folder + "/reading.pdf", reading);
         archive.file(folder + "/study.json", JSON.stringify({
           pins,
           marks,
@@ -1739,7 +1764,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       archive.file("pdf-folders.json", JSON.stringify(pdfFolderState, null, 2));
       archive.file("note-folders.json", JSON.stringify(noteFolderState, null, 2));
       archive.file("README.txt", [
-        "STUDY LAB BACKUP",
+        "SHIHAB BACKUP",
         "",
         "This file is a ZIP archive with a .studybackup extension.",
         "To inspect it outside Shihab, open it with 7-Zip or rename a copy to .zip and open it with your archive utility.",
@@ -1748,7 +1773,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         "CONTENTS",
         "- manifest.json: backup format version and document index.",
         "- documents/0001/original.pdf: the original PDF as imported.",
-        "- documents/0001/reading.pdf: the PDF copy used by the reader.",
+        "- The reader opens the original PDF directly. A compatible rasterized copy is prepared locally only when necessary.",
         "- documents/0001/study.json: numbered pins, pin notes, PDF annotations and next pin number.",
         "- knowledge-notes.json: standalone knowledge notes.",
         "- pdf-folders.json and note-folders.json: nested folders and item assignments.",
@@ -1926,16 +1951,11 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         const originalBuffer = new ArrayBuffer(prepared.originalBytes.byteLength);
         new Uint8Array(originalBuffer).set(prepared.originalBytes);
         const original = new Blob([originalBuffer], { type: "application/pdf" });
-        setUploadStatus("Preparing " + prepared.item.name + " for reading…");
-        const reading = await rasterizePdfForLibrary(
-          new File([original], prepared.item.name, { type: "application/pdf" }),
-          (page, total) => setUploadStatus("Preparing " + prepared.item.name + " · page " + page + " of " + total)
-        );
         setUploadStatus("Saving " + prepared.item.name + " to your library…");
 
         let entryId: string;
         if (isNativeDesktop()) {
-          const saved = await saveNativeDocument(prepared.item.name, original, reading);
+          const saved = await saveNativeDocument(prepared.item.name, original);
           entryId = "native:" + saved.id;
         } else {
           const id = uid();
@@ -1943,9 +1963,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           await saveLocalPDF({
             id,
             name: prepared.item.name,
-            blob: reading,
-            originalBlob: original,
-            readingCopyVersion: 1,
+            blob: original,
+            readingCopyVersion: 0,
             addedAt: Number(prepared.item.addedAt) || Date.now()
           });
         }
@@ -3031,6 +3050,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             language={language}
             title={selectedFile.name}
             pdfSource={pdfSources[selectedFile.id]!}
+            onPrepareReadingCopy={rasterizedFallbackFiles[selectedFile.id] ? undefined : prepareSelectedRasterizedFallback}
             pageNumber={pageNumber}
             initialMarkId={initialMarkId}
             onPageChange={setPageNumber}

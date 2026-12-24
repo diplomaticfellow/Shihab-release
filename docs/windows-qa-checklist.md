@@ -14,10 +14,10 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 
 ## PDF reading and data persistence
 
-- [ ] Import a short PDF with English text and one with Arabic text; confirm Shihab prepares the reading copy automatically and shows page progress without asking the user to choose a conversion.
+- [ ] Import a short PDF with English text and one with Arabic text; confirm the original is stored unchanged and no rasterized `reading.pdf` is created during a normal import.
 - [ ] Export each original PDF and verify that the original file remains unchanged and readable outside Shihab.
-- [ ] Open a legacy document without a prepared reading copy; confirm it opens directly from the original without a page-by-page rasterization pass, and keeps its pins and annotations.
-- [ ] Import a larger PDF; watch memory use and confirm the UI remains responsive while preparation progress advances.
+- [ ] Open a new original-first document and a legacy document with an existing compatibility copy. Confirm the reader tries the original first, reuses an existing compatibility copy only if needed, and preserves pins and annotations.
+- [ ] Use a PDF fixture that the range-based reader cannot open but the compatibility rasterizer can; confirm fallback begins only after the read failure, reports page-by-page progress, leaves the original unchanged and persists the compatibility copy for later opens.
 - [ ] Open a previously prepared 1,400-page PDF after a cold application launch. Record time from clicking Open to the first visible page; target is a few seconds, not a full-file transfer or preparation process.
 - [ ] Navigate away and reopen the same document. Confirm it opens quickly again.
 - [ ] Scroll through the long document and jump to a distant page. Confirm only nearby pages are mounted/rendered and page positions remain stable.
@@ -39,7 +39,7 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 
 - [ ] Export a full `.studybackup` archive.
 - [ ] Import the backup into a new test library folder.
-- [ ] Confirm original PDFs, reading copies, pins, annotations, standalone notes and wikilinks restore correctly.
+- [ ] Confirm original PDFs, pins, annotations, standalone notes and remapped wikilinks restore correctly. New backups should not contain duplicate rasterized reading copies.
 - [ ] Export one standalone note as Markdown and inspect it in a text editor.
 - [ ] Disconnect from the internet and relaunch. Confirm the app, PDF reader and imported local documents still work.
 - [ ] Confirm PDF.js does not request CMaps, standard fonts, decoders or ICC profiles from a public CDN.

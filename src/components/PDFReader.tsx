@@ -70,6 +70,7 @@ interface Props {
   language: AppLanguage;
   title: string;
   pdfSource: PDFRangeSource;
+  onPrepareReadingCopy?: () => Promise<void>;
   pageNumber: number;
   initialMarkId?: string | null;
   onPageChange: (page: number) => void;
@@ -637,7 +638,7 @@ function PageSurface({
 }
 
 export function PDFReader({
-  language, title, pdfSource, pageNumber, initialMarkId = null, onPageChange, pins, isAddingPin, onToggleAddPin, onPlacePin, onUpdatePin, onOpenPin, onRestoreDocumentState,
+  language, title, pdfSource, onPrepareReadingCopy, pageNumber, initialMarkId = null, onPageChange, pins, isAddingPin, onToggleAddPin, onPlacePin, onUpdatePin, onOpenPin, onRestoreDocumentState,
   marks, onAddMark, onUpdateMark, onDeleteMark, onDeleteAllMarks, onBack, backlinks = [], onOpenBacklink,
   pinOptions = [], noteOptions = [], pdfOptions = [], tagOptions = [], onOpenTag, onNavigatePinReference, onNavigateNote, onNavigatePDFReference
 }: Props) {
@@ -706,6 +707,34 @@ export function PDFReader({
   useEffect(() => {
     let cancelled = false;
     let destroy: (() => Promise<void>) | undefined;
+    let fallbackPromise: Promise<boolean> | undefined;
+
+    const prepareFallback = (cause: unknown): Promise<boolean> => {
+      if (cancelled || !onPrepareReadingCopy) return Promise.resolve(false);
+      if (fallbackPromise) return fallbackPromise;
+      fallbackPromise = (async () => {
+        setPdf(null);
+        setPageSizes([]);
+        setError("");
+        setLoading(true);
+        try {
+          await onPrepareReadingCopy();
+          // The parent swaps pdfSource to the locally prepared compatibility
+          // copy, so this effect runs again and retries PDF.js against that copy.
+          return true;
+        } catch (fallbackCause) {
+          if (!cancelled) {
+            const originalMessage = cause instanceof Error ? cause.message : String(cause);
+            const fallbackMessage = fallbackCause instanceof Error ? fallbackCause.message : String(fallbackCause);
+            setError(originalMessage + " Shihab could not prepare a compatible reading copy: " + fallbackMessage);
+            setLoading(false);
+          }
+          return true;
+        }
+      })();
+      return fallbackPromise;
+    };
+
     initialPage.current = pageNumber;
     setPdf(null);
     setPageSizes([]);
@@ -713,12 +742,18 @@ export function PDFReader({
     setLoading(true);
     setError("");
     const load = async () => {
+      let loadingTask: { promise: Promise<PDFDocumentProxy>; destroy: () => Promise<void> } | null = null;
+      const stopLoadingTask = async () => {
+        const task = loadingTask;
+        loadingTask = null;
+        destroy = undefined;
+        if (task) await task.destroy().catch(() => undefined);
+      };
       try {
         const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
         if (cancelled) return;
         pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
-        let loadingTask: ReturnType<typeof pdfjs.getDocument> | null = null;
         class StoredPDFRangeTransport extends pdfjs.PDFDataRangeTransport {
           requestDataRange(begin: number, end: number) {
             void pdfSource.readRange(begin, end).then(bytes => {
@@ -727,12 +762,14 @@ export function PDFReader({
                 throw new Error("The PDF library returned an incomplete byte range.");
               }
               this.onDataRange(begin, bytes);
-            }).catch(cause => {
+            }).catch(async cause => {
               if (cancelled) return;
-              const message = cause instanceof Error ? cause.message : "Could not read the stored PDF.";
-              setError(message);
-              setLoading(false);
-              void loadingTask?.destroy();
+              await stopLoadingTask();
+              const handled = await prepareFallback(cause);
+              if (!handled && !cancelled) {
+                setError(cause instanceof Error ? cause.message : "Could not read the stored PDF.");
+                setLoading(false);
+              }
             });
           }
         }
@@ -749,9 +786,9 @@ export function PDFReader({
           useSystemFonts: true,
           useWasm: true
         });
-        destroy = () => loadingTask!.destroy();
+        destroy = () => loadingTask ? loadingTask.destroy() : Promise.resolve();
         const document = await loadingTask.promise;
-        if (cancelled) { await loadingTask.destroy(); return; }
+        if (cancelled) { await stopLoadingTask(); return; }
 
         // Only resolve the page the user is going to see first. The remaining
         // pages are described by estimates and fetched as they enter the window.
@@ -770,7 +807,10 @@ export function PDFReader({
         });
         setLoading(false);
       } catch (cause) {
-        if (!cancelled) {
+        if (cancelled) return;
+        await stopLoadingTask();
+        const handled = await prepareFallback(cause);
+        if (!handled && !cancelled) {
           setError(cause instanceof Error ? cause.message : "The PDF could not be opened.");
           setLoading(false);
         }
@@ -779,7 +819,7 @@ export function PDFReader({
     if (pdfSource.length > 0) void load();
     else { setLoading(false); setError("The PDF source is not ready yet."); }
     return () => { cancelled = true; if (destroy) void destroy(); };
-  }, [pdfSource]);
+  }, [pdfSource, onPrepareReadingCopy]);
 
   useEffect(() => {
     const element = scrollRef.current;

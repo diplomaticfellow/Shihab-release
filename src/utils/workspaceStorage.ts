@@ -4,13 +4,13 @@ export type StoredLocalPDF = {
   name: string;
   blob: Blob;
   originalBlob?: Blob;
-  readingCopyVersion?: 1;
+  readingCopyVersion?: 0 | 1;
   addedAt: number;
 };
 export type StoredLocalPDFMetadata = {
   id: string;
   name: string;
-  readingCopyVersion?: 1;
+  readingCopyVersion?: 0 | 1;
   addedAt: number;
   readingSize: number;
 };
