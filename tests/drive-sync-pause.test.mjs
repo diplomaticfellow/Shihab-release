@@ -22,5 +22,6 @@ test("background scheduler cannot pause a running Google Drive sync", () => {
   }
   assert.doesNotMatch(match[1], /mode !== "library"|Boolean\(selectedSource\)|Boolean\(selectedNoteId\)/,
     "reading and editing a document must not pause Drive sync");
-  assert.match(app, /await setNativeDriveSyncPaused\(false\);\s*await flushNativeLibraryWrites\(\);\s*const summary = await syncNativeGoogleDrive\(\);/);
+  assert.match(app, /await setNativeDriveSyncPaused\(false\);\s*await flushNativeLibraryWrites\(\);\s*const summary = await runNativeDriveSync\(\);/);
+  assert.match(app, /runNativeDriveSync = useCallback/);
 });
