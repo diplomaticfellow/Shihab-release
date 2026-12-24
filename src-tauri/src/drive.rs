@@ -556,6 +556,8 @@ impl DriveSession {
             on_progress(downloaded_bytes, total_bytes);
         }
         temp.flush().map_err(|error| error.to_string())?;
+        temp.as_file().sync_all()
+            .map_err(|error| format!("Could not flush the downloaded Drive file: {error}"))?;
         let actual = hash_path(temp.path())?;
         if actual != expected_sha256 {
             return Err("The downloaded file failed its SHA-256 integrity check. The existing local copy was left untouched.".into());
@@ -574,6 +576,7 @@ impl DriveSession {
             None => {}
         }
         temp.persist(destination).map_err(|error| error.error.to_string())?;
+        crate::sync_parent_directory(destination)?;
         Ok(())
     }
 }
