@@ -3,7 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import JSZip from "jszip";
-import { ChevronDown, Cloud, FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, Download, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Hash, Type, MoreVertical, Settings } from "lucide-react";
+import { ChevronDown, Cloud, FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, Download, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Hash, Type, MoreVertical, Settings, Star } from "lucide-react";
 import { PDFReader } from "./components/PDFReader";
 import { RichTextEditor } from "./components/RichTextEditor";
 import { decoratePlainHashtags, escapeRichText, renameHashtagInPlainText, renameHashtagInRichHtml, richHtmlToPlainText, updateNoteReferenceLabelInRichHtml, updatePDFReferenceLabelInRichHtml } from "./components/knowledgeMarks";
@@ -18,6 +18,7 @@ import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFold
 import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, exportNativeOriginalPdf, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection, renameNativeDocument, isNativeReadingCopyCurrent } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 import { LOCAL_LIBRARY_CHANGED_EVENT } from "./utils/libraryChangeEvents";
+import { searchLibrary, type GlobalSearchResult } from "./utils/globalSearch.ts";
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import { AppDialog, type AppDialogConfig } from "./components/AppDialog";
@@ -88,7 +89,17 @@ const STANDALONE_NOTES_KEY = "study-lab:standalone-notes:v1";
 const DEFAULT_GRAPH_COLOURS: GraphColours = { bookFolder: "#48E5F5", noteFolder: "#FF9F43", pdf: "#648CFF", pin: "#F4D35E", text: "#74D99F", note: "#F0719B", tag: "#B08CFF" };
 const PDF_FOLDER_STORAGE_KEY = "shihab:pdf-folders:v1";
 const NOTE_FOLDER_STORAGE_KEY = "shihab:note-folders:v1";
+const FAVOURITES_STORAGE_PREFIX = "shihab:favourites:v1:";
+const RECENT_STORAGE_PREFIX = "shihab:recent-pdfs:v1:";
 const UNFILED_FOLDER_ID = "__unfiled__";
+
+function readStoredIdList(key: string, maximum: number): string[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(key) || "[]");
+    if (!Array.isArray(stored)) return [];
+    return [...new Set(stored.filter((value): value is string => typeof value === "string" && value.length > 0))].slice(0, maximum);
+  } catch { return []; }
+}
 
 function readLocalFolderCollection(key: string): FolderCollection {
   try {
@@ -371,6 +382,11 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [pageNumber, setPageNumber] = useState(1);
   const [documentQuery, setDocumentQuery] = useState("");
   const [noteQuery, setNoteQuery] = useState("");
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [globalSearchQuery, setGlobalSearchQuery] = useState("");
+  const [favouritePdfIds, setFavouritePdfIds] = useState<string[]>([]);
+  const [recentPdfIds, setRecentPdfIds] = useState<string[]>([]);
+  const loadedLibraryPreferencesKeyRef = useRef<string | null>(null);
   const [isAddingPin, setIsAddingPin] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [rasterizedFallbackFiles, setRasterizedFallbackFiles] = useState<Record<string, boolean>>({});
@@ -718,7 +734,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       return;
     }
     // Let the one-time opt-in sync establish the first remote revision lineage.
-    if (startupConfig.driveSyncEnabled && nativeStorageSettings.mode !== "drive" && !initialDriveSyncStarted.current) {
+    if (startupConfig.driveSyncEnabled && nativeStorageSettings?.mode !== "drive" && !initialDriveSyncStarted.current) {
       autoDriveSyncQueuedRef.current = true;
       return;
     }
@@ -1525,6 +1541,27 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     () => buildKnowledgeIndex(files, pinsByFile, marksByFile, notes),
     [files, pinsByFile, marksByFile, notes]
   );
+  const globalSearchResults = useMemo(
+    () => searchLibrary(globalSearchQuery, files, knowledgeIndex.sources, knowledgeIndex.tags),
+    [globalSearchQuery, files, knowledgeIndex.sources, knowledgeIndex.tags]
+  );
+  const libraryPreferencesKey = libraryRoot || (isNativeDesktop() ? null : "browser");
+  useEffect(() => {
+    if (!libraryPreferencesKey) return;
+    setFavouritePdfIds(readStoredIdList(FAVOURITES_STORAGE_PREFIX + libraryPreferencesKey, 10000));
+    setRecentPdfIds(readStoredIdList(RECENT_STORAGE_PREFIX + libraryPreferencesKey, 12));
+    loadedLibraryPreferencesKeyRef.current = libraryPreferencesKey;
+  }, [libraryPreferencesKey]);
+  useEffect(() => {
+    if (!libraryPreferencesKey || loadedLibraryPreferencesKeyRef.current !== libraryPreferencesKey) return;
+    try { localStorage.setItem(FAVOURITES_STORAGE_PREFIX + libraryPreferencesKey, JSON.stringify(favouritePdfIds)); }
+    catch (error) { console.warn("Could not save favourite PDFs.", error); }
+  }, [favouritePdfIds, libraryPreferencesKey]);
+  useEffect(() => {
+    if (!libraryPreferencesKey || loadedLibraryPreferencesKeyRef.current !== libraryPreferencesKey) return;
+    try { localStorage.setItem(RECENT_STORAGE_PREFIX + libraryPreferencesKey, JSON.stringify(recentPdfIds.slice(0, 12))); }
+    catch (error) { console.warn("Could not save recently opened PDFs.", error); }
+  }, [recentPdfIds, libraryPreferencesKey]);
   const knowledgeGraph = useMemo(
     () => buildKnowledgeGraph(files, pinsByFile, marksByFile, knowledgeIndex, pdfFolderState, noteFolderState),
     [files, pinsByFile, marksByFile, knowledgeIndex, pdfFolderState, noteFolderState]
@@ -1649,6 +1686,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   }, [mode, selectedSource, selectedFile?.path, pdfSources[selectedSource]]);
 
   const openDocument = (file: PDFEntry, targetPage = 1, targetMarkId: string | null = null) => {
+    setRecentPdfIds(current => [file.id, ...current.filter(id => id !== file.id)].slice(0, 12));
     setSelectedSource(file.id);
     setInitialMarkId(targetMarkId);
     setPageNumber(targetPage);
@@ -2705,6 +2743,42 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     setMode("knowledge");
   };
 
+  const openGlobalSearchResult = (result: GlobalSearchResult) => {
+    setGlobalSearchOpen(false);
+    setGlobalSearchQuery("");
+    if (result.kind === "pdf") {
+      const file = files.find(item => item.id === result.fileId);
+      if (file) openDocument(file);
+      return;
+    }
+    if (result.kind === "note") { openStandaloneNote(result.noteId); return; }
+    if (result.kind === "pin" && result.pinId) { openPinReference(result.pinId); return; }
+    if (result.kind === "text") {
+      const file = files.find(item => item.id === result.fileId);
+      if (file) openDocument(file, result.page, result.markId ?? null);
+      return;
+    }
+    if (result.kind === "tag") openKnowledgeTag(result.tag);
+  };
+
+  const toggleFavouritePdf = (fileId: string) => {
+    setFavouritePdfIds(current => current.includes(fileId)
+      ? current.filter(id => id !== fileId)
+      : [fileId, ...current]);
+  };
+
+  useEffect(() => {
+    const handleGlobalShortcut = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== "k") return;
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest("input,textarea,select,[contenteditable='true'],[role='textbox']")) return;
+      event.preventDefault();
+      setGlobalSearchOpen(true);
+    };
+    window.addEventListener("keydown", handleGlobalShortcut);
+    return () => window.removeEventListener("keydown", handleGlobalShortcut);
+  }, []);
+
   const openPDFReference = (fileId: string, targetPage?: number) => {
     const file = files.find(item => item.id === fileId);
     if (!file) return;
@@ -2804,6 +2878,17 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
 
   return (
     <main className="app-shell" dir={getTextDirection(language)}>
+      {globalSearchOpen && (
+        <div className="global-search-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setGlobalSearchOpen(false); }}>
+          <section className="global-search-dialog" role="dialog" aria-modal="true" aria-label="Search your Shihab library">
+            <div className="global-search-input-row"><Search size={18}/><input autoFocus value={globalSearchQuery} onChange={event => setGlobalSearchQuery(event.target.value)} onKeyDown={event => { if (event.key === "Escape") setGlobalSearchOpen(false); }} placeholder="Search PDFs, notes, pins, annotations and tags…"/><kbd>Esc</kbd><button type="button" onClick={() => setGlobalSearchOpen(false)} aria-label="Close search"><X size={16}/></button></div>
+            <div className="global-search-results">
+              {!globalSearchQuery.trim() ? <p>Search source titles, standalone notes, numbered pins, PDF annotations and tags. Printed PDF page text is not indexed.</p> : globalSearchResults.length ? globalSearchResults.map(result => <button type="button" key={result.id} onClick={() => openGlobalSearchResult(result)}><span><strong>{result.title}</strong><small>{result.detail}</small></span><ArrowRight size={15}/></button>) : <p>No matching library items.</p>}
+            </div>
+            <footer>Ctrl+K to open search · Results open at their source location</footer>
+          </section>
+        </div>
+      )}
       {mode === "knowledge" && (
         <section className={knowledgeTab === "graph" ? "knowledge-page knowledge-page-graph" : "knowledge-page"}>
           <header className="knowledge-header">
@@ -2815,13 +2900,16 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               <h1>{t("knowledgeTitle")}</h1>
               <p>{t("knowledgeDescription")}</p>
             </div>
+            <div className="knowledge-header-actions">
+              <button type="button" className="global-search-button" onClick={() => setGlobalSearchOpen(true)} title="Search everything · Ctrl+K"><Search size={15}/><span>Search</span></button>
+              <LanguageSwitcher language={language} onChange={setLanguage}/>
+              {isNativeDesktop() && <button type="button" className="settings-button" onClick={() => void openSettings()} title={t("settingsButton")} aria-label={t("settingsButton")}><Settings size={16}/></button>}
+            </div>
             <div className="knowledge-header-stats">
               <div><strong>{knowledgeIndex.tags.length}</strong><span>{t("tags")}</span></div>
               <div><strong>{knowledgeIndex.sources.length}</strong><span>{t("notesAndSnippets")}</span></div>
               <div><strong>{knowledgeGraph.edges.length}</strong><span>{t("connections")}</span></div>
             </div>
-            <LanguageSwitcher language={language} onChange={setLanguage}/>
-            {isNativeDesktop() && <button type="button" className="settings-button" onClick={() => void openSettings()} title={t("settingsButton")} aria-label={t("settingsButton")}><Settings size={16}/></button>}
           </header>
 
           <div className="knowledge-tabs" role="tablist" aria-label={t("knowledgeViews")}>
@@ -3104,6 +3192,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               </div>
             </div>
             <div className="library-header-actions">
+              <button type="button" className="global-search-button" onClick={() => setGlobalSearchOpen(true)} title="Search everything · Ctrl+K"><Search size={15}/><span>Search</span></button>
               <LanguageSwitcher language={language} onChange={setLanguage}/>
               {isNativeDesktop() && (
                 <div className={driveSyncRunning ? "drive-sync-slot is-active" : "drive-sync-slot is-inactive"} aria-hidden={!driveSyncRunning}>
@@ -3187,6 +3276,16 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             <div className="section-heading">
               <div><h2>{t("yourPdfs")}</h2><p>{t("documentCount").replace("{count}", String(files.length)).replace("{plural}", files.length === 1 ? "" : "s")}</p></div>
             </div>
+            {(favouritePdfIds.length > 0 || recentPdfIds.length > 0) && (
+              <div className="library-quick-access">
+                {favouritePdfIds.length > 0 && (
+                  <div className="library-quick-access-group"><strong><Star size={13}/> Favourites</strong><div>{favouritePdfIds.map(id => files.find(file => file.id === id)).filter((file): file is PDFEntry => Boolean(file)).map(file => <button key={file.id} type="button" onClick={() => openDocument(file)}>{file.name}</button>)}</div></div>
+                )}
+                {recentPdfIds.length > 0 && (
+                  <div className="library-quick-access-group"><strong><FileText size={13}/> Recently opened</strong><div>{recentPdfIds.map(id => files.find(file => file.id === id)).filter((file): file is PDFEntry => Boolean(file)).slice(0, 8).map(file => <button key={file.id} type="button" onClick={() => openDocument(file)}>{file.name}</button>)}</div></div>
+                )}
+              </div>
+            )}
             <div className="folder-browser" aria-label={t("pdfFoldersLabel")}>
               <div className="folder-browser-toolbar">
                 <button
@@ -3259,6 +3358,10 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                         <strong>{file.name}</strong>
                         <span>{t("pinAndAnnotationCounts").replace("{pins}", String((pinsByFile[file.id] ?? []).length)).replace("{marks}", String((marksByFile[file.id] ?? []).length))}</span>
                       </button>
+                      <button type="button" className={favouritePdfIds.includes(file.id) ? "document-card-favourite active" : "document-card-favourite"}
+                        aria-pressed={favouritePdfIds.includes(file.id)} aria-label={favouritePdfIds.includes(file.id) ? "Remove from favourites" : "Add to favourites"}
+                        title={favouritePdfIds.includes(file.id) ? "Remove from favourites" : "Add to favourites"}
+                        onClick={() => toggleFavouritePdf(file.id)}><Star size={15} fill={favouritePdfIds.includes(file.id) ? "currentColor" : "none"}/></button>
                       <button
                         ref={element => {
                           const key = "pdf:" + file.id;

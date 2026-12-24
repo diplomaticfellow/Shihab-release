@@ -27,8 +27,7 @@ test("standalone note card contains the real editable surface and docks Save ben
   assert.match(panel, /height:\s*auto/);
   assert.match(panel, /min-height:\s*0/);
   assert.match(panel, /overflow:\s*visible/);
-  assert.match(panel, /position:\s*relative/);
-  assert.match(panel, /z-index:\s*30/);
+  assert.match(styles, /\.knowledge-notes-layout > \.knowledge-note-editor\.knowledge-note-editor-active \{[^}]*position:\s*relative;[^}]*z-index:\s*30/s);
   assert.match(panel, /align-self:\s*start/);
   assert.match(panel, /border-radius:\s*13px/);
 
