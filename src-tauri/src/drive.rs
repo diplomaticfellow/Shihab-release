@@ -167,7 +167,11 @@ impl DriveSession {
 
     pub fn ensure_child_folder(&self, parent_id: &str, name: &str, role: &str) -> Result<String, String> {
         validate_drive_file_id(parent_id)?;
-        if name.trim().is_empty() || name.contains("'") || name.chars().any(char::is_control) {
+        if name.trim().is_empty()
+            || name.contains("'")
+            || name.contains('\\')
+            || name.chars().any(char::is_control)
+        {
             return Err("Invalid Google Drive folder name.".into());
         }
         if !valid_drive_role(role) {
@@ -1013,7 +1017,9 @@ mod tests {
         assert!(session.trash_file("../private").is_err());
         assert!(session.download_bytes("id?alt=media").is_err());
         assert!(session.ensure_child_folder("folder/other", "Notes", "notes").is_err());
+        assert!(session.ensure_child_folder("safe-folder", "Notes\\' or '1'='1", "notes").is_err());
         assert!(session.list_role_files("folder' or '1'='1", "notes").is_err());
+        assert!(session.list_role_files("safe-folder", "notes' or '1'='1").is_err());
 
         let directory = tempfile::tempdir().unwrap();
         let destination = directory.path().join("not-created").join("book.pdf");
