@@ -335,6 +335,17 @@ export function saveNativeStudyData(
   return next;
 }
 
+export async function exportNativeOriginalPdf(id: string, defaultName: string): Promise<boolean> {
+  const path = await save({
+    title: "Export original PDF",
+    defaultPath: defaultName,
+    filters: [{ name: "PDF document", extensions: ["pdf"] }]
+  });
+  if (!path) return false;
+  await invoke<void>("export_original_pdf", { id, path });
+  return true;
+}
+
 export async function writeNativeStudyBackup(blob: Blob): Promise<boolean> {
   const path = await save({
     title: "Export Shihab backup",

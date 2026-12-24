@@ -24,7 +24,38 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": {
+        "default-src": "'self' tauri: asset:",
+        "script-src": "'self' 'wasm-unsafe-eval'",
+        "style-src": "'self'",
+        "style-src-elem": "'self'",
+        "style-src-attr": "'unsafe-inline'",
+        "connect-src": "'self' ipc: http://ipc.localhost",
+        "img-src": "'self' asset: http://asset.localhost blob: data:",
+        "font-src": "'self' data:",
+        "worker-src": "'self' blob:",
+        "media-src": "'self' blob:",
+        "object-src": "'none'",
+        "base-uri": "'self'",
+        "form-action": "'self'",
+        "frame-ancestors": "'none'"
+      },
+      "devCsp": {
+        "default-src": "'self' http://localhost:1420 tauri: asset:",
+        "script-src": "'self' http://localhost:1420 'wasm-unsafe-eval'",
+        "style-src": "'self' http://localhost:1420",
+        "style-src-elem": "'self' http://localhost:1420",
+        "style-src-attr": "'unsafe-inline'",
+        "connect-src": "'self' http://localhost:1420 ws://localhost:1420 ipc: http://ipc.localhost",
+        "img-src": "'self' http://localhost:1420 asset: http://asset.localhost blob: data:",
+        "font-src": "'self' http://localhost:1420 data:",
+        "worker-src": "'self' http://localhost:1420 blob:",
+        "media-src": "'self' blob:",
+        "object-src": "'none'",
+        "base-uri": "'self'",
+        "form-action": "'self'",
+        "frame-ancestors": "'none'"
+      }
     }
   },
   "bundle": {

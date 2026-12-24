@@ -242,6 +242,7 @@ const messages = {
     removePdfConfirm: "Remove “{name}” from this Shihab library? Its PDF, pins, annotations and document-linked notes will be deleted. This cannot be undone. Export a backup first if you may need it later.",
     bundledPdfCannotDelete: "Bundled sample PDFs cannot be deleted from the application files.",
     exportedOriginalPdf: "Exported the original PDF: {name}",
+    originalPdfExportCancelled: "Original PDF export cancelled.",
     couldNotExportOriginalPdf: "Could not export the original PDF.",
     removedPdfAndStudyData: "Removed {name} and its document-linked study data from this library.",
     couldNotRemovePdf: "Could not remove this PDF from the library.",
@@ -693,6 +694,7 @@ const messages = {
     removePdfConfirm: "هل تريد إزالة «{name}» من مكتبة شهاب؟ سيُحذف ملف PDF وعلاماته وتعليقاته والملاحظات المرتبطة به. لا يمكن التراجع عن ذلك. صدّر نسخة احتياطية أولًا إن كنت قد تحتاج إليه لاحقًا.",
     bundledPdfCannotDelete: "لا يمكن حذف ملفات PDF المضمّنة ضمن ملفات التطبيق.",
     exportedOriginalPdf: "تم تصدير ملف PDF الأصلي: {name}",
+    originalPdfExportCancelled: "تم إلغاء تصدير ملف PDF الأصلي."
     couldNotExportOriginalPdf: "تعذّر تصدير ملف PDF الأصلي.",
     removedPdfAndStudyData: "تمت إزالة {name} وبيانات الدراسة المرتبطة به من هذه المكتبة.",
     couldNotRemovePdf: "تعذّرت إزالة ملف PDF من المكتبة.",

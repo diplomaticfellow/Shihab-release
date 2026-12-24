@@ -1258,6 +1258,71 @@ async fn save_library_folder_state(app: AppHandle, kind: String, state: Value) -
     .map_err(|error| error.to_string())?
 }
 
+fn export_pdf_file_safely(source: &Path, output: &Path) -> Result<(), String> {
+    let source = source.canonicalize()
+        .map_err(|error| format!("Could not locate the original PDF: {error}"))?;
+    if !source.is_file() {
+        return Err("The original PDF is missing from this Shihab library.".to_string());
+    }
+
+    let extension = output.extension().and_then(|value| value.to_str()).unwrap_or("");
+    if !extension.eq_ignore_ascii_case("pdf") {
+        return Err("Choose a .pdf file for the original PDF export.".to_string());
+    }
+    let parent = output.parent().ok_or_else(|| "Choose a valid destination folder.".to_string())?;
+    let file_name = output.file_name().ok_or_else(|| "Choose a valid PDF file name.".to_string())?;
+    let parent = parent.canonicalize()
+        .map_err(|error| format!("Could not access the selected export folder: {error}"))?;
+    if !parent.is_dir() {
+        return Err("The selected export destination is not a folder.".to_string());
+    }
+    let destination = parent.join(file_name);
+    if destination.exists() && destination.canonicalize().map_err(|error| error.to_string())? == source {
+        return Err("Choose a destination outside the Shihab library; exporting over the source would replace your original.".to_string());
+    }
+    #[cfg(windows)]
+    if destination.to_string_lossy().eq_ignore_ascii_case(&source.to_string_lossy()) {
+        return Err("Choose a destination outside the Shihab library; exporting over the source would replace your original.".to_string());
+    }
+    #[cfg(not(windows))]
+    if destination == source {
+        return Err("Choose a destination outside the Shihab library; exporting over the source would replace your original.".to_string());
+    }
+
+    let mut input = fs::File::open(&source)
+        .map_err(|error| format!("Could not open the original PDF: {error}"))?;
+    let mut header = [0_u8; 1024];
+    let count = input.read(&mut header).map_err(|error| error.to_string())?;
+    if !has_pdf_header(&header[..count]) {
+        return Err("The stored original does not have a valid PDF header.".to_string());
+    }
+    input.seek(SeekFrom::Start(0)).map_err(|error| error.to_string())?;
+
+    let mut temporary = tempfile::NamedTempFile::new_in(&parent)
+        .map_err(|error| format!("Could not create a temporary export file: {error}"))?;
+    io::copy(&mut input, &mut temporary)
+        .map_err(|error| format!("Could not copy the original PDF: {error}"))?;
+    temporary.flush().map_err(|error| error.to_string())?;
+    temporary.as_file().sync_all()
+        .map_err(|error| format!("Could not flush the exported PDF to disk: {error}"))?;
+    temporary.persist(&destination)
+        .map_err(|error| format!("Could not finalize the exported PDF: {}", error.error))?;
+    sync_parent_directory(&destination)?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn export_original_pdf(app: AppHandle, id: String, path: String) -> Result<(), String> {
+    let id = safe_id(&id)?.to_string();
+    let output = PathBuf::from(path);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DRIVE_SYNC_LOCK.lock()
+            .map_err(|_| "The library storage coordinator is unavailable.".to_string())?;
+        let source = library_root(&app)?.join("documents").join(id).join("original.pdf");
+        export_pdf_file_safely(&source, &output)
+    }).await.map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 async fn write_markdown_export(path: String, content: String) -> Result<(), String> {
     let output = PathBuf::from(path);
@@ -1338,6 +1403,7 @@ fn finish_study_backup_write(id: &str, expected_length: u64) -> Result<(), Strin
     }
     session.temporary.persist(&session.destination)
         .map_err(|error| format!("Could not finalize the backup file: {}", error.error))?;
+    sync_parent_directory(&session.destination)?;
     Ok(())
 }
 
@@ -1490,6 +1556,7 @@ pub fn run() {
             load_library_folder_state,
             save_library_folder_state,
             write_markdown_export,
+            export_original_pdf,
             begin_study_backup,
             write_study_backup_chunk,
             finish_study_backup,
@@ -1616,6 +1683,38 @@ mod tests {
         let path = directory.path().join("study.json");
         assert!(ensure_study_file_is_readable(&path).is_ok());
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn native_original_pdf_export_copies_and_flushes_the_exact_source() {
+        let directory = tempdir().expect("temporary directory");
+        let source = directory.path().join("original.pdf");
+        let destination = directory.path().join("Exported.pdf");
+        let contents = b"%PDF-1.7\nExact original bytes".to_vec();
+        fs::write(&source, &contents).expect("write original fixture");
+
+        export_pdf_file_safely(&source, &destination).expect("export original PDF");
+
+        assert_eq!(fs::read(destination).expect("read exported PDF"), contents);
+        assert_eq!(fs::read(source).expect("read unchanged source"), contents);
+    }
+
+    #[test]
+    fn native_original_pdf_export_rejects_invalid_targets_and_preserves_the_source() {
+        let directory = tempdir().expect("temporary directory");
+        let source = directory.path().join("original.pdf");
+        let contents = b"%PDF-1.7\nKeep this source".to_vec();
+        fs::write(&source, &contents).expect("write original fixture");
+
+        assert!(export_pdf_file_safely(&source, &source).is_err());
+        assert!(export_pdf_file_safely(&source, &directory.path().join("export.txt")).is_err());
+        assert_eq!(fs::read(&source).expect("read source after rejected exports"), contents);
+
+        let invalid = directory.path().join("invalid.pdf");
+        fs::write(&invalid, b"not a PDF").expect("write invalid fixture");
+        let invalid_output = directory.path().join("invalid-export.pdf");
+        assert!(export_pdf_file_safely(&invalid, &invalid_output).is_err());
+        assert!(!invalid_output.exists());
     }
 
     #[test]
