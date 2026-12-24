@@ -13,7 +13,7 @@ import { deleteLocalPDF, listLocalPDFMetadata, loadLocalPDF, loadLocalPDFs, load
 import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } from "./utils/pinNotes";
 import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks";
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPDFReferenceOptions, createPinReferenceOptions, extractPDFReferenceTargets, extractPinReferenceIds, findNoteBacklinks, findPDFBacklinks, normalizeTag, type KnowledgeBacklink, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
-import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
+import { createNoteReferenceOptions, markdownFilename, mergeSyncedNotesPreservingActiveDraft, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
 import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection, renameNativeDocument, isNativeReadingCopyCurrent } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
@@ -280,6 +280,12 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   notesRef.current = notes;
   const saveStandaloneNoteRef = useRef<() => void>(() => undefined);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const selectedNoteIdRef = useRef<string | null>(null);
+  selectedNoteIdRef.current = selectedNoteId;
+  const noteDraftTitleRef = useRef("");
+  noteDraftTitleRef.current = noteDraftTitle;
+  const noteDraftContentRef = useRef("");
+  noteDraftContentRef.current = noteDraftContent;
   const [activeActionMenu, setActiveActionMenu] = useState<ActionMenuTarget | null>(null);
   const [actionMenuPosition, setActionMenuPosition] = useState<{ top: number; left: number } | null>(null);
   const actionMenuTriggerRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -649,8 +655,15 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       void loadNativeNotes().then(storedNotes => {
         if (!active) return;
         const refreshed = sanitizeStandaloneNotes(storedNotes);
-        notesRef.current = refreshed;
-        setNotes(refreshed);
+        const merged = mergeSyncedNotesPreservingActiveDraft(
+          refreshed,
+          notesRef.current,
+          selectedNoteIdRef.current,
+          noteDraftTitleRef.current.trim() || t("untitledNote"),
+          noteDraftContentRef.current
+        );
+        notesRef.current = merged;
+        setNotes(merged);
       }).catch(error => {
         if (active) setDriveError(error instanceof Error ? error.message : String(error));
       });

@@ -113,3 +113,28 @@ export function markdownFilename(title: string): string {
   return (safe || "Untitled note").slice(0, 100) + ".md";
 }
 
+
+/**
+ * Merge freshly synchronized notes while preserving edits that are still open
+ * in the active editor and have not yet reached the local persisted collection.
+ * The synced collection remains authoritative for every other note.
+ */
+export function mergeSyncedNotesPreservingActiveDraft(
+  syncedNotes: readonly StudyNote[],
+  previouslySavedNotes: readonly StudyNote[],
+  activeNoteId: string | null,
+  draftTitle: string,
+  draftContent: string,
+  updatedAt = Date.now()
+): StudyNote[] {
+  const merged = [...syncedNotes];
+  if (!activeNoteId) return merged;
+  const previous = previouslySavedNotes.find(note => note.id === activeNoteId);
+  if (!previous || (previous.title === draftTitle && previous.content === draftContent)) return merged;
+
+  const draft: StudyNote = { ...previous, title: draftTitle, content: draftContent, updatedAt };
+  const existingIndex = merged.findIndex(note => note.id === activeNoteId);
+  if (existingIndex >= 0) merged[existingIndex] = draft;
+  else merged.push(draft);
+  return merged;
+}
