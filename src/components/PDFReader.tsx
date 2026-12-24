@@ -948,7 +948,7 @@ export function PDFReader({
         event.preventDefault();
         const validation = validateReaderShortcut(shortcut, shortcutBindings, recordingShortcutAction);
         if (validation) {
-          setShortcutValidationMessage(validation);
+          setShortcutValidationMessage(t(validation.includes("already assigned") ? "shortcutDuplicate" : validation.includes("reserved") ? "shortcutReserved" : "shortcutRequired"));
           return;
         }
         setShortcutBindings(current => ({ ...current, [recordingShortcutAction]: shortcut }));
@@ -1203,12 +1203,12 @@ export function PDFReader({
       {showShortcutHelp && (
         <div className="reader-shortcut-panel" role="region" aria-label={t("readerShortcutsAria")}>
           <div className="reader-shortcut-panel-heading">
-            <strong>PDF tool shortcuts</strong>
+            <strong>{t("readerShortcutPanelTitle")}</strong>
             <button type="button" className="quiet-button" onClick={() => {
               setShortcutBindings({ ...DEFAULT_READER_SHORTCUTS });
               setRecordingShortcutAction(null);
               setShortcutValidationMessage("");
-            }}>Restore defaults</button>
+            }}>{t("restoreDefaults")}</button>
           </div>
           {READER_TOOL_IDS.map(id => {
             const label = t(MARK_TOOL_TRANSLATION_KEYS[id]);
@@ -1216,12 +1216,12 @@ export function PDFReader({
               <span>{label}</span>
               <kbd>{shortcutBindings[id]}</kbd>
               <button type="button" className={recordingShortcutAction === id ? "quiet-button active" : "quiet-button"}
-                onClick={() => { setRecordingShortcutAction(id); setShortcutValidationMessage("Press the new key combination. Press Escape to cancel."); }}>
-                {recordingShortcutAction === id ? "Press keys…" : "Change"}
+                onClick={() => { setRecordingShortcutAction(id); setShortcutValidationMessage(t("shortcutCaptureHint")); }}>
+                {recordingShortcutAction === id ? t("pressKeys") : t("changeShortcut")}
               </button>
             </div>;
           })}
-          <p className="reader-shortcut-note">Shortcuts work while the PDF reader is focused, not while you are typing in a note or text field. Ctrl+Z and Ctrl+Y remain reserved for undo and redo.</p>
+          <p className="reader-shortcut-note">{t("shortcutFocusHint")}</p>
           {shortcutValidationMessage && <p className="reader-shortcut-note" role="status">{shortcutValidationMessage}</p>}
         </div>
       )}

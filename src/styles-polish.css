@@ -2086,3 +2086,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   content-visibility: auto;
   contain-intrinsic-size: 52px;
 }
+
+.knowledge-tabs { overflow-x: auto; scrollbar-width: thin; }
+.knowledge-tabs > .knowledge-tab { flex: 0 0 auto; }

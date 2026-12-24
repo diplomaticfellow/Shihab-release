@@ -518,18 +518,16 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     return () => { cancelled = true; };
   }, []);
 
-  // Keep background Drive sync out of the way while the user is working.
-  // The native sync lock still protects file mutations; this pause avoids
-  // starting a long network pass during reading, editing, uploads or settings.
+  // Background sync can continue while a PDF or note is open. It pauses only
+  // around imports, backups, configuration changes and short-lived dialogs.
   useEffect(() => {
     if (!isNativeDesktop()) return;
-    // An active manual or onboarding sync owns the pause flag. Never let
-    // unrelated view state (selected PDF/note, tab, or open settings) pause
-    // the native upload loop after its remote folders have been created.
+    // A running manual, startup or automatic sync owns the pause flag.
     const driveSyncEnabled = Boolean(nativeStorageSettings?.driveConnected && (
       nativeStorageSettings.mode === "drive" || startupConfig.driveSyncEnabled
     ));
-    // Pause between sync passes during imports, backups, configuration changes and dialogs.\n    // The active sync itself owns the pause flag and cannot be interrupted by this effect.\n    const pause = !driveSyncRunning && (
+    // Pause between sync passes during imports, backups, configuration changes and dialogs.
+    // The active sync itself owns the pause flag and cannot be interrupted by this effect.\n    const pause = !driveSyncRunning && (
       !ready || !libraryRoot || !driveSyncEnabled || uploading || backupBusy || choosingLibrary
       || driveBusy || settingsOpen || folderDialog !== null || pdfRenameDialog !== null
     );
@@ -2903,12 +2901,21 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     <main className="app-shell" dir={getTextDirection(language)}>
       {globalSearchOpen && (
         <div className="global-search-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setGlobalSearchOpen(false); }}>
-          <section className="global-search-dialog" role="dialog" aria-modal="true" aria-label="Search your Shihab library">
-            <div className="global-search-input-row"><Search size={18}/><input autoFocus value={globalSearchQuery} onChange={event => setGlobalSearchQuery(event.target.value)} onKeyDown={event => { if (event.key === "Escape") setGlobalSearchOpen(false); }} placeholder="Search PDFs, notes, pins, annotations and tags…"/><kbd>Esc</kbd><button type="button" onClick={() => setGlobalSearchOpen(false)} aria-label="Close search"><X size={16}/></button></div>
+          <section className="global-search-dialog" role="dialog" aria-modal="true" aria-label={t("globalSearchDialogLabel")}>
+            <div className="global-search-input-row"><Search size={18}/><input autoFocus value={globalSearchQuery} onChange={event => setGlobalSearchQuery(event.target.value)} onKeyDown={event => { if (event.key === "Escape") setGlobalSearchOpen(false); }} placeholder={t("globalSearchPlaceholder")}/><kbd>Esc</kbd><button type="button" onClick={() => setGlobalSearchOpen(false)} aria-label="Close search"><X size={16}/></button></div>
             <div className="global-search-results">
-              {!globalSearchQuery.trim() ? <p>Search source titles, standalone notes, numbered pins, PDF annotations and tags. Printed PDF page text is not indexed.</p> : globalSearchResults.length ? globalSearchResults.map(result => <button type="button" key={result.id} onClick={() => openGlobalSearchResult(result)}><span><strong>{result.title}</strong><small>{result.detail}</small></span><ArrowRight size={15}/></button>) : <p>No matching library items.</p>}
+              {!globalSearchQuery.trim() ? <p>{t("globalSearchHelp")}</p> : globalSearchResults.length ? globalSearchResults.map(result => {
+                const sourceFileName = "fileId" in result ? files.find(file => file.id === result.fileId)?.name || "" : "";
+                const count = Number(result.detail.match(/^\d+/)?.[0] || 0);
+                const detail = result.kind === "pdf" ? t("globalSearchPdfSource")
+                  : result.kind === "note" ? t("standaloneNote")
+                  : result.kind === "pin" ? sourceFileName + " · " + t("page") + " " + result.page + " · " + t("numberedPin")
+                  : result.kind === "text" ? sourceFileName + " · " + t("page") + " " + result.page + " · " + t("globalSearchTextAnnotation")
+                  : t("taggedOccurrences").replace("{count}", String(count)).replace("(s)", count === 1 ? "" : "s");
+                return <button type="button" key={result.id} onClick={() => openGlobalSearchResult(result)}><span><strong>{result.title}</strong><small>{detail}</small></span><ArrowRight size={15}/></button>;
+              }) : <p>{t("globalSearchNoResults")}</p>}
             </div>
-            <footer>Ctrl+K to open search · Results open at their source location</footer>
+            <footer>{t("globalSearchFooter")}</footer>
           </section>
         </div>
       )}
@@ -2924,7 +2931,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               <p>{t("knowledgeDescription")}</p>
             </div>
             <div className="knowledge-header-actions">
-              <button type="button" className="global-search-button" onClick={() => setGlobalSearchOpen(true)} title="Search everything · Ctrl+K"><Search size={15}/><span>Search</span></button>
+              <button type="button" className="global-search-button" onClick={() => setGlobalSearchOpen(true)} title={t("globalSearch") + " · Ctrl+K"}><Search size={15}/><span>{t("globalSearch")}</span></button>
               <LanguageSwitcher language={language} onChange={setLanguage}/>
               {isNativeDesktop() && <button type="button" className="settings-button" onClick={() => void openSettings()} title={t("settingsButton")} aria-label={t("settingsButton")}><Settings size={16}/></button>}
             </div>
@@ -3009,23 +3016,23 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           ) : knowledgeTab === "revision" ? (
             <section className="revision-dashboard">
               <header className="revision-dashboard-heading">
-                <div><h2>Revision across your library</h2><p>Return to passages you marked for memorisation, importance, reading or later review.</p></div>
-                <strong>{filteredRevisionItems.length} items</strong>
+                <div><h2>{t("revisionDashboardTitle")}</h2><p>{t("revisionDashboardDescription")}</p></div>
+                <strong>{t("revisionItemsCount").replace("{count}", String(filteredRevisionItems.length))}</strong>
               </header>
               <div className="search-field revision-dashboard-search">
                 <Search size={15}/>
-                <input value={revisionQuery} onChange={event => { setRevisionQuery(event.target.value); setRevisionVisibleLimit(60); }} placeholder="Filter by book or pin title…"/>
+                <input value={revisionQuery} onChange={event => { setRevisionQuery(event.target.value); setRevisionVisibleLimit(60); }} placeholder={t("revisionSearchPlaceholder")}/>
                 {revisionQuery && <button type="button" onClick={() => setRevisionQuery("")} aria-label="Clear revision search"><X size={14}/></button>}
               </div>
               <div className="revision-dashboard-filters">
-                <button type="button" className={revisionFilter === "all" ? "active" : ""} onClick={() => { setRevisionFilter("all"); setRevisionVisibleLimit(60); }}>All <span>{revisionCounts.all}</span></button>
-                <button type="button" className={revisionFilter === "pins" ? "active" : ""} onClick={() => { setRevisionFilter("pins"); setRevisionVisibleLimit(60); }}>Pins <span>{revisionCounts.pins}</span></button>
-                <button type="button" className={revisionFilter === "tick" ? "active" : ""} onClick={() => { setRevisionFilter("tick"); setRevisionVisibleLimit(60); }}>Must revise <span>{revisionCounts.tick}</span></button>
-                <button type="button" className={revisionFilter === "memorise" ? "active" : ""} onClick={() => { setRevisionFilter("memorise"); setRevisionVisibleLimit(60); }}>Memorise <span>{revisionCounts.memorise}</span></button>
-                <button type="button" className={revisionFilter === "square" ? "active" : ""} onClick={() => { setRevisionFilter("square"); setRevisionVisibleLimit(60); }}>Important <span>{revisionCounts.square}</span></button>
-                <button type="button" className={revisionFilter === "arrow" ? "active" : ""} onClick={() => { setRevisionFilter("arrow"); setRevisionVisibleLimit(60); }}>Read passage <span>{revisionCounts.arrow}</span></button>
-                <button type="button" className={revisionFilter === "optional-arrow" ? "active" : ""} onClick={() => { setRevisionFilter("optional-arrow"); setRevisionVisibleLimit(60); }}>Optional <span>{revisionCounts.optional}</span></button>
-                <button type="button" className={revisionFilter === "star" ? "active" : ""} onClick={() => { setRevisionFilter("star"); setRevisionVisibleLimit(60); }}>Stars <span>{revisionCounts.star}</span></button>
+                <button type="button" className={revisionFilter === "all" ? "active" : ""} onClick={() => { setRevisionFilter("all"); setRevisionVisibleLimit(60); }}>{t("revisionAll")} <span>{revisionCounts.all}</span></button>
+                <button type="button" className={revisionFilter === "pins" ? "active" : ""} onClick={() => { setRevisionFilter("pins"); setRevisionVisibleLimit(60); }}>{t("revisionPins")} <span>{revisionCounts.pins}</span></button>
+                <button type="button" className={revisionFilter === "tick" ? "active" : ""} onClick={() => { setRevisionFilter("tick"); setRevisionVisibleLimit(60); }}>{t("revisionMustRevise")} <span>{revisionCounts.tick}</span></button>
+                <button type="button" className={revisionFilter === "memorise" ? "active" : ""} onClick={() => { setRevisionFilter("memorise"); setRevisionVisibleLimit(60); }}>{t("revisionMemorise")} <span>{revisionCounts.memorise}</span></button>
+                <button type="button" className={revisionFilter === "square" ? "active" : ""} onClick={() => { setRevisionFilter("square"); setRevisionVisibleLimit(60); }}>{t("revisionImportant")} <span>{revisionCounts.square}</span></button>
+                <button type="button" className={revisionFilter === "arrow" ? "active" : ""} onClick={() => { setRevisionFilter("arrow"); setRevisionVisibleLimit(60); }}>{t("revisionReadPassage")} <span>{revisionCounts.arrow}</span></button>
+                <button type="button" className={revisionFilter === "optional-arrow" ? "active" : ""} onClick={() => { setRevisionFilter("optional-arrow"); setRevisionVisibleLimit(60); }}>{t("revisionOptional")} <span>{revisionCounts.optional}</span></button>
+                <button type="button" className={revisionFilter === "star" ? "active" : ""} onClick={() => { setRevisionFilter("star"); setRevisionVisibleLimit(60); }}>{t("revisionStars")} <span>{revisionCounts.star}</span></button>
               </div>
               {visibleRevisionItems.length ? (
                 <div className="revision-dashboard-list">
@@ -3033,7 +3040,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                     const symbolLabel = item.symbol ? t(({
                       tick: "toolMustRevise", memorise: "toolMemorise", square: "toolImportant",
                       arrow: "toolReadPassage", "optional-arrow": "toolOptional", star: "toolStars"
-                    } as const)[item.symbol]) : "Numbered pin";
+                    } as const)[item.symbol]) : t("numberedPin");
                     const glyph = item.symbol ? ({
                       tick: "✓", memorise: "M", square: "□", arrow: "→", "optional-arrow": "↗", star: "★"
                     } as const)[item.symbol] : "#" + item.pinNumber;
@@ -3043,13 +3050,13 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                       if (file) openDocument(file, item.page, item.markId ?? null);
                     }}>
                       <span className={"revision-dashboard-glyph " + (item.kind === "pin" ? "pin" : item.symbol)}>{glyph}</span>
-                      <span className="revision-dashboard-item-copy"><strong>{item.fileName}</strong><small>Page {item.page} · {symbolLabel}{item.kind === "pin" ? " " + item.pinNumber + (item.title ? " · " + item.title : "") : ""}</small></span>
+                      <span className="revision-dashboard-item-copy"><strong>{item.fileName}</strong><small>{t("page")} {item.page} · {symbolLabel}{item.kind === "pin" ? " " + item.pinNumber + (item.title ? " · " + item.title : "") : ""}</small></span>
                       <ArrowRight size={15}/>
                     </button>;
                   })}
                 </div>
-              ) : <div className="empty-state">{revisionItems.length ? "No revision items match this filter." : "Your marked passages and numbered pins will appear here."}</div>}
-              {filteredRevisionItems.length > visibleRevisionItems.length && <button type="button" className="quiet-button revision-dashboard-more" onClick={() => setRevisionVisibleLimit(value => value + 60)}>Show more ({filteredRevisionItems.length - visibleRevisionItems.length} remaining)</button>}
+              ) : <div className="empty-state">{revisionItems.length ? t("revisionNoResults") : t("revisionEmpty")}</div>}
+              {filteredRevisionItems.length > visibleRevisionItems.length && <button type="button" className="quiet-button revision-dashboard-more" onClick={() => setRevisionVisibleLimit(value => value + 60)}>{t("revisionShowMore").replace("{count}", String(filteredRevisionItems.length - visibleRevisionItems.length))}</button>}
             </section>
           ) : (
             <section className="knowledge-notes-layout">
@@ -3263,7 +3270,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               </div>
             </div>
             <div className="library-header-actions">
-              <button type="button" className="global-search-button" onClick={() => setGlobalSearchOpen(true)} title="Search everything · Ctrl+K"><Search size={15}/><span>Search</span></button>
+              <button type="button" className="global-search-button" onClick={() => setGlobalSearchOpen(true)} title={t("globalSearch") + " · Ctrl+K"}><Search size={15}/><span>{t("globalSearch")}</span></button>
               <LanguageSwitcher language={language} onChange={setLanguage}/>
               {isNativeDesktop() && (
                 <div className={driveSyncRunning ? "drive-sync-slot is-active" : "drive-sync-slot is-inactive"} aria-hidden={!driveSyncRunning}>
@@ -3350,10 +3357,10 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             {(favouritePdfIds.length > 0 || recentPdfIds.length > 0) && (
               <div className="library-quick-access">
                 {favouritePdfIds.length > 0 && (
-                  <div className="library-quick-access-group"><strong><Star size={13}/> Favourites</strong><div>{favouritePdfIds.map(id => files.find(file => file.id === id)).filter((file): file is PDFEntry => Boolean(file)).map(file => <button key={file.id} type="button" onClick={() => openDocument(file)}>{file.name}</button>)}</div></div>
+                  <div className="library-quick-access-group"><strong><Star size={13}/> {t("favourites")}</strong><div>{favouritePdfIds.map(id => files.find(file => file.id === id)).filter((file): file is PDFEntry => Boolean(file)).map(file => <button key={file.id} type="button" onClick={() => openDocument(file)}>{file.name}</button>)}</div></div>
                 )}
                 {recentPdfIds.length > 0 && (
-                  <div className="library-quick-access-group"><strong><FileText size={13}/> Recently opened</strong><div>{recentPdfIds.map(id => files.find(file => file.id === id)).filter((file): file is PDFEntry => Boolean(file)).slice(0, 8).map(file => <button key={file.id} type="button" onClick={() => openDocument(file)}>{file.name}</button>)}</div></div>
+                  <div className="library-quick-access-group"><strong><FileText size={13}/> {t("recentlyOpened")}</strong><div>{recentPdfIds.map(id => files.find(file => file.id === id)).filter((file): file is PDFEntry => Boolean(file)).slice(0, 8).map(file => <button key={file.id} type="button" onClick={() => openDocument(file)}>{file.name}</button>)}</div></div>
                 )}
               </div>
             )}
@@ -3430,8 +3437,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                         <span>{t("pinAndAnnotationCounts").replace("{pins}", String((pinsByFile[file.id] ?? []).length)).replace("{marks}", String((marksByFile[file.id] ?? []).length))}</span>
                       </button>
                       <button type="button" className={favouritePdfIds.includes(file.id) ? "document-card-favourite active" : "document-card-favourite"}
-                        aria-pressed={favouritePdfIds.includes(file.id)} aria-label={favouritePdfIds.includes(file.id) ? "Remove from favourites" : "Add to favourites"}
-                        title={favouritePdfIds.includes(file.id) ? "Remove from favourites" : "Add to favourites"}
+                        aria-pressed={favouritePdfIds.includes(file.id)} aria-label={favouritePdfIds.includes(file.id) ? t("removeFavourite") : t("addFavourite")}
+                        title={favouritePdfIds.includes(file.id) ? t("removeFavourite") : t("addFavourite")}
                         onClick={() => toggleFavouritePdf(file.id)}><Star size={15} fill={favouritePdfIds.includes(file.id) ? "currentColor" : "none"}/></button>
                       <button
                         ref={element => {
