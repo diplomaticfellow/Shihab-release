@@ -20,8 +20,8 @@ test("readable Drive folders are materialized before local sync state and scanni
 test("orphaned CAS objects do not masquerade as a committed remote lineage", () => {
   const lineageCheck = sync.match(/let remote_history_is_empty\s*=([\s\S]*?);/);
   assert.ok(lineageCheck);
-  assert.match(lineageCheck[1], /list_role_files\(&event_folder_id, EVENT_ROLE\)/);
-  assert.match(lineageCheck[1], /state\.remote_event_cache\.is_empty\(\)/);
+  assert.match(sync, /let remote_event_files = session\.list_role_files\(&event_folder_id, EVENT_ROLE\)\?/);
+  assert.match(lineageCheck[1], /remote_event_files\.is_empty\(\) && state\.remote_event_cache\.is_empty\(\)/);
   assert.doesNotMatch(lineageCheck[1], /object_folder_id|OBJECT_ROLE/);
 });
 
