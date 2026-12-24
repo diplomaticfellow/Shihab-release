@@ -23,6 +23,7 @@ import { AppDialog, type AppDialogConfig } from "./components/AppDialog";
 import { useStartupConfig } from "./utils/startupConfig";
 import { sanitizeWindowsDisplayPath } from "./utils/displayPath";
 import { normalizePDFDisplayName } from "./utils/pdfName";
+import { remapBackupReferenceIds } from "./utils/backupReferences";
 
 interface PDFEntry {
   id: string;
@@ -1802,6 +1803,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     const importedPins: Record<string, StudyPin[]> = {};
     const importedMarks: Record<string, PDFMark[]> = {};
     let importedPdfFolders: FolderCollection | null = null;
+    let importedNoteFolders: FolderCollection | null = null;
+    let committed = false;
 
     try {
       const archive = await JSZip.loadAsync(backupFile);
@@ -1815,6 +1818,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       if (manifest.format !== "study-lab-backup" || manifest.version !== 1 || !Array.isArray(manifest.documents)) {
         throw new Error("Unsupported or invalid Shihab backup format.");
       }
+
       const notesFile = archive.file("knowledge-notes.json");
       const backupNotes = notesFile
         ? sanitizeStandaloneNotes(JSON.parse(await notesFile.async("string")))
@@ -1823,10 +1827,83 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       const noteFoldersFile = archive.file("note-folders.json");
       const backupPdfFolders = sanitizeFolderCollection(pdfFoldersFile ? JSON.parse(await pdfFoldersFile.async("string")) : null);
       const backupNoteFolders = sanitizeFolderCollection(noteFoldersFile ? JSON.parse(await noteFoldersFile.async("string")) : null);
-      if (!manifest.documents.length && !backupNotes.length) throw new Error("The backup contains no documents or standalone notes.");
+      if (!manifest.documents.length && !backupNotes.length) {
+        throw new Error("The backup contains no documents or standalone notes.");
+      }
+
       const noteIdMap = new Map(backupNotes.map(note => [note.id, uid()]));
       const pdfFolderIdMap = new Map(backupPdfFolders.folders.map(folder => [folder.id, uid()]));
       const noteFolderIdMap = new Map(backupNoteFolders.folders.map(folder => [folder.id, uid()]));
+      const documentIdMap = new Map<string, string>();
+      const pinIdMap = new Map<string, string>();
+
+      type PreparedBackupDocument = {
+        item: { folder: string; id: string; name: string; addedAt?: number };
+        originalBytes: Uint8Array;
+        pins: StudyPin[];
+        marks: PDFMark[];
+        nextPinNumber: number;
+      };
+      const preparedDocuments: PreparedBackupDocument[] = [];
+      const seenFolders = new Set<string>();
+      const seenDocumentIds = new Set<string>();
+      const seenPinIds = new Set<string>();
+
+      // Validate every archive entry before writing the first user file.
+      for (const rawItem of manifest.documents) {
+        const item = rawItem as PreparedBackupDocument["item"];
+        if (!item.folder || !/^documents\/\d{4}$/.test(item.folder)
+          || !item.name?.trim() || typeof item.id !== "string" || !item.id.trim()) {
+          throw new Error("The backup contains an invalid document entry.");
+        }
+        if (seenFolders.has(item.folder) || seenDocumentIds.has(item.id)) {
+          throw new Error("The backup contains duplicate document identifiers.");
+        }
+        seenFolders.add(item.folder);
+        seenDocumentIds.add(item.id);
+
+        const originalFile = archive.file(item.folder + "/original.pdf");
+        const studyFile = archive.file(item.folder + "/study.json");
+        if (!originalFile || !studyFile) {
+          throw new Error("The backup is incomplete for " + item.name + ".");
+        }
+        const [originalBytes, studyText] = await Promise.all([
+          originalFile.async("uint8array"),
+          studyFile.async("string")
+        ]);
+        if (!new TextDecoder().decode(originalBytes.subarray(0, 1024)).includes("%PDF-")) {
+          throw new Error("A PDF in the backup is invalid: " + item.name + ".");
+        }
+
+        const studyValue = JSON.parse(studyText) as { pins?: unknown; marks?: unknown; nextPinNumber?: number };
+        if (!studyValue || typeof studyValue !== "object" || Array.isArray(studyValue)) {
+          throw new Error("Study data is invalid for " + item.name + ".");
+        }
+        const pins = Array.isArray(studyValue.pins)
+          ? studyValue.pins.filter((pin): pin is StudyPin => Boolean(
+              pin && typeof pin === "object"
+              && (pin as StudyPin).type === "pin"
+              && typeof (pin as StudyPin).id === "string"
+              && (pin as StudyPin).id.trim()
+            ))
+          : [];
+        for (const pin of pins) {
+          if (seenPinIds.has(pin.id)) {
+            throw new Error("The backup contains duplicate numbered-pin identifiers.");
+          }
+          seenPinIds.add(pin.id);
+          pinIdMap.set(pin.id, uid());
+        }
+        const marks = migratePDFMarks(studyValue.marks);
+        preparedDocuments.push({
+          item,
+          originalBytes,
+          pins,
+          marks,
+          nextPinNumber: Math.max(Math.floor(Number(studyValue.nextPinNumber) || 1), nextPinNumber(pins))
+        });
+      }
+
       importedPdfFolders = {
         folders: backupPdfFolders.folders.map(folder => ({
           ...folder,
@@ -1835,7 +1912,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         })),
         assignments: {}
       };
-      const remappedNoteFolders: FolderCollection = {
+      importedNoteFolders = {
         folders: backupNoteFolders.folders.map(folder => ({
           ...folder,
           id: noteFolderIdMap.get(folder.id)!,
@@ -1843,108 +1920,131 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         })),
         assignments: {}
       };
-      const remapNoteReferences = (html: string) => {
-        let next = html || "";
-        for (const [oldId, newId] of noteIdMap) {
-          next = next
-            .split('data-note-ref="' + oldId + '"').join('data-note-ref="' + newId + '"')
-            .split("data-note-ref='" + oldId + "'").join("data-note-ref='" + newId + "'")
-            .split("[[note:" + oldId + "|").join("[[note:" + newId + "|")
-            .split("[[note:" + oldId + "]]").join("[[note:" + newId + "]]");
-        }
-        return next;
-      };
 
-      for (let index = 0; index < manifest.documents.length; index++) {
-        const item = manifest.documents[index]!;
-        if (!item.folder || !/^documents\/\d{4}$/.test(item.folder) || !item.name?.trim()) {
-          throw new Error("The backup contains an invalid document entry.");
-        }
-        const originalFile = archive.file(item.folder + "/original.pdf");
-        const studyFile = archive.file(item.folder + "/study.json");
-        if (!originalFile || !studyFile) throw new Error("The backup is incomplete for " + item.name + ".");
-        const [original, studyText] = await Promise.all([
-          originalFile.async("blob"), studyFile.async("string")
-        ]);
-        const originalHeader = await original.slice(0, 1024).arrayBuffer();
-        const hasPdfHeader = (buffer: ArrayBuffer) => new TextDecoder().decode(new Uint8Array(buffer)).includes("%PDF-");
-        if (!hasPdfHeader(originalHeader)) throw new Error("A PDF in the backup is invalid: " + item.name + ".");
-        setUploadStatus("Preparing " + item.name + " for reading…");
+      for (let index = 0; index < preparedDocuments.length; index++) {
+        const prepared = preparedDocuments[index]!;
+        const original = new Blob([prepared.originalBytes], { type: "application/pdf" });
+        setUploadStatus("Preparing " + prepared.item.name + " for reading…");
         const reading = await rasterizePdfForLibrary(
-          new File([original], item.name, { type: "application/pdf" }),
-          (page, total) => setUploadStatus("Preparing " + item.name + " · page " + page + " of " + total)
+          new File([original], prepared.item.name, { type: "application/pdf" }),
+          (page, total) => setUploadStatus("Preparing " + prepared.item.name + " · page " + page + " of " + total)
         );
-        setUploadStatus("Saving " + item.name + " to your library…");
+        setUploadStatus("Saving " + prepared.item.name + " to your library…");
 
-        const study = JSON.parse(studyText) as { pins?: unknown; marks?: unknown; nextPinNumber?: number };
-        const pins = Array.isArray(study.pins)
-          ? study.pins
-              .filter((pin): pin is StudyPin => Boolean(pin && typeof pin === "object" && (pin as StudyPin).type === "pin"))
-              .map(pin => ({ ...pin, noteContent: remapNoteReferences(pin.noteContent || "") }))
-          : [];
-        const marks = migratePDFMarks(study.marks).map(mark => mark.type === "text" && typeof mark.textHtml === "string"
-          ? { ...mark, textHtml: remapNoteReferences(mark.textHtml) }
-          : mark);
-        const nextNumber = Math.max(Math.floor(Number(study.nextPinNumber) || 1), nextPinNumber(pins));
         let entryId: string;
-
         if (isNativeDesktop()) {
-          const saved = await saveNativeDocument(item.name, original, reading);
+          const saved = await saveNativeDocument(prepared.item.name, original, reading);
           entryId = "native:" + saved.id;
-          await saveNativeStudyData(saved.id, pins, marks, nextNumber);
         } else {
           const id = uid();
           entryId = "local:" + id;
           await saveLocalPDF({
             id,
-            name: item.name,
+            name: prepared.item.name,
             blob: reading,
             originalBlob: original,
             readingCopyVersion: 1,
-            addedAt: Number(item.addedAt) || Date.now()
+            addedAt: Number(prepared.item.addedAt) || Date.now()
           });
+        }
+        importedFiles.push({ id: entryId, path: entryId, name: prepared.item.name });
+        documentIdMap.set(prepared.item.id, entryId);
+        setUploadStatus("Restoring " + prepared.item.name + " · " + (index + 1) + " of " + preparedDocuments.length);
+      }
+
+      const remapContent = (value: string) => remapBackupReferenceIds(value || "", {
+        noteIds: noteIdMap,
+        pdfIds: documentIdMap,
+        pinIds: pinIdMap
+      });
+
+      // Resolve forward references only after every new document and pin ID
+      // is known. This includes promoted-pin links and embedded text notes.
+      for (const prepared of preparedDocuments) {
+        const entryId = documentIdMap.get(prepared.item.id);
+        if (!entryId) throw new Error("Could not map a restored document identifier.");
+        const pins = prepared.pins.map(pin => ({
+          ...pin,
+          id: pinIdMap.get(pin.id) || uid(),
+          noteContent: remapContent(pin.noteContent || "")
+        }));
+        const marks = prepared.marks.map(mark => {
+          if (mark.type !== "text" || typeof mark.textHtml !== "string") return mark;
+          const textHtml = remapContent(mark.textHtml);
+          return { ...mark, textHtml, text: richHtmlToPlainText(textHtml) };
+        });
+        const nextNumber = Math.max(prepared.nextPinNumber, nextPinNumber(pins));
+
+        if (isNativeDesktop()) {
+          await saveNativeStudyData(entryId.slice("native:".length), pins, marks, nextNumber);
+        } else {
           localStorage.setItem(pinStorageKey(entryId), JSON.stringify(pins));
           localStorage.setItem(markStorageKey(entryId), JSON.stringify(marks));
         }
         localStorage.setItem(pinCounterKey(entryId), String(nextNumber));
-        importedFiles.push({ id: entryId, path: entryId, name: item.name });
-        const oldFolderId = item.id ? backupPdfFolders.assignments[item.id] : undefined;
-        const mappedFolderId = oldFolderId ? pdfFolderIdMap.get(oldFolderId) : undefined;
-        if (mappedFolderId && importedPdfFolders) importedPdfFolders.assignments[entryId] = mappedFolderId;
         importedPins[entryId] = pins;
         importedMarks[entryId] = marks;
-        setUploadStatus("Restoring " + item.name + " · " + (index + 1) + " of " + manifest.documents.length);
+
+        const oldFolderId = backupPdfFolders.assignments[prepared.item.id];
+        const mappedFolderId = oldFolderId ? pdfFolderIdMap.get(oldFolderId) : undefined;
+        if (mappedFolderId && importedPdfFolders) importedPdfFolders.assignments[entryId] = mappedFolderId;
       }
 
       const restoredNotes = backupNotes.map(note => ({
         ...note,
         id: noteIdMap.get(note.id) || uid(),
-        content: remapNoteReferences(note.content)
+        content: remapContent(note.content)
       }));
       for (const note of backupNotes) {
         const oldFolderId = backupNoteFolders.assignments[note.id];
         const mappedFolderId = oldFolderId ? noteFolderIdMap.get(oldFolderId) : undefined;
         const mappedNoteId = noteIdMap.get(note.id);
-        if (mappedFolderId && mappedNoteId) remappedNoteFolders.assignments[mappedNoteId] = mappedFolderId;
+        if (mappedFolderId && mappedNoteId && importedNoteFolders) {
+          importedNoteFolders.assignments[mappedNoteId] = mappedFolderId;
+        }
       }
-      if (restoredNotes.length) saveStandaloneNotes([...notes, ...restoredNotes]);
-      if (remappedNoteFolders.folders.length || Object.keys(remappedNoteFolders.assignments).length) {
-        setNoteFolderState(current => mergeFolderCollections(current, remappedNoteFolders));
+
+      if (restoredNotes.length) {
+        const mergedNotes = [...notesRef.current, ...restoredNotes];
+        if (isNativeDesktop()) await saveNativeNotes(mergedNotes);
+        else localStorage.setItem(STANDALONE_NOTES_KEY, JSON.stringify(mergedNotes));
+        notesRef.current = mergedNotes;
+        setNotes(mergedNotes);
       }
-      setUploadStatus("Restored " + importedFiles.length + " documents and " + restoredNotes.length + " standalone notes, including PDFs, pins, annotations and note links.");
+
+      committed = true;
+      if (importedNoteFolders && (importedNoteFolders.folders.length || Object.keys(importedNoteFolders.assignments).length)) {
+        setNoteFolderState(current => mergeFolderCollections(current, importedNoteFolders!));
+      }
+      setUploadStatus("Restored " + importedFiles.length + " documents and " + restoredNotes.length + " standalone notes, including PDFs, pins, annotations and remapped links.");
       setDocumentQuery("");
     } catch (error) {
-      setUploadStatus(
-        (importedFiles.length ? "Partially restored " + importedFiles.length + " documents. " : "") +
-        (error instanceof Error ? "Import failed: " + error.message : "Import failed.")
-      );
+      const rollbackErrors: string[] = [];
+      for (const file of [...importedFiles].reverse()) {
+        try {
+          if (file.id.startsWith("native:")) {
+            await deleteNativeDocument(file.id.slice("native:".length));
+          } else if (file.id.startsWith("local:")) {
+            await deleteLocalPDF(file.id.slice("local:".length));
+          }
+        } catch (rollbackError) {
+          rollbackErrors.push(file.name + ": " + (rollbackError instanceof Error ? rollbackError.message : String(rollbackError)));
+        }
+        localStorage.removeItem(pinStorageKey(file.path));
+        localStorage.removeItem(markStorageKey(file.path));
+        localStorage.removeItem(pinCounterKey(file.path));
+      }
+      importedFiles.length = 0;
+      const failure = error instanceof Error ? error.message : String(error);
+      setUploadStatus("Import failed. No documents from this backup were added. " + failure
+        + (rollbackErrors.length ? " Some temporary imports could not be removed: " + rollbackErrors.join("; ") : ""));
     } finally {
-      if (importedFiles.length) {
+      if (committed && importedFiles.length) {
         setFiles(current => [...current, ...importedFiles]);
         setPinsByFile(current => ({ ...current, ...importedPins }));
         setMarksByFile(current => ({ ...current, ...importedMarks }));
       }
-      if (importedPdfFolders && (importedPdfFolders.folders.length || Object.keys(importedPdfFolders.assignments).length)) {
+      if (committed && importedPdfFolders && (importedPdfFolders.folders.length || Object.keys(importedPdfFolders.assignments).length)) {
         setPdfFolderState(current => mergeFolderCollections(current, importedPdfFolders!));
       }
       setBackupBusy(false);
