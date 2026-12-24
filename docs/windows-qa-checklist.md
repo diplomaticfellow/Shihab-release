@@ -67,6 +67,7 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 
 - [ ] Use a throwaway Google account and two separate Windows installations. Confirm sign-in uses the loopback OAuth flow, PKCE and state validation, and that refresh-token storage is in Windows Credential Manager.
 - [ ] Place unrelated files (for example, a private PDF, `.env` and a sibling folder) beside the selected Shihab library root. Sync and verify that none appears in the Shihab Drive folder or its `_objects` / `_events` folders.
+- [ ] On a disposable Windows library, create a directory junction or symbolic link under `documents` that points to a folder outside the library. Confirm Drive sync stops or skips that linked path and readable exports do not include its contents. Remove the junction after the test.
 - [ ] Create different standalone notes on each device and sync both directions. Confirm both notes survive on both devices.
 - [ ] Edit the same note on both devices before syncing. Confirm Shihab reports/preserves the conflict instead of silently discarding either version.
 - [ ] Delete a note or PDF on one device, sync, and confirm the deletion propagates without deleting unrelated files.
