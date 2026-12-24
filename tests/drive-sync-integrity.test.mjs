@@ -6,12 +6,13 @@ const sync = readFileSync(new URL("../src-tauri/src/drive_sync.rs", import.meta.
 const readable = readFileSync(new URL("../src-tauri/src/readable_mirror.rs", import.meta.url), "utf8");
 
 test("readable Drive folders are materialized before local sync state and scanning", () => {
-  const ensureFolders = sync.indexOf("ensure_readable_folders(&session, library_folder_id)");
-  const loadState = sync.indexOf("let mut state = load_state(root)?;");
-  const scanLibrary = sync.indexOf("collect_files(root, root, &mut local_files");
-  assert.ok(ensureFolders >= 0 && ensureFolders < loadState);
+  const genericSync = sync.indexOf("fn sync_library_with_backend<S, F, P>");
+  const ensureFolders = sync.indexOf("ensure_readable_folders(session, library_folder_id)", genericSync);
+  const loadState = sync.indexOf("let mut state = load_state(root)?;", genericSync);
+  const scanLibrary = sync.indexOf("collect_files(root, root, &mut local_files", genericSync);
+  assert.ok(genericSync >= 0 && ensureFolders >= genericSync && ensureFolders < loadState);
   assert.ok(ensureFolders < scanLibrary);
-  assert.match(readable, /pub fn ensure_readable_folders\(/);
+  assert.match(readable, /pub fn ensure_readable_folders<S:\s*DriveSyncBackend>\(/);
   assert.match(readable, /ensure_child_folder\(library_folder_id, "Books"/);
   assert.match(readable, /ensure_child_folder\(library_folder_id, "Notes"/);
   assert.match(readable, /ensure_child_folder\(library_folder_id, "Study Notes"/);
