@@ -8,6 +8,8 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 - [ ] Launch from the Start menu and confirm the application opens without a terminal or browser window.
 - [ ] Confirm first launch shows the Shihab welcome/setup screen before any library view.
 - [ ] Choose a new empty folder under the user's documents directory; confirm setup succeeds.
+- [ ] On a profile where the onboarding-completed flag exists but the native library root is missing, confirm Shihab routes to the full onboarding screen (including the optional Google Drive section), not the separate legacy local-folder-only setup panel.
+- [ ] Use a separate Windows user account or clean VM to test the genuine first-user experience; reinstalling under an existing Windows account must not be treated as a clean profile because WebView settings and Credential Manager tokens persist.
 - [ ] Confirm completing setup shows the branded Shihab splash, then opens the library.
 - [ ] Close and reopen the app; confirm it remembers that library folder.
 - [ ] Repeat install/uninstall with MSI after NSIS testing.
@@ -58,6 +60,7 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 - [ ] Test the default window size, minimum supported size, maximize/restore and resizing.
 - [ ] Test Windows display scaling at 100%, 125% and 150% where available.
 - [ ] Verify no controls overlap or disappear; specifically inspect Revision Guide, Add numbered pin, reader toolbar, pin editor and both autocomplete popups.
+- [ ] In Standalone Knowledge Notes, type at least 30 lines using Enter at 1280×720 and at 100%, 125% and 150% scaling. Confirm text scrolls inside the editor surface and the Save note row remains visible below the text without overlap.
 - [ ] Confirm NSIS upgrade over the previous version preserves the library folder.
 - [ ] Confirm uninstall does not delete the user-selected library folder.
 - [ ] Reinstall and confirm the app can reopen the existing library without data migration or loss.
@@ -71,6 +74,8 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 - [ ] Create different standalone notes on each device and sync both directions. Confirm both notes survive on both devices.
 - [ ] Edit the same note on both devices before syncing. Confirm Shihab reports/preserves the conflict instead of silently discarding either version.
 - [ ] Delete a note or PDF on one device, sync, and confirm the deletion propagates without deleting unrelated files.
+- [ ] In a disposable library, delete the entire remote Shihab Library root, reconnect and sync. Confirm a newly created Drive root starts a new revision lineage, local PDFs and notes remain untouched, and current local files repopulate the new remote library without a stale-revision error.
+- [ ] On a separate test, keep the same Drive root but remove only part of its revision history. Confirm Shihab stops safely with no local-file changes instead of silently treating incomplete history as a new library.
 - [ ] Exercise resumable uploads with a deliberately interrupted connection. Confirm retry resumes from Google's acknowledged byte range and does not duplicate or corrupt files.
 - [ ] Change the readable Books / Notes / Study Notes scope and confirm only the selected readable copies are mirrored.
 - [ ] Disconnect Drive and confirm local files and annotations remain available offline.
