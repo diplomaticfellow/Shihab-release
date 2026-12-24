@@ -58,9 +58,22 @@ fn digest(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+fn is_link_or_reparse_point(metadata: &fs::Metadata) -> bool {
+    let is_link = metadata.file_type().is_symlink();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        is_link || metadata.file_attributes() & 0x400 != 0
+    }
+    #[cfg(not(windows))]
+    {
+        is_link
+    }
+}
+
 fn is_regular_file_without_following_symlinks(path: &Path) -> bool {
     fs::symlink_metadata(path)
-        .map(|metadata| metadata.file_type().is_file())
+        .map(|metadata| metadata.file_type().is_file() && !is_link_or_reparse_point(&metadata))
         .unwrap_or(false)
 }
 
@@ -271,7 +284,9 @@ fn collect_books(root: &Path) -> Result<(Vec<MirrorItem>, Vec<MirrorItem>), Stri
     if !documents_root.is_dir() { return Ok((books, study_notes)); }
     for entry in fs::read_dir(&documents_root).map_err(|error| error.to_string())? {
         let entry = entry.map_err(|error| error.to_string())?;
-        if !entry.file_type().map_err(|error| error.to_string())?.is_dir() { continue; }
+        let metadata = fs::symlink_metadata(entry.path())
+            .map_err(|error| format!("Could not inspect a Shihab document folder: {error}"))?;
+        if is_link_or_reparse_point(&metadata) || !metadata.is_dir() { continue; }
         let id = entry.file_name().to_string_lossy().to_string();
         if !safe_document_id(&id)
             || id.starts_with(".shihab-deleted-")
