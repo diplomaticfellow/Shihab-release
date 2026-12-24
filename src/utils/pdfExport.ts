@@ -214,8 +214,8 @@ async function appendPinNotesAppendix(
  const pageWidth=595.28,pageHeight=841.89,scale=2,margin=42,lineGap=15;
  const fontFamily='"Segoe UI", Tahoma, Arial, sans-serif';
  let canvas:HTMLCanvasElement;
- let context:CanvasRenderingContext2D;
- let appendixPage:PDFPage;
+ let context=null as unknown as CanvasRenderingContext2D;
+ let appendixPage=null as unknown as PDFPage;
  let cursorY=0;
 
  const startPage=()=>{
