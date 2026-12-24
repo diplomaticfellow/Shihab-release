@@ -22,6 +22,7 @@ test("import, backup and damaged-study status messages are localized in English 
   assert.ok(app.includes('t("unfiledCount")'));
   assert.ok(app.includes('t("backupRestoreFailure")'));
   assert.ok(app.includes('t("importedPdfSummary")'));
-  assert.ok(app.includes('t("libraryStudyDataWarning")'));
+  assert.ok(app.includes('t("bookStudyDataCouldNotLoad")'));
+  assert.ok(app.includes("metadata.warnings"));
   assert.equal(app.includes("Unfiled ("), false);
 });
