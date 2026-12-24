@@ -23,6 +23,8 @@ Shihab is still undergoing release acceptance. A successful automated build is n
 
 ## Storage and privacy
 
+Shihab ships without sample PDFs or a preloaded library. A first-time installation opens onboarding and starts with an empty library. Existing local libraries are preserved across app updates.
+
 Shihab offers two storage modes:
 
 - **Local library:** PDFs and study data stay in the folder selected by the user. No account is required.
@@ -104,7 +106,7 @@ For Google Drive publisher configuration, see [Google Drive setup](docs/google-d
 | --- | --- |
 | `src/` | React interface, PDF reader, knowledge workspace and client-side storage logic |
 | `src-tauri/` | Rust backend, Tauri configuration, Windows integration and Google Drive sync |
-| `public/` | Application assets and bundled sample material |
+| `public/` | Application branding assets only; user PDFs are never bundled |
 | `scripts/` | Build-time PDF and PDF.js asset preparation |
 | `tests/` | Automated frontend and utility regression tests |
 | `docs/` | Architecture, setup and release documentation |

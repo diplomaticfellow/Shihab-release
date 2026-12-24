@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import JSZip from "jszip";
 import { Cloud, FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, Download, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Hash, Type, MoreVertical, Settings } from "lucide-react";
-import pdfManifest from "./pdf-manifest.json";
 import { PDFReader } from "./components/PDFReader";
 import { RichTextEditor } from "./components/RichTextEditor";
 import { escapeRichText, renameHashtagInPlainText, renameHashtagInRichHtml, richHtmlToPlainText, updateNoteReferenceLabelInRichHtml, updatePDFReferenceLabelInRichHtml } from "./components/knowledgeMarks";
@@ -76,11 +75,6 @@ interface PDFRenameDialog {
   name: string;
 }
 
-const initialFiles: PDFEntry[] = (pdfManifest as { path: string; name: string }[]).map(file => ({
-  id: file.path,
-  path: file.path,
-  name: file.name
-}));
 const legacyAnnotationKey = (path: string) => "pdf-study-lab:annotations:" + path;
 const pinStorageKey = (path: string) => "study-lab:pins:v1:" + path;
 const pinCounterKey = (path: string) => "study-lab:pin-counter:v1:" + path;
@@ -190,17 +184,7 @@ async function hydrateNativeLibrary(): Promise<{
   pins: Record<string, StudyPin[]>;
   marks: Record<string, PDFMark[]>;
 }> {
-  let documents = await listNativeDocuments();
-  for (const sample of initialFiles) {
-    if (documents.some(document => document.name.toLocaleLowerCase() === sample.name.toLocaleLowerCase())) continue;
-    const encodedPath = sample.path.split("/").map(encodeURIComponent).join("/");
-    const response = await fetch("/pdfs/" + encodedPath);
-    if (!response.ok) throw new Error("Could not load the bundled sample PDF (HTTP " + response.status + ").");
-    const original = await response.blob();
-    const readingCopy = await rasterizePdfForLibrary(new File([original], sample.name, { type: "application/pdf" }));
-    await saveNativeDocument(sample.name, original, readingCopy);
-  }
-  documents = await listNativeDocuments();
+  const documents = await listNativeDocuments();
   const files: PDFEntry[] = [];
   const urls: Record<string, string> = {};
   const pins: Record<string, StudyPin[]> = {};
@@ -229,7 +213,7 @@ async function hydrateNativeLibrary(): Promise<{
 }
 
 export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
-  const [files, setFiles] = useState<PDFEntry[]>(initialFiles);
+  const [files, setFiles] = useState<PDFEntry[]>([]);
   const [pinsByFile, setPinsByFile] = useState<Record<string, StudyPin[]>>({});
   const [marksByFile, setMarksByFile] = useState<Record<string, PDFMark[]>>({});
   const [pdfSources, setPdfSources] = useState<Record<string, PDFRangeSource>>({});
@@ -401,7 +385,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           return { id, path: id, name: item.name };
         });
 
-      const allFiles = [...initialFiles, ...restoredFiles];
+      const allFiles = restoredFiles;
       const restoredPins: Record<string, StudyPin[]> = {};
       const restoredMarks: Record<string, PDFMark[]> = {};
       for (const file of allFiles) {
@@ -1306,30 +1290,14 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           const documentId = selectedFile.id.slice("native:".length);
           source = await getNativePdfRangeSource(documentId, "reading");
         } else {
-          const storedId = selectedFile.id.startsWith("local:")
-            ? selectedFile.id.slice("local:".length)
-            : "bundled:" + selectedFile.path;
+          const storedId = selectedFile.id.slice("local:".length);
           const item = await loadLocalPDF(storedId);
+          if (!item) throw new Error(t("pdfNotFound"));
 
-          if (selectedFile.id.startsWith("local:") && !item) {
-            throw new Error(t("pdfNotFound"));
-          }
-
-          if (item) {
-            // Existing documents are opened from their stored bytes regardless
-            // of legacy version metadata. The marker must not trigger re-rasterization.
-            const storedBlob = item.blob?.size ? item.blob : item.originalBlob;
-            if (!storedBlob?.size) throw new Error(t("storedPdfUnavailable"));
-            source = createBlobPDFRangeSource(storedBlob);
-          } else {
-            // Bundled samples can be read directly. Rasterization is reserved
-            // for user imports, where it runs once before the document is saved.
-            const encodedPath = selectedFile.path.split("/").map(encodeURIComponent).join("/");
-            const response = await fetch("/pdfs/" + encodedPath);
-            if (!response.ok) throw new Error("Could not load this PDF (HTTP " + response.status + ").");
-            const bundledPdf = await response.blob();
-            source = createBlobPDFRangeSource(bundledPdf);
-          }
+          // Open the stored bytes directly; there are no bundled PDFs.
+          const storedBlob = item.blob?.size ? item.blob : item.originalBlob;
+          if (!storedBlob?.size) throw new Error(t("storedPdfUnavailable"));
+          source = createBlobPDFRangeSource(storedBlob);
         }
 
         if (cancelled) return;
@@ -1366,9 +1334,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         if (!item) throw new Error("The original PDF could not be found in browser storage.");
         blob = item.originalBlob ?? item.blob;
       } else {
-        const response = await fetch("/pdfs/" + file.path.split("/").map(encodeURIComponent).join("/"));
-        if (!response.ok) throw new Error("Could not retrieve this bundled PDF.");
-        blob = await response.blob();
+        throw new Error("This PDF is not stored in the library.");
       }
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
@@ -1712,20 +1678,11 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             readNativeDocumentPdf(documentId, "reading")
           ]);
         } else {
-          const storedId = file.id.startsWith("local:")
-            ? file.id.slice("local:".length)
-            : "bundled:" + file.path;
+          const storedId = file.id.slice("local:".length);
           const stored = browserPDFs.find(item => item.id === storedId);
-          if (stored) {
-            reading = stored.blob;
-            original = stored.originalBlob ?? stored.blob;
-          } else {
-            const encodedPath = file.path.split("/").map(encodeURIComponent).join("/");
-            const response = await fetch("/pdfs/" + encodedPath);
-            if (!response.ok) throw new Error("Could not retrieve the original PDF for " + file.name + ".");
-            original = await response.blob();
-            reading = await rasterizePdfForLibrary(new File([original], file.name, { type: "application/pdf" }));
-          }
+          if (!stored) throw new Error("Could not retrieve the original PDF for " + file.name + ".");
+          reading = stored.blob;
+          original = stored.originalBlob ?? stored.blob;
         }
 
         const folder = "documents/" + String(index + 1).padStart(4, "0");
