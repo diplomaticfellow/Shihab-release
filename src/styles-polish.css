@@ -607,7 +607,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     radial-gradient(ellipse at 50% 43%, #1D1D24 0%, #17171D 62%, #141417 100%);
   box-shadow: inset 0 1px rgba(255,255,255,.025);
 }
-.knowledge-graph-surface { min-height: clamp(420px, 58vh, 760px); }
+.knowledge-graph-surface { min-height: 0; }
 .knowledge-graph-hint {
   inset-inline-end: 12px;
   inset-inline-start: auto;
@@ -959,7 +959,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .graph-tag-colour-settings,
   .graph-reset-colours,
   .knowledge-graph-legend { grid-column: 1 / -1; }
-  .knowledge-graph-canvas, .knowledge-graph-surface { min-height: 420px; }
+  .knowledge-graph-canvas { min-height: 420px; }
 }
 @media (max-width: 680px) {
   .library-header { align-items: flex-start; flex-wrap: wrap; }
@@ -978,7 +978,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .knowledge-graph-search { width: 100%; max-width: none; }
   .knowledge-graph-zoom { justify-content: flex-start; }
   .knowledge-graph-settings { grid-template-columns: minmax(0,1fr); }
-  .knowledge-graph-canvas, .knowledge-graph-surface { min-height: 360px; }
+  .knowledge-graph-canvas { min-height: 360px; }
   .knowledge-note-empty { min-height: 220px; }
   .shihab-settings-dialog { max-height: 92dvh; }
   .shihab-settings-dialog > .folder-action-header,
@@ -1008,7 +1008,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .dashboard-hero-copy h2 { margin-block: 8px; font-size: clamp(25px,2.5vw,32px); }
   .dashboard-hero-visual { min-height: 145px; transform: scale(.76); }
   .knowledge-graph-layout { min-height: 400px; }
-  .knowledge-graph-canvas, .knowledge-graph-surface { min-height: 400px; }
+  .knowledge-graph-canvas { min-height: 400px; }
   .knowledge-graph-settings { max-height: calc(100dvh - 250px); }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1130,4 +1130,179 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   position: relative;
   flex: 0 0 auto;
   margin-top: auto;
+}
+
+
+/* Responsive knowledge workspace containment. The canvas must fit its frame:
+   a min-height on the absolutely positioned canvas caused clipping after
+   responsive grid reflow and Tauri window resizing. */
+.knowledge-graph-panel,
+.knowledge-graph-layout,
+.knowledge-graph-canvas {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+.knowledge-graph-toolbar {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.knowledge-graph-search { min-width: 0; flex: 1 1 260px; }
+.knowledge-graph-zoom { min-width: 0; max-width: 100%; flex: 0 1 auto; flex-wrap: wrap; }
+.knowledge-graph-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, min(27vw, 280px));
+  align-items: stretch;
+  min-height: 0;
+}
+.knowledge-graph-canvas {
+  position: relative;
+  width: 100%;
+  min-height: clamp(360px, 58dvh, 720px);
+  overflow: hidden;
+}
+.knowledge-graph-surface {
+  position: absolute;
+  inset: 0;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+.knowledge-graph-settings { box-sizing: border-box; min-width: 0; max-width: 100%; }
+.knowledge-graph-settings > *,
+.graph-toggle-row,
+.graph-colour-row { min-width: 0; }
+.graph-toggle-row { overflow-wrap: anywhere; }
+.graph-colour-row span { overflow-wrap: anywhere; white-space: normal; }
+
+.knowledge-notes-layout,
+.knowledge-notes-sidebar,
+.knowledge-note-editor,
+.knowledge-standalone-editor,
+.knowledge-standalone-editor .rich-editor,
+.knowledge-standalone-editor .rich-editor-content-host {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+.knowledge-notes-sidebar-heading,
+.knowledge-note-editor-heading,
+.knowledge-note-header-actions,
+.knowledge-note-editor-actions {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.knowledge-notes-sidebar-heading > div,
+.knowledge-note-editor-heading > div:first-child,
+.knowledge-note-editor-actions > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.knowledge-standalone-editor .rich-editor-toolbar {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  row-gap: 5px;
+}
+.knowledge-standalone-editor .rich-editor-content,
+.knowledge-standalone-editor .ProseMirror {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+@container shihab-knowledge (max-width: 1400px) {
+  .knowledge-graph-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .knowledge-graph-canvas { min-height: clamp(360px, 56dvh, 620px); }
+  .knowledge-graph-settings {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    align-items: center;
+    max-height: none;
+    overflow: visible;
+  }
+  .knowledge-graph-settings-heading,
+  .knowledge-graph-settings > strong,
+  .graph-settings-divider,
+  .graph-tag-colour-settings,
+  .graph-reset-colours,
+  .knowledge-graph-legend { grid-column: 1 / -1; }
+
+  .knowledge-notes-layout {
+    display: flex !important;
+    flex-direction: column;
+    align-items: stretch;
+    min-height: 0;
+    height: auto;
+    gap: 14px;
+  }
+  .knowledge-notes-layout > .knowledge-notes-sidebar,
+  .knowledge-notes-layout > .knowledge-note-editor {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex: 0 0 auto;
+    align-self: stretch;
+    margin: 0;
+    transform: none;
+  }
+  .knowledge-notes-layout > .knowledge-notes-sidebar {
+    max-height: none !important;
+    min-height: 0;
+    overflow: visible;
+  }
+  .knowledge-notes-layout .knowledge-note-list {
+    min-height: 0;
+    max-height: min(260px, 34dvh);
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .knowledge-notes-layout > .knowledge-note-editor { min-height: 0; height: auto; overflow: visible; }
+  .knowledge-notes-layout > .knowledge-note-editor.knowledge-note-editor-active {
+    height: clamp(400px, 68dvh, 680px);
+    max-height: calc(100dvh - 120px);
+    min-height: 360px;
+    overflow: hidden;
+  }
+}
+@container shihab-knowledge (max-width: 720px) {
+  .knowledge-graph-toolbar { align-items: stretch; flex-direction: column; }
+  .knowledge-graph-search { width: 100%; flex-basis: auto; }
+  .knowledge-graph-zoom { justify-content: flex-start; }
+  .knowledge-graph-settings {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    padding: 12px;
+  }
+  .knowledge-graph-settings-heading,
+  .knowledge-graph-settings > strong,
+  .graph-settings-divider,
+  .graph-tag-colour-settings,
+  .graph-reset-colours,
+  .knowledge-graph-legend { grid-column: 1; }
+  .knowledge-graph-canvas { min-height: clamp(320px, 52dvh, 480px); }
+  .knowledge-notes-layout > .knowledge-note-editor.knowledge-note-editor-active {
+    height: auto;
+    max-height: none;
+    min-height: 400px;
+  }
+  .knowledge-note-editor-active .knowledge-standalone-editor .rich-editor-content { min-height: 180px; }
+  .knowledge-note-editor-active .knowledge-note-editor-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .knowledge-note-editor-active .knowledge-note-editor-actions > span,
+  .knowledge-note-editor-active .knowledge-note-editor-actions .primary-button { width: 100%; }
+}
+@media (max-height: 720px) {
+  .knowledge-graph-canvas { min-height: 340px; }
+  .knowledge-graph-settings { max-height: none; }
 }

@@ -406,7 +406,6 @@ fn collect_files(
                 // syncable. Require Shihab's own metadata and a real PDF.
                 if metadata.get("id").and_then(Value::as_str) != Some(id.as_str())
                     || !metadata.get("name").and_then(Value::as_str).is_some_and(|name| name.to_lowercase().ends_with(".pdf"))
-                    || metadata.get("addedAt").and_then(Value::as_u64).is_none()
                 {
                     continue;
                 }
@@ -1445,8 +1444,7 @@ mod tests {
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join("document.json"), serde_json::to_vec(&serde_json::json!({
             "id": "book",
-            "name": "Book.pdf",
-            "addedAt": 1
+            "name": "Book.pdf"
         })).unwrap()).unwrap();
         fs::write(folder.join("original.pdf"), b"%PDF-test").unwrap();
         fs::write(folder.join("original.uploading"), b"partial").unwrap();

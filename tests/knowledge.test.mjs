@@ -188,7 +188,7 @@ test("folder nodes preserve nested hierarchy and connect assigned PDFs and stand
     assignments: { "note-a": "study-notes" }
   };
   const graph = buildKnowledgeGraph(files, {}, {}, index, pdfFolders, noteFolders);
-  assert.ok(graph.nodes.some(node => node.id === "folder:pdf:root" && node.type === "folder"));
+  assert.ok(graph.nodes.some(node => node.id === "folder:pdf:root" && node.type === "bookFolder"));
   assert.ok(graph.edges.some(edge => edge.source === "folder:pdf:root" && edge.target === "folder:pdf:books" && edge.type === "contains"));
   assert.ok(graph.edges.some(edge => edge.source === "folder:pdf:books" && edge.target === "pdf:book-a"));
   assert.ok(graph.edges.some(edge => edge.source === "folder:note:study-notes" && edge.target === "note:note-a"));
@@ -220,8 +220,8 @@ test("ordinary PDF hover is one edge deep and does not include a PDF linked from
 
 test("folder hover traverses its child folders and contained book network but stops at external PDFs", () => {
   const nodes = [
-    { id: "folder:pdf:root", type: "folder", folderId: "root", label: "Creed" },
-    { id: "folder:pdf:child", type: "folder", folderId: "child", label: "Foundations" },
+    { id: "folder:pdf:root", type: "bookFolder", folderId: "root", label: "Creed" },
+    { id: "folder:pdf:child", type: "bookFolder", folderId: "child", label: "Foundations" },
     { id: "pdf:book-a", type: "pdf", fileId: "book-a", label: "Book A" },
     { id: "pdf:book-b", type: "pdf", fileId: "book-b", label: "Book B" },
     { id: "pin:book-a:p1", type: "pin", fileId: "book-a", label: "Pin 1" },
@@ -230,7 +230,7 @@ test("folder hover traverses its child folders and contained book network but st
     { id: "note:one", type: "note", noteId: "one", label: "Related note" },
     { id: "pdf:external", type: "pdf", fileId: "external", label: "Unrelated book" },
     { id: "pin:external:p1", type: "pin", fileId: "external", label: "External pin" },
-    { id: "folder:pdf:sibling", type: "folder", folderId: "sibling", label: "Other subject" }
+    { id: "folder:pdf:sibling", type: "bookFolder", folderId: "sibling", label: "Other subject" }
   ];
   const edges = [
     { id: "a", source: "folder:pdf:root", target: "folder:pdf:child", type: "contains" },
@@ -255,7 +255,7 @@ test("folder hover traverses its child folders and contained book network but st
 
 test("a folder containing standalone notes reveals their linked notes and tags", () => {
   const nodes = [
-    { id: "folder:note:root", type: "folder", folderId: "root", label: "Notes" },
+    { id: "folder:note:root", type: "noteFolder", folderId: "root", label: "Notes" },
     { id: "note:one", type: "note", noteId: "one", label: "One" },
     { id: "note:two", type: "note", noteId: "two", label: "Two" },
     { id: "tag:aqeedah", type: "tag", label: "#Aqeedah" }
@@ -293,7 +293,7 @@ test("ordinary node hover shows only its own edges, not links between its neighb
 
 test("folder hover exposes edges within its expanded contained network", () => {
   const nodes = [
-    { id: "folder:a", type: "folder", label: "A" },
+    { id: "folder:a", type: "bookFolder", label: "A" },
     { id: "pdf:a", type: "pdf", fileId: "a", label: "Book A" },
     { id: "pin:a", type: "pin", fileId: "a", label: "Pin A" },
     { id: "tag:a", type: "tag", tag: "a", label: "#A" }

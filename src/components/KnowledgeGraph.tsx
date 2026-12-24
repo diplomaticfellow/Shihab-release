@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Minus, Plus, RotateCcw, Search, X } from "lucide-react";
-import { findKnowledgeHoverNodeIds, isKnowledgeHoverEdgeVisible, type KnowledgeGraphData, type KnowledgeNode, type KnowledgeNodeType } from "../utils/knowledge";
+import { findKnowledgeHoverNodeIds, isKnowledgeHoverEdgeVisible, isKnowledgeFolderNode, type KnowledgeGraphData, type KnowledgeNode, type KnowledgeNodeType } from "../utils/knowledge";
 import { layoutKnowledgeGraph, relaxKnowledgeGraph, type GraphPoint } from "../utils/graphLayout";
 import { translate, type AppLanguage, type TranslationKey } from "../utils/preferences";
 
@@ -12,24 +12,24 @@ interface Props {
   onColoursChange: (colours: GraphColours) => void;
   onOpenNode: (node: KnowledgeNode) => void;
 }
-interface Camera { x: number; y: number; k: number; }
+interface Camera { x: number; y: number; k: number; viewportWidth?: number; viewportHeight?: number; }
 interface HoveredNode { node: KnowledgeNode; x: number; y: number; }
 type GraphInteraction =
   | { kind: "pan"; pointerId: number; start: GraphPoint; camera: Camera; moved: boolean }
   | { kind: "node"; pointerId: number; nodeId: string; start: GraphPoint; origin: GraphPoint; moved: boolean };
 
-const NODE_ORDER: KnowledgeNodeType[] = ["folder", "pdf", "pin", "text", "note", "tag"];
+const NODE_ORDER: KnowledgeNodeType[] = ["bookFolder", "noteFolder", "pdf", "pin", "text", "note", "tag"];
 const NODE_LABELS: Record<KnowledgeNodeType, string> = {
-  folder: "Folders", pdf: "PDFs", pin: "Numbered pins", text: "Text snippets", note: "Standalone notes", tag: "Tags"
+  bookFolder: "Book folders", noteFolder: "Notes folders", pdf: "PDFs", pin: "Numbered pins", text: "Text snippets", note: "Standalone notes", tag: "Tags"
 };
 function graphNodeLabel(language: AppLanguage, type: KnowledgeNodeType): string {
   const keys: Record<KnowledgeNodeType, TranslationKey> = {
-    folder: "graphTypeFolders", pdf: "graphTypePdfs", pin: "graphTypePins", text: "graphTypeText", note: "graphTypeNotes", tag: "graphTypeTags"
+    bookFolder: "graphTypeBookFolders", noteFolder: "graphTypeNoteFolders", pdf: "graphTypePdfs", pin: "graphTypePins", text: "graphTypeText", note: "graphTypeNotes", tag: "graphTypeTags"
   };
   return translate(language, keys[type]);
 }
 const DEFAULT_COLOURS: GraphColours = {
-  folder: "#d6a85d", pdf: "#7294e8", pin: "#e0af68", text: "#9ece6a", note: "#f7768e", tag: "#bb9af7"
+  bookFolder: "#48E5F5", noteFolder: "#FF9F43", pdf: "#648CFF", pin: "#F4D35E", text: "#74D99F", note: "#F0719B", tag: "#B08CFF
 };
 const CAMERA_KEY = "study-lab:knowledge-graph-camera:v2";
 const POSITIONS_KEY = "study-lab:knowledge-graph-positions:v2";
@@ -47,7 +47,11 @@ function readCamera(): Camera | null {
       typeof value.x === "number" && Number.isFinite(value.x) &&
       typeof value.y === "number" && Number.isFinite(value.y) &&
       typeof value.k === "number" && Number.isFinite(value.k) && value.k > 0
-    ) return { x: value.x, y: value.y, k: clamp(value.k, .12, 5) };
+    ) return {
+      x: value.x, y: value.y, k: clamp(value.k, .12, 5),
+      ...(typeof value.viewportWidth === "number" && Number.isFinite(value.viewportWidth) && value.viewportWidth > 0 ? { viewportWidth: value.viewportWidth } : {}),
+      ...(typeof value.viewportHeight === "number" && Number.isFinite(value.viewportHeight) && value.viewportHeight > 0 ? { viewportHeight: value.viewportHeight } : {})
+    };
   } catch { /* Corrupt camera data is treated as a first visit. */ }
   return null;
 }
@@ -80,7 +84,7 @@ function persistCamera(camera: Camera): void {
 }
 function nodeRadius(node: KnowledgeNode, degree: number): number {
   // Folder hubs are deliberately the most prominent, followed by PDFs.
-  if (node.type === "folder") return 21;
+  if (isKnowledgeFolderNode(node)) return 21;
   if (node.type === "pdf") return 16;
   if (node.type === "tag") return 8 + Math.min(6, degree * .65);
   if (node.type === "note") return 9.5;
@@ -264,7 +268,7 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
       context.moveTo(x1, y1);
       context.lineTo(x2, y2);
       const isFocusedEdge = !!hoverId && (edge.source === hoverId || edge.target === hoverId);
-      const isFolderHover = hovered?.node.type === "folder";
+      const isFolderHover = hovered ? isKnowledgeFolderNode(hovered.node) : false;
       const insideFocus = !hasHoverFocus || (!!hovered && isKnowledgeHoverEdgeVisible(hovered.node, edge, hoverFocusIds));
       const isHighlightedEdge = isFocusedEdge || (isFolderHover && insideFocus);
       context.globalAlpha = insideFocus ? 1 : .08;
@@ -348,7 +352,7 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
         context.stroke();
       }
       const nodeLabelAlpha = denseGraph && labelAlpha <= .015
-        ? (isHovered ? 1 : hasHoverFocus && isConnected && (node.type === "folder" || node.type === "pdf") ? .9 : 0)
+        ? (isHovered ? 1 : hasHoverFocus && isConnected && (isKnowledgeFolderNode(node) || node.type === "pdf") ? .9 : 0)
         : hasHoverFocus
           ? (isConnected ? 1 : .08)
           : hoverId ? (isConnected ? 1 : Math.max(labelAlpha, .68)) : labelAlpha;
@@ -379,7 +383,7 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
     const graphHeight = Math.max(120, bounds.maxY - bounds.minY);
     const k = clamp(Math.min((width - 112) / graphWidth, (height - 112) / graphHeight), .12, 2.6);
     fitScaleRef.current = k;
-    const next = { x: width / 2 - bounds.centerX * k, y: height / 2 - bounds.centerY * k, k };
+    const next = { x: width / 2 - bounds.centerX * k, y: height / 2 - bounds.centerY * k, k, viewportWidth: width, viewportHeight: height };
     cameraRef.current = next;
     setZoomPercent(Math.round(k * 100));
     persistCamera(next);
@@ -389,9 +393,11 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
   fitRef.current = fitGraph;
 
   const applyCamera = (next: Camera, persist = false) => {
-    cameraRef.current = next;
-    setZoomPercent(Math.round(next.k * 100));
-    if (persist) persistCamera(next);
+    const canvas = canvasRef.current;
+    const sized = { ...next, viewportWidth: canvas?.clientWidth || next.viewportWidth, viewportHeight: canvas?.clientHeight || next.viewportHeight };
+    cameraRef.current = sized;
+    setZoomPercent(Math.round(sized.k * 100));
+    if (persist) persistCamera(sized);
     drawRef.current();
   };
   const zoomAt = (screenX: number, screenY: number, multiplier: number) => {
@@ -405,6 +411,8 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    let previousWidth = 0;
+    let previousHeight = 0;
     const resize = () => {
       const width = canvas.clientWidth, height = canvas.clientHeight;
       if (!width || !height) return;
@@ -414,18 +422,46 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
         canvas.width = pixelWidth;
         canvas.height = pixelHeight;
       }
+      const bounds = graphBounds(positionsRef.current);
+      const fitWidth = Math.max(120, bounds.maxX - bounds.minX);
+      const fitHeight = Math.max(120, bounds.maxY - bounds.minY);
+      fitScaleRef.current = clamp(Math.min((width - 112) / fitWidth, (height - 112) / fitHeight), .12, 2.6);
+
       if (!cameraInitializedRef.current) {
         const saved = savedCameraRef.current;
-        if (saved) {
-          cameraRef.current = saved;
-          const bounds = graphBounds(positionsRef.current);
-          const fitWidth = Math.max(120, bounds.maxX - bounds.minX);
-          const fitHeight = Math.max(120, bounds.maxY - bounds.minY);
-          fitScaleRef.current = clamp(Math.min((width - 112) / fitWidth, (height - 112) / fitHeight), .12, 2.6);
+        if (saved && saved.viewportWidth && saved.viewportHeight) {
+          const worldCenterX = (saved.viewportWidth / 2 - saved.x) / saved.k;
+          const worldCenterY = (saved.viewportHeight / 2 - saved.y) / saved.k;
+          cameraRef.current = {
+            ...saved,
+            x: width / 2 - worldCenterX * saved.k,
+            y: height / 2 - worldCenterY * saved.k,
+            viewportWidth: width,
+            viewportHeight: height
+          };
           setZoomPercent(Math.round(saved.k * 100));
+          persistCamera(cameraRef.current);
           cameraInitializedRef.current = true;
-        } else fitRef.current();
+        } else {
+          // Old camera records lack viewport dimensions and cannot be safely rebased.
+          fitRef.current();
+        }
+      } else if (previousWidth > 0 && previousHeight > 0 &&
+          (previousWidth !== width || previousHeight !== height)) {
+        const current = cameraRef.current;
+        const worldCenterX = (previousWidth / 2 - current.x) / current.k;
+        const worldCenterY = (previousHeight / 2 - current.y) / current.k;
+        cameraRef.current = {
+          ...current,
+          x: width / 2 - worldCenterX * current.k,
+          y: height / 2 - worldCenterY * current.k,
+          viewportWidth: width,
+          viewportHeight: height
+        };
+        persistCamera(cameraRef.current);
       }
+      previousWidth = width;
+      previousHeight = height;
       drawRef.current();
     };
     const observer = new ResizeObserver(resize);

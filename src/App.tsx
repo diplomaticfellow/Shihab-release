@@ -84,7 +84,7 @@ const markStorageKey = (path: string) => "study-lab:pdf-marks:v1:" + path;
 const uid = () => crypto.randomUUID();
 const GRAPH_COLOUR_KEY = "study-lab:knowledge-graph-colours:v1";
 const STANDALONE_NOTES_KEY = "study-lab:standalone-notes:v1";
-const DEFAULT_GRAPH_COLOURS: GraphColours = { folder: "#d6a85d", pdf: "#7294e8", pin: "#e0af68", text: "#9ece6a", note: "#f7768e", tag: "#bb9af7" };
+const DEFAULT_GRAPH_COLOURS: GraphColours = { bookFolder: "#48E5F5", noteFolder: "#FF9F43", pdf: "#648CFF", pin: "#F4D35E", text: "#74D99F", note: "#F0719B", tag: "#B08CFF" };
 const PDF_FOLDER_STORAGE_KEY = "shihab:pdf-folders:v1";
 const NOTE_FOLDER_STORAGE_KEY = "shihab:note-folders:v1";
 const UNFILED_FOLDER_ID = "__unfiled__";
@@ -353,8 +353,13 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [tagRenameDraft, setTagRenameDraft] = useState("");
   const [graphColours, setGraphColours] = useState<GraphColours>(() => {
-    try { const saved = localStorage.getItem(GRAPH_COLOUR_KEY); return saved ? { ...DEFAULT_GRAPH_COLOURS, ...JSON.parse(saved) } : DEFAULT_GRAPH_COLOURS; }
-    catch { return DEFAULT_GRAPH_COLOURS; }
+    try {
+      const saved = localStorage.getItem(GRAPH_COLOUR_KEY);
+      if (!saved) return DEFAULT_GRAPH_COLOURS;
+      const stored = JSON.parse(saved) as Partial<GraphColours> & { folder?: string };
+      const { folder: _legacyFolderColour, ...currentColours } = stored;
+      return { ...DEFAULT_GRAPH_COLOURS, ...currentColours };
+    } catch { return DEFAULT_GRAPH_COLOURS; }
   });
   const [pageNumber, setPageNumber] = useState(1);
   const [documentQuery, setDocumentQuery] = useState("");

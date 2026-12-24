@@ -30,7 +30,7 @@ export interface KnowledgeBacklink {
   pinId?: string;
   markId?: string;
 }
-export type KnowledgeNodeType = "folder" | "pdf" | "pin" | "text" | "note" | "tag";
+export type KnowledgeNodeType = "bookFolder" | "noteFolder" | "pdf" | "pin" | "text" | "note" | "tag";
 export interface KnowledgeNode {
   id: string; type: KnowledgeNodeType; label: string; subtitle?: string;
   fileId?: string; page?: number; pinId?: string; markId?: string; noteId?: string; tag?: string;
@@ -42,6 +42,10 @@ export interface KnowledgeGraphData { nodes: KnowledgeNode[]; edges: KnowledgeEd
 export interface KnowledgeGraphFolderCollection {
   folders: readonly { id: string; name: string; parentId: string | null }[];
   assignments: Readonly<Record<string, string>>;
+}
+
+export function isKnowledgeFolderNode(node: Pick<KnowledgeNode, "type">): boolean {
+  return node.type === "bookFolder" || node.type === "noteFolder";
 }
 
 /**
@@ -61,7 +65,7 @@ export function isKnowledgeHoverEdgeVisible(
 ): boolean {
   // A normal node reveals only its own incoming/outgoing edges. Folder hovers
   // reveal the edges inside the folder's bounded network.
-  return hoveredNode.type === "folder"
+  return isKnowledgeFolderNode(hoveredNode)
     ? highlightedNodeIds.has(edge.source) && highlightedNodeIds.has(edge.target)
     : edge.source === hoveredNode.id || edge.target === hoveredNode.id;
 }
@@ -76,7 +80,7 @@ export function findKnowledgeHoverNodeIds(
   const result = new Set<string>([startId]);
   if (!start) return result;
 
-  if (start.type !== "folder") {
+  if (!isKnowledgeFolderNode(start)) {
     for (const edge of edges) {
       if (edge.source === startId) result.add(edge.target);
       else if (edge.target === startId) result.add(edge.source);
@@ -92,7 +96,7 @@ export function findKnowledgeHoverNodeIds(
     for (const edge of edges) {
       if (edge.type !== "contains" || edge.source !== current) continue;
       const child = nodeById.get(edge.target);
-      if (child?.type === "folder" && !folderIds.has(child.id)) {
+      if (child && isKnowledgeFolderNode(child) && !folderIds.has(child.id)) {
         folderIds.add(child.id);
         pendingFolders.push(child.id);
       }
@@ -105,14 +109,14 @@ export function findKnowledgeHoverNodeIds(
     for (const edge of edges) {
       if (edge.type !== "contains" || edge.source !== folderId) continue;
       const child = nodeById.get(edge.target);
-      if (!child || child.type === "folder") continue;
+      if (!child || isKnowledgeFolderNode(child)) continue;
       resourceIds.add(child.id);
       if (child.type === "pdf") memberPDFIds.add(child.id);
     }
   }
 
   const belongsToFolderNetwork = (node: KnowledgeNode): boolean => {
-    if (node.type === "folder") return folderIds.has(node.id);
+    if (isKnowledgeFolderNode(node)) return folderIds.has(node.id);
     if (node.type === "pdf") return resourceIds.has(node.id);
     if (node.type === "pin" || node.type === "text") {
       return Boolean(node.fileId && memberPDFIds.has("pdf:" + node.fileId));
@@ -376,7 +380,7 @@ export function buildKnowledgeGraph(
     for (const folder of collection.folders) {
       addNode({
         id: "folder:" + scope + ":" + folder.id,
-        type: "folder",
+        type: scope === "pdf" ? "bookFolder" : "noteFolder",
         label: folder.name,
         subtitle: scope === "pdf" ? "PDF folder" : "Note folder",
         folderId: folder.id,

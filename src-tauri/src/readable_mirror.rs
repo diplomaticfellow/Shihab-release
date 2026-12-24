@@ -306,19 +306,28 @@ fn collect_books(root: &Path) -> Result<(Vec<MirrorItem>, Vec<MirrorItem>), Stri
         let folder = entry.path();
         let metadata_path = folder.join("document.json");
         let original = folder.join("original.pdf");
-        if !is_regular_file_without_following_symlinks(&metadata_path)
-            || !is_regular_file_without_following_symlinks(&original)
-        {
+        let reading = folder.join("reading.pdf");
+        if !is_regular_file_without_following_symlinks(&metadata_path) {
             continue;
         }
+        // Keep the readable mirror consistent with the canonical sync scanner:
+        // a compatible reading copy is still a recoverable book when the
+        // original PDF is not present in this library cache.
+        let book_path = if is_regular_file_without_following_symlinks(&original) {
+            original
+        } else if is_regular_file_without_following_symlinks(&reading) {
+            reading
+        } else {
+            continue;
+        };
         let metadata: MirrorDocument = serde_json::from_slice(&fs::read(&metadata_path).map_err(|error| error.to_string())?)
             .map_err(|error| format!("Could not read document metadata for {id}: {error}"))?;
         if metadata.id != id { continue; }
         let name = safe_filename(&metadata.name, "Untitled.pdf");
-        let hash = hash_file(&original)?;
+        let hash = hash_file(&book_path)?;
         books.push(MirrorItem {
             key: format!("book:{id}"), name: name.clone(), mime_type: "application/pdf".into(),
-            hash, content: MirrorContent::Path(original),
+            hash, content: MirrorContent::Path(book_path),
         });
 
         let study_path = folder.join("study.json");
@@ -504,6 +513,28 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn readable_books_fall_back_to_reading_pdf_when_original_is_missing() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let book = root.join("documents/legacy-book");
+        fs::create_dir_all(&book).unwrap();
+        fs::write(book.join("document.json"), serde_json::to_vec(&serde_json::json!({
+            "id": "legacy-book",
+            "name": "Legacy Book.pdf"
+        })).unwrap()).unwrap();
+        fs::write(book.join("reading.pdf"), b"%PDF-1.7 compatible reading copy").unwrap();
+
+        let (books, study_notes) = collect_books(root).unwrap();
+        assert_eq!(books.len(), 1);
+        assert_eq!(books[0].name, "Legacy Book.pdf");
+        match &books[0].content {
+            MirrorContent::Path(path) => assert_eq!(path, &book.join("reading.pdf")),
+            MirrorContent::Bytes(_) => panic!("Books should be uploaded from the safe PDF path."),
+        }
+        assert_eq!(study_notes.len(), 1);
+    }
 
     #[cfg(unix)]
     #[test]
