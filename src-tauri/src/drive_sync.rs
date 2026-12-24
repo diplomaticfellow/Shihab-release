@@ -752,9 +752,7 @@ fn write_synced_file_safely(path: &Path, bytes: &[u8]) -> Result<(), String> {
     temporary.as_file().sync_all().map_err(|error| format!("Could not flush merged notes: {error}"))?;
     temporary.persist(path)
         .map_err(|error| format!("Could not safely replace the notes file: {}", error.error))?;
-    #[cfg(unix)]
-    fs::File::open(parent).and_then(|directory| directory.sync_all())
-        .map_err(|error| format!("Could not flush the notes directory entry: {error}"))?;
+    crate::sync_parent_directory(path)?;
     Ok(())
 }
 
