@@ -26,7 +26,9 @@ test("standalone note card contains the real editable surface and docks Save ben
   const panel = ruleBefore(".knowledge-notes-layout > .knowledge-note-editor.knowledge-note-editor-active {", compactQueryStart);
   assert.match(panel, /height:\s*auto/);
   assert.match(panel, /min-height:\s*0/);
-  assert.match(panel, /overflow:\s*hidden/);
+  assert.match(panel, /overflow:\s*visible/);
+  assert.match(panel, /position:\s*relative/);
+  assert.match(panel, /z-index:\s*30/);
   assert.match(panel, /align-self:\s*start/);
   assert.match(panel, /border-radius:\s*13px/);
 
@@ -34,7 +36,7 @@ test("standalone note card contains the real editable surface and docks Save ben
   assert.match(editor, /display:\s*flex/);
   assert.match(editor, /min-width:\s*0/);
   assert.match(editor, /flex:\s*0\s+0\s+auto/);
-  assert.match(editor, /overflow:\s*hidden/);
+  assert.match(editor, /overflow:\s*visible/);
 
   assert.match(richTextEditor, /<EditorContent editor=\{editor\} className="rich-editor-content-host"\/>/);
   assert.match(richTextEditor, /class:\s*"rich-editor-content"/);
@@ -42,7 +44,7 @@ test("standalone note card contains the real editable surface and docks Save ben
 
   const host = lastRule(".knowledge-note-editor-active .knowledge-standalone-editor > .rich-editor-content-host {");
   assert.match(host, /width:\s*100%/);
-  assert.match(host, /overflow:\s*hidden/);
+  assert.match(host, /overflow:\s*visible/);
   const content = ruleBefore(".knowledge-note-editor-active .knowledge-standalone-editor .rich-editor-content {", compactQueryStart);
   assert.match(content, /height:\s*clamp\(120px,\s*30dvh,\s*360px\)/);
   assert.match(content, /max-height:\s*min\(44dvh,\s*420px\)/);
