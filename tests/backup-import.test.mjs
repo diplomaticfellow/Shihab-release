@@ -25,7 +25,8 @@ test("backup restoration remaps document and pin IDs before saving study notes",
   assert.ok(restore.indexOf("documentIdMap.set") < restore.indexOf("saveNativeStudyData"));
   assert.ok(restore.indexOf("pinIdMap.set") < restore.indexOf("saveNativeStudyData"));
   assert.ok(restore.includes("remapBackupReferenceIds"));
-  assert.ok(restore.includes("data-pin-file"));
+  assert.ok(restore.includes("pdfIds: documentIdMap"));
+  assert.ok(restore.includes("pinIds: pinIdMap"));
 });
 
 test("backup restoration rolls back imported documents on any later failure", async () => {
