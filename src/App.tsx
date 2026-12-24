@@ -539,7 +539,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       nativeStorageSettings.mode === "drive" || startupConfig.driveSyncEnabled
     ));
     // Pause between sync passes during imports, backups, configuration changes and dialogs.
-    // The active sync itself owns the pause flag and cannot be interrupted by this effect.\n    const pause = !driveSyncRunning && (
+    // The active sync itself owns the pause flag and cannot be interrupted by this effect.
+    const pause = !driveSyncRunning && (
       !ready || !libraryRoot || !driveSyncEnabled || uploading || backupBusy || choosingLibrary
       || driveBusy || settingsOpen || folderDialog !== null || pdfRenameDialog !== null
     );
