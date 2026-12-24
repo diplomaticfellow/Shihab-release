@@ -68,3 +68,10 @@ test("closing Shihab flushes local writes and attempts a final Drive sync when e
   assert.ok(closeHandler.includes("driveSyncEnabled && hasPendingLocalChanges && navigator.onLine"));
   assert.ok(closeHandler.indexOf("await flushNativeLibraryWrites()") < closeHandler.indexOf("await runNativeDriveSync()"));
 });
+
+test("automatic sync waits for Settings and edit dialogs, then resumes when they close", async () => {
+  const app = await read("src/App.tsx");
+  assert.match(app, /driveBusy \|\| driveSyncRunning \|\| uploading \|\| backupBusy \|\| choosingLibrary \|\| settingsOpen \|\| folderDialog !== null \|\| pdfRenameDialog !== null/);
+  assert.match(app, /if \(driveSyncRunning \|\| driveBusy \|\| uploading \|\| backupBusy \|\| choosingLibrary \|\| settingsOpen \|\| folderDialog !== null \|\| pdfRenameDialog !== null\) return/);
+  assert.match(app, /queueAutomaticDriveSync\(500\)/);
+});

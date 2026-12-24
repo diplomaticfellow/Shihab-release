@@ -766,7 +766,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       autoDriveSyncQueuedRef.current = true;
       return;
     }
-    if (driveBusy || driveSyncRunning || uploading || backupBusy || choosingLibrary) {
+    if (driveBusy || driveSyncRunning || uploading || backupBusy || choosingLibrary || settingsOpen || folderDialog !== null || pdfRenameDialog !== null) {
       autoDriveSyncQueuedRef.current = true;
       if (autoDriveSyncTimerRef.current !== null) window.clearTimeout(autoDriveSyncTimerRef.current);
       autoDriveSyncTimerRef.current = window.setTimeout(() => {
@@ -817,7 +817,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       }
     }
   }, [
-    backupBusy, choosingLibrary, driveBusy, driveSyncRunning, libraryRoot,
+    backupBusy, choosingLibrary, driveBusy, driveSyncRunning, folderDialog, libraryRoot, pdfRenameDialog, settingsOpen,
     nativeStorageSettings?.driveConnected, nativeStorageSettings?.mode,
     ready, startupConfig.driveSyncEnabled, uploading
   ]);
@@ -855,9 +855,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   // A local edit can arrive while a user-triggered sync/import is active.
   // Re-schedule it immediately once the operation releases the library.
   useEffect(() => {
-    if (driveSyncRunning || driveBusy || uploading || backupBusy || choosingLibrary) return;
+    if (driveSyncRunning || driveBusy || uploading || backupBusy || choosingLibrary || settingsOpen || folderDialog !== null || pdfRenameDialog !== null) return;
     if (autoDriveSyncQueuedRef.current && navigator.onLine) queueAutomaticDriveSync(500);
-  }, [backupBusy, choosingLibrary, driveBusy, driveSyncRunning, queueAutomaticDriveSync, uploading]);
+  }, [backupBusy, choosingLibrary, driveBusy, driveSyncRunning, folderDialog, pdfRenameDialog, queueAutomaticDriveSync, settingsOpen, uploading]);
 
   // Pull remote changes on startup, reconnect and when the user returns to the
   // application. A low-frequency foreground check also catches edits from a
