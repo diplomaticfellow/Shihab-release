@@ -1923,7 +1923,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
 
       for (let index = 0; index < preparedDocuments.length; index++) {
         const prepared = preparedDocuments[index]!;
-        const original = new Blob([prepared.originalBytes], { type: "application/pdf" });
+        const originalBuffer = new ArrayBuffer(prepared.originalBytes.byteLength);
+        new Uint8Array(originalBuffer).set(prepared.originalBytes);
+        const original = new Blob([originalBuffer], { type: "application/pdf" });
         setUploadStatus("Preparing " + prepared.item.name + " for reading…");
         const reading = await rasterizePdfForLibrary(
           new File([original], prepared.item.name, { type: "application/pdf" }),
