@@ -411,7 +411,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [revisionVisibleLimit, setRevisionVisibleLimit] = useState(60);
   const [favouritePdfIds, setFavouritePdfIds] = useState<string[]>([]);
   const [recentPdfIds, setRecentPdfIds] = useState<string[]>([]);
-  const loadedLibraryPreferencesKeyRef = useRef<string | null>(null);
+  const [loadedLibraryPreferencesKey, setLoadedLibraryPreferencesKey] = useState<string | null>(null);
   const [isAddingPin, setIsAddingPin] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [rasterizedFallbackFiles, setRasterizedFallbackFiles] = useState<Record<string, boolean>>({});
@@ -1615,21 +1615,22 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   }), [revisionItems]);
   const libraryPreferencesKey = libraryRoot || (isNativeDesktop() ? null : "browser");
   useEffect(() => {
+    setLoadedLibraryPreferencesKey(null);
     if (!libraryPreferencesKey) return;
     setFavouritePdfIds(readStoredIdList(FAVOURITES_STORAGE_PREFIX + libraryPreferencesKey, 10000));
     setRecentPdfIds(readStoredIdList(RECENT_STORAGE_PREFIX + libraryPreferencesKey, 12));
-    loadedLibraryPreferencesKeyRef.current = libraryPreferencesKey;
+    setLoadedLibraryPreferencesKey(libraryPreferencesKey);
   }, [libraryPreferencesKey]);
   useEffect(() => {
-    if (!libraryPreferencesKey || loadedLibraryPreferencesKeyRef.current !== libraryPreferencesKey) return;
+    if (!libraryPreferencesKey || loadedLibraryPreferencesKey !== libraryPreferencesKey) return;
     try { localStorage.setItem(FAVOURITES_STORAGE_PREFIX + libraryPreferencesKey, JSON.stringify(favouritePdfIds)); }
     catch (error) { console.warn("Could not save favourite PDFs.", error); }
-  }, [favouritePdfIds, libraryPreferencesKey]);
+  }, [favouritePdfIds, libraryPreferencesKey, loadedLibraryPreferencesKey]);
   useEffect(() => {
-    if (!libraryPreferencesKey || loadedLibraryPreferencesKeyRef.current !== libraryPreferencesKey) return;
+    if (!libraryPreferencesKey || loadedLibraryPreferencesKey !== libraryPreferencesKey) return;
     try { localStorage.setItem(RECENT_STORAGE_PREFIX + libraryPreferencesKey, JSON.stringify(recentPdfIds.slice(0, 12))); }
     catch (error) { console.warn("Could not save recently opened PDFs.", error); }
-  }, [recentPdfIds, libraryPreferencesKey]);
+  }, [recentPdfIds, libraryPreferencesKey, loadedLibraryPreferencesKey]);
   const knowledgeGraph = useMemo(
     () => buildKnowledgeGraph(files, pinsByFile, marksByFile, knowledgeIndex, pdfFolderState, noteFolderState),
     [files, pinsByFile, marksByFile, knowledgeIndex, pdfFolderState, noteFolderState]

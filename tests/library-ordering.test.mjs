@@ -38,3 +38,10 @@ test("PDF, note and folder collections render in progressive batches without an 
   assert.match(app, /setPdfFolderVisibleLimit\(value => value \+ 40\)/);
   assert.match(app, /setNoteFolderVisibleLimit\(value => value \+ 40\)/);
 });
+
+test("favourites and recent-document preferences load before they are written to a newly selected library key", async () => {
+  const app = await read("src/App.tsx");
+  assert.match(app, /const \[loadedLibraryPreferencesKey, setLoadedLibraryPreferencesKey\] = useState<string \| null>\(null\)/);
+  assert.match(app, /if \(!libraryPreferencesKey \|\| loadedLibraryPreferencesKey !== libraryPreferencesKey\) return/);
+  assert.doesNotMatch(app, /loadedLibraryPreferencesKeyRef/);
+});
