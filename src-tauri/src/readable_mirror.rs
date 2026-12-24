@@ -551,6 +551,19 @@ mod tests {
             MirrorContent::Path(_) => panic!("Study notes should be generated as Markdown bytes."),
         }
         assert!(collect_notes(root).unwrap().is_empty());
+
+        let linked_root = tempfile::tempdir().unwrap();
+        let linked_documents = linked_root.path().join("outside-documents");
+        let linked_book = linked_documents.join("external-book");
+        fs::create_dir_all(&linked_book).unwrap();
+        fs::write(linked_book.join("document.json"), serde_json::to_vec(&serde_json::json!({
+            "id": "external-book", "name": "External.pdf"
+        })).unwrap()).unwrap();
+        fs::write(linked_book.join("original.pdf"), b"%PDF-1.7 external").unwrap();
+        symlink(&linked_documents, linked_root.path().join("documents")).unwrap();
+        let (linked_books, linked_study_notes) = collect_books(linked_root.path()).unwrap();
+        assert!(linked_books.is_empty());
+        assert!(linked_study_notes.is_empty());
     }
 
     #[test]
