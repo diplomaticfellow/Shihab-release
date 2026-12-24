@@ -2144,6 +2144,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       }
 
       if (restoredNotes.length) {
+        // A long restore must not overwrite keystrokes made in the active note
+        // while PDFs were being imported.
+        if (selectedNoteIdRef.current) saveStandaloneNoteRef.current();
         const mergedNotes = [...notesRef.current, ...restoredNotes];
         if (isNativeDesktop()) await saveNativeNotes(mergedNotes);
         else localStorage.setItem(STANDALONE_NOTES_KEY, JSON.stringify(mergedNotes));
@@ -2468,6 +2471,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
 
   const renameSelectedTag = () => {
     if (!selectedTag) return;
+    // Flush a live editor draft before renaming text in persisted note titles/content.
+    if (selectedNoteId) saveStandaloneNoteRef.current();
     const nextTag = tagRenameDraft.trim().replace(/^#+/, "");
     if (!/^[\p{L}\p{N}][\p{L}\p{N}\p{M}_/-]*$/u.test(nextTag)) {
       setUploadStatus(t("tagValidation"));

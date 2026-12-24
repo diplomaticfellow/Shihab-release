@@ -41,3 +41,13 @@ test("backup restoration rolls back imported documents on any later failure", as
   assert.ok(restore.includes("deleteLocalPDF"));
   assert.ok(restore.includes("if (committed && importedFiles.length)"));
 });
+
+test("a long backup restore flushes the active note draft before merging imported notes", async () => {
+  const app = await read("src/App.tsx");
+  const start = app.indexOf("const importLibraryBackup = async");
+  const end = app.indexOf("const openMarkSearchResult", start);
+  const restore = app.slice(start, end);
+  const flush = restore.indexOf("saveStandaloneNoteRef.current()");
+  const merge = restore.indexOf("const mergedNotes = [...notesRef.current, ...restoredNotes]");
+  assert.ok(flush >= 0 && merge > flush);
+});

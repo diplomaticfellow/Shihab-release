@@ -16,6 +16,8 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 
 - [ ] Import a short PDF with English text and one with Arabic text; confirm the original is stored unchanged and no rasterized `reading.pdf` is created during a normal import.
 - [ ] Export each original PDF and verify that the original file remains unchanged and readable outside Shihab.
+- [ ] From the Windows Library, export an original PDF through the native Save dialog to a different folder. Compare SHA-256 hashes of source and export; they must match exactly.
+- [ ] Cancel the native PDF Save dialog and confirm Shihab reports cancellation rather than success. Try a read-only destination and confirm the failure is reported while the library original remains unchanged.
 - [ ] Open a new original-first document and a legacy document with an existing compatibility copy. Confirm the reader tries the original first, reuses an existing compatibility copy only if needed, and preserves pins and annotations.
 - [ ] Use a PDF fixture that the range-based reader cannot open but the compatibility rasterizer can; confirm fallback begins only after the read failure, reports page-by-page progress, leaves the original unchanged and persists the compatibility copy for later opens.
 - [ ] Open a previously prepared 1,400-page PDF after a cold application launch. Record time from clicking Open to the first visible page; target is a few seconds, not a full-file transfer or preparation process.
@@ -34,6 +36,9 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 - [ ] Type a new tag not yet present and press Space; confirm the new tag is created.
 - [ ] Click a saved tag and confirm Knowledge opens with correct backlinks.
 - [ ] Close and reopen the application; confirm all notes, tags and PDF annotations persist.
+- [ ] Type into a standalone note and close the app immediately without pressing Save. Reopen and confirm the latest text, title, tags and links survived.
+- [ ] Rename a hashtag while its standalone note is still open with unsaved changes. Confirm the draft is preserved and the rename updates both note/pin titles and content.
+- [ ] During a long backup restore, edit an existing standalone note. Confirm the edited text survives after the restore completes.
 
 ## Backup, restore and offline use
 
@@ -41,8 +46,12 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 - [ ] Import the backup into a new test library folder.
 - [ ] Confirm original PDFs, pins, annotations, standalone notes and remapped wikilinks restore correctly. New backups should not contain duplicate rasterized reading copies.
 - [ ] Export one standalone note as Markdown and inspect it in a text editor.
+- [ ] In a disposable test library with a backup available, corrupt one document's `study.json`. Confirm the rest of the library opens, the affected book remains visible with a warning, the damaged file is not overwritten, and the original PDF is still exportable.
+- [ ] Repeat with `knowledge-notes.json`, `pdf-folders.json` and `note-folders.json`. Confirm each failure is isolated, other library data remains available, and Shihab does not replace the damaged file with an empty collection.
+- [ ] Export and import a backup containing several large PDFs. Confirm the native chunked exporter completes without a JSON-array/RangeError failure, and the restored document and pin/note references remain valid.
 - [ ] Disconnect from the internet and relaunch. Confirm the app, PDF reader and imported local documents still work.
 - [ ] Confirm PDF.js does not request CMaps, standard fonts, decoders or ICC profiles from a public CDN.
+- [ ] With the production CSP enabled, confirm local scripts, fonts, PDF.js workers, image annotations and Tauri IPC load without CSP violations. Confirm no remote script or `unsafe-eval` dependency is required.
 
 ## Window and installer behaviour
 
@@ -53,6 +62,17 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 - [ ] Confirm uninstall does not delete the user-selected library folder.
 - [ ] Reinstall and confirm the app can reopen the existing library without data migration or loss.
 - [ ] Confirm startup preferences and the Drive sign-in can persist across uninstall/reinstall; use Settings → Developer → Preview onboarding to replay first-run setup without deleting user data.
+
+## Google Drive multi-device and privacy acceptance
+
+- [ ] Use a throwaway Google account and two separate Windows installations. Confirm sign-in uses the loopback OAuth flow, PKCE and state validation, and that refresh-token storage is in Windows Credential Manager.
+- [ ] Place unrelated files (for example, a private PDF, `.env` and a sibling folder) beside the selected Shihab library root. Sync and verify that none appears in the Shihab Drive folder or its `_objects` / `_events` folders.
+- [ ] Create different standalone notes on each device and sync both directions. Confirm both notes survive on both devices.
+- [ ] Edit the same note on both devices before syncing. Confirm Shihab reports/preserves the conflict instead of silently discarding either version.
+- [ ] Delete a note or PDF on one device, sync, and confirm the deletion propagates without deleting unrelated files.
+- [ ] Exercise resumable uploads with a deliberately interrupted connection. Confirm retry resumes from Google's acknowledged byte range and does not duplicate or corrupt files.
+- [ ] Change the readable Books / Notes / Study Notes scope and confirm only the selected readable copies are mirrored.
+- [ ] Disconnect Drive and confirm local files and annotations remain available offline.
 
 ## Microsoft Store MSIX
 

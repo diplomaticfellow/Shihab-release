@@ -18,5 +18,7 @@ test("Arabic hashtag renames use the latest standalone note collection and prese
   const end = app.indexOf("const openKnowledgeTag", start);
   const block = app.slice(start, end);
   assert.ok(block.includes("const currentNotes = notesRef.current"));
+  assert.ok(block.indexOf("saveStandaloneNoteRef.current()") < block.indexOf("const currentNotes = notesRef.current"));
+
   assert.ok(block.includes("saveStandaloneNotes(nextNotes)"));
 });
