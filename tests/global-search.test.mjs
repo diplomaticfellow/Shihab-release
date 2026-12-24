@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { searchLibrary } from "../src/utils/globalSearch.ts";
 
 const files = [{ id: "pdf-1", name: "Usul ath-Thalathah.pdf" }];

@@ -405,6 +405,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [noteFolderVisibleLimit, setNoteFolderVisibleLimit] = useState(40);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
+  const [globalSearchIndexQuery, setGlobalSearchIndexQuery] = useState("");
   const [revisionFilter, setRevisionFilter] = useState<LibraryRevisionFilter>("all");
   const [revisionQuery, setRevisionQuery] = useState("");
   const [revisionVisibleLimit, setRevisionVisibleLimit] = useState(60);
@@ -1580,13 +1581,18 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     () => buildKnowledgeIndex(files, pinsByFile, marksByFile, notes),
     [files, pinsByFile, marksByFile, notes]
   );
+  useEffect(() => {
+    const timer = window.setTimeout(() => setGlobalSearchIndexQuery(globalSearchQuery), 140);
+    return () => window.clearTimeout(timer);
+  }, [globalSearchQuery]);
+
   const globalSearchFolders = useMemo<GlobalSearchFolder[]>(() => [
     ...pdfFolderState.folders.map(folder => ({ id: folder.id, name: folder.name, scope: "pdf" as const })),
     ...noteFolderState.folders.map(folder => ({ id: folder.id, name: folder.name, scope: "note" as const }))
   ], [pdfFolderState.folders, noteFolderState.folders]);
   const globalSearchResults = useMemo(
-    () => searchLibrary(globalSearchQuery, files, knowledgeIndex.sources, knowledgeIndex.tags, globalSearchFolders),
-    [globalSearchQuery, files, knowledgeIndex.sources, knowledgeIndex.tags, globalSearchFolders]
+    () => searchLibrary(globalSearchIndexQuery, files, knowledgeIndex.sources, knowledgeIndex.tags, globalSearchFolders),
+    [globalSearchIndexQuery, files, knowledgeIndex.sources, knowledgeIndex.tags, globalSearchFolders]
   );
   const revisionItems = useMemo(
     () => buildLibraryRevisionEntries(files, pinsByFile, marksByFile),
@@ -3046,7 +3052,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               onClick={() => setKnowledgeTab("notes")}><BookOpen size={15}/> {t("notes")} <span>{notes.length}</span></button>
             <button type="button" role="tab" aria-selected={knowledgeTab === "revision"}
               className={knowledgeTab === "revision" ? "knowledge-tab active" : "knowledge-tab"}
-              onClick={() => { setKnowledgeTab("revision"); setRevisionVisibleLimit(60); }}><Hash size={15}/> Revision <span>{revisionItems.length}</span></button>
+              onClick={() => { setKnowledgeTab("revision"); setRevisionVisibleLimit(60); }}><Hash size={15}/> {t("revisionTab")} <span>{revisionItems.length}</span></button>
           </div>
 
           {knowledgeTab === "tags" ? (
