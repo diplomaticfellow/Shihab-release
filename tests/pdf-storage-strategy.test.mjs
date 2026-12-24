@@ -25,7 +25,7 @@ test("the reader opens originals first and only prepares a compatibility copy af
   assert.ok(app.includes("onPrepareReadingCopy={rasterizedFallbackFiles[selectedFile.id] ? undefined : prepareSelectedRasterizedFallback}"));
   assert.ok(reader.includes("prepareFallback(cause)"));
   assert.ok(app.includes("replaceNativeReadingCopy(documentId, reading)"));
-  assert.ok(app.includes('"Preparing " + selectedFile.name + " · page " + page + " of " + total'));
+  assert.ok(app.includes('t("preparingPdfPage")'));
 });
 
 test("new PDF backups contain originals and study data, not duplicate image-only copies", async () => {

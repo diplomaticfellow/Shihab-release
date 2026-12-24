@@ -1,4 +1,4 @@
-import { normalizeSearchText } from "./pinNotes";
+import { normalizeSearchText } from "./pinNotes.ts";
 
 export interface StudyNote {
   id: string;
