@@ -140,7 +140,8 @@ impl Default for DeviceSyncState {
 /// Starts a new local revision lineage when the connected Drive root changes.
 /// The local library files themselves are never touched; only metadata tied to
 /// the previous remote history is discarded. Legacy state without a recorded
-/// folder ID is reset only when both remote event and object folders are empty.
+/// folder ID is reset when the event index is empty; unreferenced CAS objects
+/// can be leftovers from an upload that stopped before publishing its event.
 fn prepare_remote_library_lineage(
     state: &mut DeviceSyncState,
     library_folder_id: &str,
@@ -263,8 +264,23 @@ fn load_state(root: &Path) -> Result<DeviceSyncState, String> {
     let path = sync_state_path(root);
     let mut state = if path.exists() {
         let bytes = fs::read(&path).map_err(|error| format!("Could not read local sync history: {error}"))?;
-        serde_json::from_slice::<DeviceSyncState>(&bytes)
-            .map_err(|error| format!("Local sync history is invalid; no library files were changed: {error}"))?
+        match serde_json::from_slice::<DeviceSyncState>(&bytes) {
+            Ok(state) => state,
+            Err(error) => {
+                // Preserve malformed state for diagnosis/recovery, then rebuild
+                // baselines from the remote event journal and local file hashes.
+                // The library files and the original state bytes are untouched.
+                let backup = root.join(format!(
+                    ".shihab-sync-state.corrupt-{}.json",
+                    Uuid::new_v4().simple()
+                ));
+                fs::rename(&path, &backup).map_err(|rename_error| format!(
+                    "Local sync history is invalid ({error}) and could not be preserved as {}: {rename_error}",
+                    backup.display()
+                ))?;
+                DeviceSyncState::default()
+            }
+        }
     } else {
         DeviceSyncState::default()
     };
@@ -618,7 +634,7 @@ fn remote_events(
     event_folder_id: &str,
     state: &mut DeviceSyncState,
     report: &mut dyn FnMut(DriveSyncProgress),
-) -> Result<Vec<RemoteRevisionEvent>, String> {
+) -> Result<(Vec<RemoteRevisionEvent>, HashSet<String>), String> {
     let files = session.list_role_files(event_folder_id, EVENT_ROLE)?;
     let total_files = files.len();
     let mut events = Vec::with_capacity(total_files);
@@ -681,15 +697,21 @@ fn remote_events(
         });
     }
 
-    if let Some(missing_id) = state.remote_event_cache.keys()
-        .find(|revision_id| !seen_revision_ids.contains(revision_id.as_str()))
-    {
-        return Err(format!(
-            "A previously recorded Shihab Drive revision ({missing_id}) is missing from the remote event history. No local files were changed."
-        ));
+    // Keep cached events that disappeared from Drive in the in-memory revision
+    // graph. sync_library restores the event only after verifying or rebuilding
+    // its referenced content object from an exact local checksum match.
+    let missing_cached_revision_ids: HashSet<String> = state.remote_event_cache.keys()
+        .filter(|revision_id| !seen_revision_ids.contains(revision_id.as_str()))
+        .cloned()
+        .collect();
+    for revision_id in &missing_cached_revision_ids {
+        if let Some(event) = state.remote_event_cache.get(revision_id) {
+            validate_remote_event(event, "local sync cache")?;
+            events.push(event.clone());
+        }
     }
     validate_revision_history(&events)?;
-    Ok(events)
+    Ok((events, missing_cached_revision_ids))
 }
 
 fn baseline_for(event: &RemoteRevisionEvent) -> LocalSyncBaseline {
@@ -800,6 +822,20 @@ fn write_synced_file_safely(path: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+fn remote_object_matches_event(
+    event: &RemoteRevisionEvent,
+    object_hashes_by_id: &HashMap<String, String>,
+) -> bool {
+    if event.deleted {
+        return true;
+    }
+    match (event.object_id.as_deref(), event.sha256.as_deref()) {
+        (Some(object_id), Some(expected_hash)) =>
+            object_hashes_by_id.get(object_id).is_some_and(|actual_hash| actual_hash == expected_hash),
+        _ => false,
+    }
+}
+
 fn new_revision(
     relative_path: &str,
     parent_revision_id: Option<String>,
@@ -893,10 +929,20 @@ where
     let event_folder_id = session.ensure_child_folder(library_folder_id, "_events", "events-folder")?;
     let object_folder_id = session.ensure_child_folder(library_folder_id, "_objects", "objects-folder")?;
 
+    // Materialize the visible library folders before any local-state parsing,
+    // file enumeration or fingerprinting can abort the sync.
+    let _readable_folders =
+        crate::readable_mirror::ensure_readable_folders(&session, library_folder_id)?;
+    let mut readable_summary = crate::readable_mirror::ReadableMirrorSummary::default();
+
     let mut state = load_state(root)?;
+    // Orphaned CAS objects can remain after an interrupted upload that never
+    // published its revision event. They do not constitute a committed history.
+    let remote_event_files = session.list_role_files(&event_folder_id, EVENT_ROLE)?;
+    // A local immutable event cache is also recoverable history. Do not reset
+    // it just because the corresponding Drive event file disappeared.
     let remote_history_is_empty =
-        session.list_role_files(&event_folder_id, EVENT_ROLE)?.is_empty()
-        && session.list_role_files(&object_folder_id, OBJECT_ROLE)?.is_empty();
+        remote_event_files.is_empty() && state.remote_event_cache.is_empty();
     let remote_lineage_changed = prepare_remote_library_lineage(
         &mut state,
         library_folder_id,
@@ -947,25 +993,30 @@ where
     }
     state.local_fingerprints = local_fingerprints;
 
-    // Publish user-readable copies before the revision-history pass. If the
-    // canonical sync later fails, the user still has ordinary PDFs and notes
-    // visible in Drive. This first pass never deletes stale copies; pruning is
-    // reserved for the post-sync pass below.
-    let mut readable_summary = if should_pause() {
-        crate::readable_mirror::ReadableMirrorSummary::default()
-    } else {
-        crate::readable_mirror::sync_readable_library(
-            &session, root, library_folder_id, readable_scope, false, &mut report, &should_pause,
-        )?
-    };
-
     report(DriveSyncProgress {
         phase: "reading_remote_history".into(), current_file: None,
         completed_files: 0, total_files: 0,
         uploaded_files: 0, downloaded_files: 0, deleted_files: 0,
         current_file_bytes: 0, current_file_total_bytes: 0,
     });
-    let mut events = remote_events(&session, &event_folder_id, &mut state, &mut report)?;
+    report(DriveSyncProgress {
+        phase: "listing_remote_objects".into(), current_file: None,
+        completed_files: 0, total_files: 0,
+        uploaded_files: 0, downloaded_files: 0, deleted_files: 0,
+        current_file_bytes: 0, current_file_total_bytes: 0,
+    });
+    let remote_object_files = session.list_role_files(&object_folder_id, OBJECT_ROLE)?;
+    let mut known_objects: HashMap<String, String> = HashMap::new();
+    let mut remote_object_hashes_by_id: HashMap<String, String> = HashMap::new();
+    for file in remote_object_files {
+        if let Some(hash) = file.app_properties.get("shihabHash").and_then(Value::as_str) {
+            remote_object_hashes_by_id.insert(file.id.clone(), hash.to_string());
+            known_objects.entry(hash.to_string()).or_insert(file.id);
+        }
+    }
+
+    let (mut events, mut missing_cached_revision_ids) =
+        remote_events(&session, &event_folder_id, &mut state, &mut report)?;
     // Older versions scanned every file below the chosen directory. Forget
     // those unrelated paths locally and ignore their remote history; do not
     // upload, download, overwrite or delete arbitrary user files.
@@ -973,26 +1024,17 @@ where
     state.baselines.retain(|relative, _| is_syncable_library_path(relative));
     state.local_fingerprints.retain(|relative, _| is_syncable_library_path(relative));
     state.remote_event_cache.retain(|_, event| is_syncable_library_path(&event.relative_path));
-    pending_deletions.retain(|relative| is_syncable_library_path(relative));
-    report(DriveSyncProgress {
-        phase: "listing_remote_objects".into(), current_file: None,
-        completed_files: 0, total_files: events.len(),
-        uploaded_files: 0, downloaded_files: 0, deleted_files: 0,
-        current_file_bytes: 0, current_file_total_bytes: 0,
+    missing_cached_revision_ids.retain(|revision_id| {
+        state.remote_event_cache.get(revision_id)
+            .is_some_and(|event| is_syncable_library_path(&event.relative_path))
     });
-    let remote_object_files = session.list_role_files(&object_folder_id, OBJECT_ROLE)?;
+    pending_deletions.retain(|relative| is_syncable_library_path(relative));
     // A delete may have arrived while remote history was being listed.
     {
         let _guard = PENDING_DELETIONS_LOCK.lock()
             .map_err(|_| "The pending deletion journal is unavailable.".to_string())?;
         pending_deletions.extend(read_pending_deletions_unlocked(root)?);
     }
-    let mut known_objects: HashMap<String, String> = remote_object_files.into_iter()
-        .filter_map(|file| {
-            let hash = file.app_properties.get("shihabHash").and_then(Value::as_str)?.to_string();
-            Some((hash, file.id))
-        }).collect();
-
     let mut all_paths: BTreeSet<String> = local_files.keys().cloned().collect();
     all_paths.extend(state.baselines.keys().cloned());
     all_paths.extend(events.iter().map(|event| event.relative_path.clone()));
@@ -1005,7 +1047,132 @@ where
     let mut conflicts = Vec::new();
     let mut resolved_pending_deletions = HashSet::new();
     let mut processed_paths = HashSet::new();
-    let mut paused = readable_summary.paused;
+    let mut paused = false;
+    let mut incomplete_remote_objects: HashMap<String, Vec<String>> = HashMap::new();
+
+    // Restore cached revision records that vanished from Drive. Reuse only an
+    // object whose stored hash matches the event, or rebuild it from local bytes
+    // whose checksum exactly matches the historical revision.
+    for revision_id in &missing_cached_revision_ids {
+        if should_pause() {
+            paused = true;
+            break;
+        }
+        let mut event = state.remote_event_cache.get(revision_id).cloned()
+            .ok_or_else(|| format!("Cached revision {revision_id} disappeared during recovery."))?;
+        if !remote_object_matches_event(&event, &remote_object_hashes_by_id) {
+            if !event.deleted {
+                let expected_hash = event.sha256.as_deref()
+                    .ok_or_else(|| format!("Cached revision {revision_id} has no content checksum."))?;
+                let local_matches = !pending_deletions.contains(&event.relative_path)
+                    && local_hashes.get(&event.relative_path).map(String::as_str) == Some(expected_hash);
+                if !local_matches {
+                    return Err(format!(
+                        "Drive is missing both revision {} and its content object. Shihab could not find local bytes with the exact historical checksum, so it kept all local files unchanged. Restore that revision from the original device or a backup before syncing again.",
+                        event.revision_id
+                    ));
+                }
+                let local_path = local_files.get(&event.relative_path)
+                    .ok_or_else(|| format!("The local recovery copy for {} is unavailable.", event.relative_path))?;
+                let mut progress = |bytes, total_bytes| report(DriveSyncProgress {
+                    phase: "repairing_remote_history".into(),
+                    current_file: Some(event.relative_path.clone()),
+                    completed_files: 0, total_files,
+                    uploaded_files, downloaded_files, deleted_files,
+                    current_file_bytes: bytes, current_file_total_bytes: total_bytes,
+                });
+                let object_id = ensure_object(
+                    &session, &object_folder_id, expected_hash, local_path,
+                    &mut known_objects, &mut progress,
+                )?;
+                event.object_id = Some(object_id.clone());
+                remote_object_hashes_by_id.insert(object_id, expected_hash.to_string());
+            }
+        }
+        publish_event(&session, &event_folder_id, &event)?;
+        state.remote_event_cache.insert(event.revision_id.clone(), event.clone());
+        if let Some(cached) = events.iter_mut().find(|cached| cached.revision_id == event.revision_id) {
+            *cached = event;
+        }
+        uploaded_files += 1;
+    }
+
+    // Repair broken current revisions only from a verified local copy. The old
+    // event remains immutable; a new child revision points to the replacement
+    // object. If no exact local copy exists, the path is retained as a conflict.
+    let event_paths: BTreeSet<String> = events.iter()
+        .map(|event| event.relative_path.clone())
+        .collect();
+    for relative_path in event_paths {
+        let path_events: Vec<_> = events.iter()
+            .filter(|event| event.relative_path == relative_path)
+            .cloned()
+            .collect();
+        let heads = crate::sync_engine::revision_heads(&path_events);
+        if heads.is_empty() || heads.iter().any(|head| head.deleted) {
+            continue;
+        }
+        let missing_head = heads.iter()
+            .any(|head| !remote_object_matches_event(head, &remote_object_hashes_by_id));
+        if !missing_head {
+            continue;
+        }
+        if heads.len() == 1 {
+            let head = &heads[0];
+            let expected_hash = head.sha256.as_deref().unwrap_or_default();
+            let local_matches = !pending_deletions.contains(&relative_path)
+                && local_hashes.get(&relative_path).map(String::as_str) == Some(expected_hash);
+            if local_matches {
+                if should_pause() {
+                    paused = true;
+                    break;
+                }
+                let Some(local_path) = local_files.get(&relative_path) else {
+                    incomplete_remote_objects.insert(relative_path.clone(), vec![head.revision_id.clone()]);
+                    continue;
+                };
+                report(DriveSyncProgress {
+                    phase: "repairing_remote_object".into(),
+                    current_file: Some(relative_path.clone()),
+                    completed_files: 0, total_files,
+                    uploaded_files, downloaded_files, deleted_files,
+                    current_file_bytes: 0, current_file_total_bytes: 0,
+                });
+                let mut progress = |bytes, total_bytes| report(DriveSyncProgress {
+                    phase: "repairing_remote_object".into(),
+                    current_file: Some(relative_path.clone()),
+                    completed_files: 0, total_files,
+                    uploaded_files, downloaded_files, deleted_files,
+                    current_file_bytes: bytes, current_file_total_bytes: total_bytes,
+                });
+                let object_id = ensure_object(
+                    &session, &object_folder_id, expected_hash, local_path,
+                    &mut known_objects, &mut progress,
+                )?;
+                let repaired = new_revision(
+                    &relative_path,
+                    Some(head.revision_id.clone()),
+                    Some(expected_hash.to_string()),
+                    Some(object_id.clone()),
+                    false,
+                    &state.device_id,
+                );
+                publish_event(&session, &event_folder_id, &repaired)?;
+                remote_object_hashes_by_id.insert(object_id, expected_hash.to_string());
+                state.remote_event_cache.insert(repaired.revision_id.clone(), repaired.clone());
+                state.baselines.insert(relative_path.clone(), baseline_for(&repaired));
+                events.push(repaired);
+                uploaded_files += 1;
+            } else {
+                incomplete_remote_objects.insert(relative_path.clone(), vec![head.revision_id.clone()]);
+            }
+        } else {
+            incomplete_remote_objects.insert(
+                relative_path.clone(),
+                heads.iter().map(|head| head.revision_id.clone()).collect(),
+            );
+        }
+    }
 
     for (completed_before, relative_path) in all_paths.into_iter().enumerate() {
         if paused || should_pause() {
@@ -1035,7 +1202,13 @@ where
         // A local deletion can race the first sync before this device has a
         // baseline. Do not interpret an absent file as permission to redownload
         // a remote copy; preserve that copy as a conflict for explicit review.
-        let decision = if is_pending_delete && baseline.is_none() {
+        let decision = if let Some(remote_revision_ids) = incomplete_remote_objects.get(&relative_path) {
+            SyncDecision::Conflict {
+                reason: crate::sync_engine::SyncConflictReason::IncompleteRemoteContent,
+                local_sha256: local_hashes.get(&relative_path).cloned(),
+                remote_revision_ids: remote_revision_ids.clone(),
+            }
+        } else if is_pending_delete && baseline.is_none() {
             let path_events: Vec<_> = events.iter()
                 .filter(|event| event.relative_path == relative_path)
                 .cloned()
@@ -1179,7 +1352,10 @@ where
             }
             SyncDecision::Conflict { reason, local_sha256, remote_revision_ids } => {
                 let mut merged_notes = false;
-                if relative_path == "knowledge-notes.json" && remote_revision_ids.len() == 1 {
+                if !incomplete_remote_objects.contains_key(&relative_path)
+                    && relative_path == "knowledge-notes.json"
+                    && remote_revision_ids.len() == 1
+                {
                     if let Some(base) = baseline {
                         let remote_head_id = &remote_revision_ids[0];
                         let base_event = events.iter().find(|event| event.revision_id == base.revision_id);
@@ -1245,7 +1421,9 @@ where
                     for event in events.iter().filter(|event|
                         event.relative_path == relative_path && event_set.contains(event.revision_id.as_str())
                     ) {
-                        preserve_remote_conflict(&session, root, event)?;
+                        if remote_object_matches_event(event, &remote_object_hashes_by_id) {
+                            preserve_remote_conflict(&session, root, event)?;
+                        }
                     }
                     conflicts.push(SyncConflictRecord {
                         relative_path: relative_path.clone(),
@@ -1281,9 +1459,9 @@ where
         }
     }
 
-    if !paused {
-        // Apply remote downloads/deletions to the readable mirror and only now
-        // remove stale exports. The pre-sync pass deliberately preserved them.
+    if !paused && conflicts.is_empty() {
+        // Refresh readable exports only after revision reconciliation succeeds.
+        // A conflict retains the last good readable copies for manual recovery.
         let final_readable_summary = crate::readable_mirror::sync_readable_library(
             &session, root, library_folder_id, readable_scope, true, &mut report, &should_pause,
         )?;
@@ -1354,7 +1532,11 @@ pub fn resolve_conflicts_using_local(root: &Path, library_folder_id: &str) -> Re
         return Ok(0);
     }
     let mut no_progress = |_| {};
-    let events = remote_events(&session, &event_folder_id, &mut state, &mut no_progress)?;
+    let (events, missing_cached_revision_ids) =
+        remote_events(&session, &event_folder_id, &mut state, &mut no_progress)?;
+    if !missing_cached_revision_ids.is_empty() {
+        return Err("Drive revision history is incomplete. Run Sync now to restore the missing event records before resolving conflicts.".into());
+    }
     let remote_object_files = session.list_role_files(&object_folder_id, OBJECT_ROLE)?;
     let mut known_objects: HashMap<String, String> = remote_object_files.into_iter()
         .filter_map(|file| {
@@ -1689,7 +1871,22 @@ mod tests {
     }
 
     #[test]
-    fn legacy_sync_state_does_not_reset_when_remote_objects_still_exist() {
+    fn legacy_sync_state_recovers_when_only_orphaned_content_objects_remain() {
+        // The event folder and local event cache are empty. Remaining CAS objects
+        // can be artifacts of an interrupted upload and are not published history.
+        let mut state = populated_sync_state(None);
+        state.remote_event_cache.clear();
+
+        assert!(prepare_remote_library_lineage(&mut state, "new-root", true));
+
+        assert_eq!(state.library_folder_id.as_deref(), Some("new-root"));
+        assert!(state.remote_event_cache.is_empty());
+        assert!(state.baselines.is_empty());
+        assert!(state.conflicts.is_empty());
+    }
+
+    #[test]
+    fn legacy_sync_state_does_not_reset_when_revision_events_still_exist() {
         let mut state = populated_sync_state(None);
 
         assert!(!prepare_remote_library_lineage(&mut state, "possibly-same-root", false));
@@ -1697,6 +1894,45 @@ mod tests {
         assert_eq!(state.library_folder_id.as_deref(), Some("possibly-same-root"));
         assert!(state.remote_event_cache.contains_key("revision-1"));
         assert!(state.baselines.contains_key("documents/book/study.json"));
+    }
+
+    #[test]
+    fn remote_object_reference_requires_matching_id_and_sha256() {
+        let event = revision("revision-1", None, "documents/book/study.json");
+        let mut index = HashMap::new();
+
+        assert!(!remote_object_matches_event(&event, &index));
+        index.insert("object-revision-1".into(), "b".repeat(64));
+        assert!(!remote_object_matches_event(&event, &index));
+        index.insert("object-revision-1".into(), "a".repeat(64));
+        assert!(remote_object_matches_event(&event, &index));
+
+        let mut deletion = event;
+        deletion.deleted = true;
+        deletion.sha256 = None;
+        deletion.object_id = None;
+        assert!(remote_object_matches_event(&deletion, &HashMap::new()));
+    }
+
+    #[test]
+    fn corrupt_sync_state_is_preserved_before_rebuilding_metadata() {
+        let directory = tempdir().unwrap();
+        let root = directory.path();
+        let original = sync_state_path(root);
+        let bytes = br#"{"deviceId": "#;
+        fs::write(&original, bytes).unwrap();
+
+        let state = load_state(root).unwrap();
+
+        assert!(!original.exists());
+        assert!(!state.device_id.is_empty());
+        let backups: Vec<_> = fs::read_dir(root).unwrap()
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.file_name().unwrap().to_string_lossy().starts_with(".shihab-sync-state.corrupt-"))
+            .collect();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(fs::read(&backups[0]).unwrap(), bytes);
     }
 
     #[test]

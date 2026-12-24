@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Minus, Plus, RotateCcw, Search, X } from "lucide-react";
 import { findKnowledgeHoverNodeIds, isKnowledgeHoverEdgeVisible, isKnowledgeFolderNode, type KnowledgeGraphData, type KnowledgeNode, type KnowledgeNodeType } from "../utils/knowledge";
-import { layoutKnowledgeGraph, relaxKnowledgeGraph, type GraphPoint } from "../utils/graphLayout";
+import { calculateGraphViewportFit, layoutKnowledgeGraph, rebaseGraphCamera, relaxKnowledgeGraph, type GraphPoint } from "../utils/graphLayout";
 import { translate, type AppLanguage, type TranslationKey } from "../utils/preferences";
 
 export type GraphColours = Record<KnowledgeNodeType, string> & { tagOverrides?: Record<string, string> };
@@ -413,7 +413,8 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
     if (!canvas) return;
     let previousWidth = 0;
     let previousHeight = 0;
-    const resize = () => {
+    let resizeFrame: number | null = null;
+    const resizeNow = () => {
       const width = canvas.clientWidth, height = canvas.clientHeight;
       if (!width || !height) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -423,23 +424,15 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
         canvas.height = pixelHeight;
       }
       const bounds = graphBounds(positionsRef.current);
-      const fitWidth = Math.max(120, bounds.maxX - bounds.minX);
-      const fitHeight = Math.max(120, bounds.maxY - bounds.minY);
-      fitScaleRef.current = clamp(Math.min((width - 112) / fitWidth, (height - 112) / fitHeight), .12, 2.6);
+      fitScaleRef.current = calculateGraphViewportFit(width, height, bounds);
 
       if (!cameraInitializedRef.current) {
         const saved = savedCameraRef.current;
         if (saved && saved.viewportWidth && saved.viewportHeight) {
-          const worldCenterX = (saved.viewportWidth / 2 - saved.x) / saved.k;
-          const worldCenterY = (saved.viewportHeight / 2 - saved.y) / saved.k;
-          cameraRef.current = {
-            ...saved,
-            x: width / 2 - worldCenterX * saved.k,
-            y: height / 2 - worldCenterY * saved.k,
-            viewportWidth: width,
-            viewportHeight: height
-          };
-          setZoomPercent(Math.round(saved.k * 100));
+          cameraRef.current = rebaseGraphCamera(
+            saved, saved.viewportWidth, saved.viewportHeight, width, height, bounds
+          );
+          setZoomPercent(Math.round(cameraRef.current.k * 100));
           persistCamera(cameraRef.current);
           cameraInitializedRef.current = true;
         } else {
@@ -448,26 +441,35 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
         }
       } else if (previousWidth > 0 && previousHeight > 0 &&
           (previousWidth !== width || previousHeight !== height)) {
-        const current = cameraRef.current;
-        const worldCenterX = (previousWidth / 2 - current.x) / current.k;
-        const worldCenterY = (previousHeight / 2 - current.y) / current.k;
-        cameraRef.current = {
-          ...current,
-          x: width / 2 - worldCenterX * current.k,
-          y: height / 2 - worldCenterY * current.k,
-          viewportWidth: width,
-          viewportHeight: height
-        };
+        cameraRef.current = rebaseGraphCamera(
+          cameraRef.current, previousWidth, previousHeight, width, height, bounds
+        );
+        setZoomPercent(Math.round(cameraRef.current.k * 100));
         persistCamera(cameraRef.current);
       }
       previousWidth = width;
       previousHeight = height;
       drawRef.current();
     };
+    // WebView2 can report several intermediate sizes during Windows snap
+    // layouts. Coalesce them to one canvas measurement per animation frame.
+    const resize = () => {
+      if (resizeFrame !== null) cancelAnimationFrame(resizeFrame);
+      resizeFrame = requestAnimationFrame(() => {
+        resizeFrame = null;
+        resizeNow();
+      });
+    };
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
+    if (canvas.parentElement) observer.observe(canvas.parentElement);
+    window.addEventListener("resize", resize, { passive: true });
     resize();
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", resize);
+      if (resizeFrame !== null) cancelAnimationFrame(resizeFrame);
+    };
   }, []);
 
   const zoomAtRef = useRef(zoomAt);

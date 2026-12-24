@@ -188,3 +188,65 @@ export function relaxKnowledgeGraph(
   }
   return forceSettle(data.nodes, data.edges, positions, pinnedIds, iterations);
 }
+
+
+/** Canvas camera data is stored in screen coordinates plus the viewport size
+ * that gave those coordinates meaning. Keep the world centre stable when the
+ * Windows window changes size, and reduce zoom only when the new viewport would
+ * otherwise crop the graph. */
+export interface GraphViewportCamera {
+  x: number;
+  y: number;
+  k: number;
+  viewportWidth?: number;
+  viewportHeight?: number;
+}
+
+export interface GraphViewportBounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+export function calculateGraphViewportFit(
+  viewportWidth: number,
+  viewportHeight: number,
+  bounds: GraphViewportBounds,
+  padding = 56
+): number {
+  const availableWidth = Math.max(1, viewportWidth - padding * 2);
+  const availableHeight = Math.max(1, viewportHeight - padding * 2);
+  const graphWidth = Math.max(120, bounds.maxX - bounds.minX);
+  const graphHeight = Math.max(120, bounds.maxY - bounds.minY);
+  const proposed = Math.min(availableWidth / graphWidth, availableHeight / graphHeight);
+  return Math.max(.12, Math.min(2.6, Number.isFinite(proposed) ? proposed : .12));
+}
+
+export function rebaseGraphCamera(
+  camera: GraphViewportCamera,
+  previousWidth: number,
+  previousHeight: number,
+  nextWidth: number,
+  nextHeight: number,
+  bounds: GraphViewportBounds,
+  padding = 56
+): GraphViewportCamera {
+  if (![previousWidth, previousHeight, nextWidth, nextHeight].every(value => Number.isFinite(value) && value > 0)) {
+    return { ...camera };
+  }
+  const currentScale = Number.isFinite(camera.k) && camera.k > 0
+    ? Math.max(.12, Math.min(5, camera.k))
+    : 1;
+  const worldCenterX = (previousWidth / 2 - camera.x) / currentScale;
+  const worldCenterY = (previousHeight / 2 - camera.y) / currentScale;
+  const nextScale = Math.min(currentScale, calculateGraphViewportFit(nextWidth, nextHeight, bounds, padding));
+  return {
+    ...camera,
+    x: nextWidth / 2 - worldCenterX * nextScale,
+    y: nextHeight / 2 - worldCenterY * nextScale,
+    k: nextScale,
+    viewportWidth: nextWidth,
+    viewportHeight: nextHeight
+  };
+}

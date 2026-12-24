@@ -33,6 +33,19 @@ pub struct ReadableMirrorSummary {
     pub paused: bool,
 }
 
+/// Ensures the user-browsable Drive structure exists independently of the
+/// revision-history and local-library scan. This lets users find the intended
+/// library layout even when a later sync stage has to stop safely.
+pub fn ensure_readable_folders(
+    session: &DriveSession,
+    library_folder_id: &str,
+) -> Result<(String, String, String), String> {
+    let books = session.ensure_child_folder(library_folder_id, "Books", "readable-books-folder")?;
+    let notes = session.ensure_child_folder(library_folder_id, "Notes", "readable-notes-folder")?;
+    let study_notes = session.ensure_child_folder(library_folder_id, "Study Notes", "readable-study-notes-folder")?;
+    Ok((books, notes, study_notes))
+}
+
 #[derive(Debug)]
 enum MirrorContent {
     Path(PathBuf),
@@ -441,9 +454,8 @@ where
     F: FnMut(DriveSyncProgress),
     P: Fn() -> bool,
 {
-    let books_folder = session.ensure_child_folder(library_folder_id, "Books", "readable-books-folder")?;
-    let notes_folder = session.ensure_child_folder(library_folder_id, "Notes", "readable-notes-folder")?;
-    let study_folder = session.ensure_child_folder(library_folder_id, "Study Notes", "readable-study-notes-folder")?;
+    let (books_folder, notes_folder, study_folder) =
+        ensure_readable_folders(session, library_folder_id)?;
 
     let (books, study_notes) = collect_books(root)?;
     let notes = collect_notes(root)?;

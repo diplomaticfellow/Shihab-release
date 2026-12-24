@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { layoutKnowledgeGraph, relaxKnowledgeGraph } from "../src/utils/graphLayout.ts";
+import { readFileSync } from "node:fs";
+import { calculateGraphViewportFit, layoutKnowledgeGraph, rebaseGraphCamera, relaxKnowledgeGraph } from "../src/utils/graphLayout.ts";
+
+const styles = readFileSync(new URL("../src/styles-polish.css", import.meta.url), "utf8");
 
 const nodes = [
   { id: "pdf:a", type: "pdf", label: "Usul al-Thalatha.pdf" },
@@ -56,4 +59,38 @@ test("local settle keeps the dragged node pinned and retains all graph nodes", (
     assert.ok(Number.isFinite(point.x));
     assert.ok(Number.isFinite(point.y));
   }
+});
+
+test("graph camera rebases to a smaller snap viewport without clipping the graph bounds", () => {
+  const bounds = { minX: -200, minY: -100, maxX: 200, maxY: 100 };
+  const camera = { x: 100, y: 50, k: 1, viewportWidth: 800, viewportHeight: 600 };
+  const next = rebaseGraphCamera(camera, 800, 600, 400, 240, bounds);
+  assert.equal(next.k, calculateGraphViewportFit(400, 240, bounds));
+  assert.ok(next.k < camera.k);
+  const oldCenter = { x: (400 - camera.x) / camera.k, y: (300 - camera.y) / camera.k };
+  const newCenter = { x: (200 - next.x) / next.k, y: (120 - next.y) / next.k };
+  assert.ok(Math.abs(oldCenter.x - newCenter.x) < 1e-9);
+  assert.ok(Math.abs(oldCenter.y - newCenter.y) < 1e-9);
+  assert.equal(next.viewportWidth, 400);
+  assert.equal(next.viewportHeight, 240);
+});
+
+test("graph camera does not change user zoom when the viewport grows", () => {
+  const bounds = { minX: -100, minY: -80, maxX: 100, maxY: 80 };
+  const camera = { x: 30, y: -15, k: .5 };
+  const next = rebaseGraphCamera(camera, 400, 240, 1200, 900, bounds);
+  assert.equal(next.k, .5);
+  assert.equal(next.viewportWidth, 1200);
+  assert.equal(next.viewportHeight, 900);
+});
+
+test("graph page and canvas retain bottom breathing room and remain scrollable at snapped sizes", () => {
+  const page = styles.match(/\.knowledge-page\.knowledge-page-graph\s*\{([^}]*)\}/s);
+  assert.ok(page);
+  assert.match(page[1], /overflow-y:\s*auto/);
+  assert.match(page[1], /padding-bottom:\s*max\(88px/);
+  const canvas = styles.match(/\.knowledge-page-graph\s+\.knowledge-graph-canvas\s*\{([^}]*)\}/s);
+  assert.ok(canvas);
+  assert.match(canvas[1], /height:\s*clamp\(/);
+  assert.match(canvas[1], /flex:\s*0\s+0\s+auto/);
 });

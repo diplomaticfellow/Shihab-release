@@ -1306,3 +1306,157 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .knowledge-graph-canvas { min-height: 340px; }
   .knowledge-graph-settings { max-height: none; }
 }
+
+
+/* Snap-layout safe standalone notes. The toolbar is one horizontally scrollable
+   strip; the editor and Save row participate in normal document flow at narrow
+   sizes so a short WebView2 viewport grows/scrolls instead of collapsing. */
+.knowledge-notes-layout > .knowledge-note-editor.knowledge-note-editor-active {
+  box-sizing: border-box;
+  height: auto;
+  max-height: none;
+  min-height: 0;
+  overflow: visible;
+}
+.knowledge-note-editor-active .knowledge-standalone-editor {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+  flex: 0 0 auto;
+  flex-direction: column;
+}
+.knowledge-note-editor-active .knowledge-standalone-editor > .rich-editor-toolbar {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 38px;
+  max-height: 46px;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  white-space: nowrap;
+}
+.knowledge-note-editor-active .knowledge-standalone-editor > .rich-editor-toolbar > * {
+  flex: 0 0 auto;
+}
+.knowledge-note-editor-active .knowledge-standalone-editor > .rich-editor-content-host {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  flex: 0 0 auto;
+  flex-direction: column;
+  overflow: visible;
+}
+.knowledge-note-editor-active .knowledge-standalone-editor .rich-editor-content {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 120px;
+  height: clamp(120px, 28dvh, 320px);
+  max-height: none;
+  flex: 0 0 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.knowledge-note-editor-active .knowledge-note-editor-actions {
+  position: static;
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  margin-top: 12px;
+}
+.knowledge-note-editor-active .knowledge-note-editor-actions > span {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.knowledge-note-editor-active .knowledge-note-editor-actions > .primary-button {
+  width: 100%;
+  min-height: 40px;
+  flex: 0 0 auto;
+}
+
+@media (max-height: 720px) {
+  .knowledge-note-editor-active .knowledge-standalone-editor .rich-editor-content {
+    height: clamp(120px, 28dvh, 220px);
+    min-height: 120px;
+  }
+}
+
+/* The graph page itself scrolls; its graph panel/canvas must not flex-shrink
+   below their measured size during rapid WebView2 resize and snap transitions. */
+.knowledge-page.knowledge-page-graph {
+  box-sizing: border-box;
+  min-height: 0;
+  height: 100%;
+  overflow-x: clip;
+  overflow-y: auto;
+  padding-bottom: max(88px, calc(48px + env(safe-area-inset-bottom))) !important;
+}
+.knowledge-page-graph > .knowledge-graph-panel {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  flex: 0 0 auto;
+  padding-bottom: clamp(24px, 4vh, 44px);
+  margin-bottom: clamp(24px, 3vh, 38px);
+}
+.knowledge-page-graph .knowledge-graph-layout {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  flex: 0 0 auto;
+}
+.knowledge-page-graph .knowledge-graph-canvas {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  height: clamp(220px, calc(100dvh - 310px), 680px);
+  min-height: 220px;
+  flex: 0 0 auto;
+}
+@container shihab-knowledge (max-width: 1400px) {
+  .knowledge-notes-layout > .knowledge-note-editor.knowledge-note-editor-active {
+    height: auto;
+    max-height: none;
+    min-height: 0;
+    overflow: visible;
+  }
+  .knowledge-page-graph .knowledge-graph-canvas {
+    height: clamp(220px, calc(100dvh - 300px), 580px);
+    min-height: 220px;
+  }
+}
+@container shihab-knowledge (max-width: 720px) {
+  .knowledge-page-graph .knowledge-graph-canvas {
+    height: clamp(200px, calc(100dvh - 330px), 440px);
+    min-height: 200px;
+  }
+}
+@media (max-height: 720px) {
+  .knowledge-page-graph .knowledge-graph-canvas {
+    height: clamp(200px, calc(100dvh - 220px), 380px);
+    min-height: 200px;
+  }
+}

@@ -19,6 +19,7 @@ test("active standalone notes keep the Save row inside a bounded panel", () => {
   assert.match(editor[1], /flex-direction:\s*column/);
 
   assert.match(richTextEditor, /<EditorContent editor=\{editor\} className="rich-editor-content-host"\/>/);
+  assert.match(richTextEditor, /onMouseDown=\{event => event\.preventDefault\(\)\}/);
   const host = styles.match(/\.knowledge-note-editor-active\s+\.knowledge-standalone-editor\s*>\s*\.rich-editor-content-host\s*\{([^}]*)\}/s);
   assert.ok(host, "Tiptap EditorContent host is a flex column");
   assert.match(host[1], /display:\s*flex/);
