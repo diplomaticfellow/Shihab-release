@@ -28,7 +28,7 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 ## Engineering and release
 
 - [x] Tauri 2 desktop wrapper and native local library persistence.
-- [x] Preserve original PDFs and automatically create separate image-based reading copies during import.
+- [x] Preserve original PDFs; create an image-based compatibility reading copy only when the range-based reader cannot open the original.
 - [x] Range-based PDF opening and virtualized long-document reader.
 - [x] Multi-file PDF selection and sequential bounded import.
 - [x] Native PDF upload now uses raw binary IPC rather than JSON number arrays.
