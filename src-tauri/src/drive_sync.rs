@@ -247,10 +247,57 @@ fn save_state(root: &Path, state: &DeviceSyncState) -> Result<(), String> {
     Ok(())
 }
 
+fn is_link_or_reparse_point(metadata: &fs::Metadata) -> bool {
+    let is_link = metadata.file_type().is_symlink();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        is_link || metadata.file_attributes() & 0x400 != 0
+    }
+    #[cfg(not(windows))]
+    {
+        is_link
+    }
+}
+
 fn is_regular_file_without_following_symlinks(path: &Path) -> bool {
     fs::symlink_metadata(path)
-        .map(|metadata| metadata.file_type().is_file())
+        .map(|metadata| metadata.file_type().is_file() && !is_link_or_reparse_point(&metadata))
         .unwrap_or(false)
+}
+
+fn safe_library_path(root: &Path, relative: &str) -> Result<PathBuf, String> {
+    crate::sync_engine::validate_relative_path(relative)?;
+    let mut result = root.to_path_buf();
+    let components: Vec<_> = relative.split('/').collect();
+
+    for (index, component) in components.iter().enumerate() {
+        result.push(component);
+        match fs::symlink_metadata(&result) {
+            Ok(metadata) => {
+                if is_link_or_reparse_point(&metadata) {
+                    return Err(format!(
+                        "Drive sync stopped because {relative} passes through a symbolic link or Windows reparse point. No external path was changed."
+                    ));
+                }
+                let is_last = index + 1 == components.len();
+                if (!is_last && !metadata.is_dir()) || (is_last && !metadata.is_file()) {
+                    return Err(format!(
+                        "Drive sync found an unexpected filesystem entry at {}. No file was changed.",
+                        result.display()
+                    ));
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                // No later component can exist below a missing component.
+                break;
+            }
+            Err(error) => {
+                return Err(format!("Could not verify the local Drive path {relative}: {error}"));
+            }
+        }
+    }
+    Ok(result)
 }
 
 fn is_syncable_library_path(relative: &str) -> bool {
@@ -757,6 +804,11 @@ fn preserve_remote_conflict(
     let sha256 = event.sha256.as_deref()
         .ok_or_else(|| "A conflict revision is missing its checksum.".to_string())?;
     let destination = conflict_copy_path(root, &event.relative_path, &event.revision_id);
+    let relative_destination = destination.strip_prefix(root)
+        .map_err(|_| "Invalid Shihab conflict destination.".to_string())?
+        .to_string_lossy()
+        .replace('\\', "/");
+    let destination = safe_library_path(root, &relative_destination)?;
     if !destination.exists() {
         session.download_verified(object_id, &destination, sha256, None)?;
     } else if sha256_path(&destination)? != sha256 {
@@ -872,7 +924,7 @@ where
             break;
         }
         crate::sync_engine::validate_relative_path(&relative_path)?;
-        let local_path = root.join(PathBuf::from(&relative_path));
+        let local_path = safe_library_path(root, &relative_path)?;
         // Refresh the tiny deletion journal at each path boundary. A delete
         // issued during the scan must override the earlier local-file snapshot.
         {
@@ -1330,6 +1382,31 @@ mod tests {
         assert!(!files.contains_key(PENDING_DELETIONS_FILE));
         assert!(!files.contains_key(".env"));
         assert!(!files.contains_key("documents/book/original.uploading"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn safe_library_path_rejects_symlinked_directories_and_files() {
+        use std::os::unix::fs::symlink;
+
+        let directory = tempdir().unwrap();
+        let root = directory.path();
+        let outside = tempdir().unwrap();
+        fs::write(outside.path().join("private.pdf"), b"private").unwrap();
+
+        symlink(outside.path(), root.join("linked-folder")).unwrap();
+        assert!(safe_library_path(root, "linked-folder/private.pdf").is_err());
+
+        let book = root.join("documents/book");
+        fs::create_dir_all(&book).unwrap();
+        symlink(outside.path().join("private.pdf"), book.join("original.pdf")).unwrap();
+        assert!(safe_library_path(root, "documents/book/original.pdf").is_err());
+
+        fs::create_dir_all(root.join("Conflicts")).unwrap();
+        symlink(outside.path(), root.join("Conflicts/external")).unwrap();
+        assert!(safe_library_path(root, "Conflicts/external/private.pdf").is_err());
+
+        assert!(safe_library_path(root, "documents/book/document.json").is_ok() == false);
     }
 
     #[cfg(unix)]
