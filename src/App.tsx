@@ -2670,12 +2670,13 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           try { await inFlightSync; }
           catch (syncError) { console.warn("A previous Drive sync failed before close; retrying the final pass.", syncError); }
         }
+        const hasPendingLocalChanges = autoDriveSyncQueuedRef.current;
         if (autoDriveSyncTimerRef.current !== null) {
           window.clearTimeout(autoDriveSyncTimerRef.current);
           autoDriveSyncTimerRef.current = null;
         }
         autoDriveSyncQueuedRef.current = false;
-        if (driveSyncEnabled && navigator.onLine) {
+        if (driveSyncEnabled && hasPendingLocalChanges && navigator.onLine) {
           try {
             await setNativeDriveSyncPaused(false);
             await runNativeDriveSync();
@@ -3780,7 +3781,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                 <span className="library-storage-status">{!nativeStorageSettings?.driveConfigured ? t("notAvailable") : nativeStorageSettings.driveConnected ? t("driveConnectedLabel") : t("driveNotConnected")}</span>
               </div>
               <p>{t("driveSetupDescription")}</p>
-              {nativeStorageSettings?.driveConnected && <p className="settings-privacy-note">{t("driveAutoSyncDescription")}</p>}
+              {nativeStorageSettings?.driveConnected && (nativeStorageSettings.mode === "drive" || startupConfig.driveSyncEnabled) && <p className="settings-privacy-note">{t("driveAutoSyncDescription")}</p>}
               {nativeStorageSettings?.driveConnected && (
                 <div className="settings-drive-account">
                   <span>{t("driveAccountMetadata")}</span>

@@ -52,5 +52,6 @@ test("closing Shihab flushes local writes and attempts a final Drive sync when e
   assert.ok(closeHandler.includes("storage.driveConnected"));
   assert.ok(closeHandler.includes("startupConfigRef.current.driveSyncEnabled"));
   assert.ok(closeHandler.includes("await runNativeDriveSync()"));
+  assert.ok(closeHandler.includes("driveSyncEnabled && hasPendingLocalChanges && navigator.onLine"));
   assert.ok(closeHandler.indexOf("await flushNativeLibraryWrites()") < closeHandler.indexOf("await runNativeDriveSync()"));
 });
