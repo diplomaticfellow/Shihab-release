@@ -1647,7 +1647,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
-@container shihab-knowledge (max-width: 1400px) {
+@container shihab-knowledge (max-width: 1400.1px) {
   .knowledge-notes-layout > .knowledge-notes-sidebar {
     max-height: min(390px, 48dvh) !important;
     min-height: 0;
