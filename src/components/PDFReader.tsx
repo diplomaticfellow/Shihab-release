@@ -21,8 +21,13 @@ import { AppDialog, type AppDialogConfig } from "./AppDialog";
 import { plainTextToRichHtml, richHtmlToPlainText } from "./knowledgeMarks";
 import type { KnowledgeBacklink, PDFReferenceOption, PinReferenceOption, TagSummary } from "../utils/knowledge";
 import type { NoteReferenceOption } from "../utils/standaloneNotes";
+import {
+  DEFAULT_READER_SHORTCUTS, findReaderToolForShortcut, loadReaderShortcuts,
+  normalizeShortcutEvent, READER_TOOL_IDS, saveReaderShortcuts,
+  validateReaderShortcut, type ReaderToolId, type ReaderShortcutMap
+} from "../utils/readerShortcuts";
 
-type MarkTool = "select" | "highlight" | "underline" | "bracket" | "area" | PDFMarkSymbol | "text";
+type MarkTool = ReaderToolId;
 type NewPDFMark = Omit<PDFMark, "id" | "createdAt" | "updatedAt">;
 type Handle = "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw";
 type Interaction = { id: string; mode: "move" | "resize"; handle?: Handle; start: { x: number; y: number }; initial: PDFMark };
@@ -37,28 +42,6 @@ interface ZoomAnchor {
   currentX: number;
   currentY: number;
 }
-const TOOL_SHORTCUTS: Record<MarkTool, string> = {
-  select: "V", highlight: "H", underline: "U", bracket: "B",
-  tick: "Shift+1", square: "Shift+2", arrow: "Shift+3",
-  "optional-arrow": "Shift+4", star: "Shift+5", memorise: "Shift+6",
-  text: "T", area: "A"
-};
-const TOOL_BY_KEY: Record<string, MarkTool> = {
-  v: "select", h: "highlight", u: "underline", b: "bracket", t: "text", a: "area"
-};
-const TOOL_BY_SHIFTED_DIGIT: Record<string, MarkTool> = {
-  Digit1: "tick", Digit2: "square", Digit3: "arrow",
-  Digit4: "optional-arrow", Digit5: "star", Digit6: "memorise"
-};
-const SHORTCUT_REFERENCE = [
-  ["V", "Select / move annotations"], ["H", "Highlight"], ["U", "Underline"],
-  ["B", "Bracket"], ["T", "Text annotation"], ["A", "Area marker"],
-  ["Shift + 1", "Must revise"], ["Shift + 2", "Important"],
-  ["Shift + 3", "Read passage"], ["Shift + 4", "Optional"],
-  ["Shift + 5", "Stars"], ["Shift + 6", "Memorise"],
-  ["Delete / Backspace", "Delete selected annotation"], ["Esc", "Exit current tool / deselect"]
-] as const;
-
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || !!target.closest(
@@ -664,6 +647,9 @@ export function PDFReader({
   const [revisionFilter, setRevisionFilter] = useState<RevisionFilter>("tick");
   const [exporting, setExporting] = useState(false);
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
+  const [shortcutBindings, setShortcutBindings] = useState<ReaderShortcutMap>(() => loadReaderShortcuts());
+  const [recordingShortcutAction, setRecordingShortcutAction] = useState<MarkTool | null>(null);
+  const [shortcutValidationMessage, setShortcutValidationMessage] = useState("");
   const editHistoryRef = useRef(createPDFEditHistory<StudyPin, PDFMark>());
   const [historyAvailability, setHistoryAvailability] = useState({ canUndo: false, canRedo: false });
   const refreshHistoryAvailability = useCallback(() => {
@@ -938,6 +924,8 @@ export function PDFReader({
     if (nextPage !== pageNumber) onPageChange(nextPage);
   };
 
+  useEffect(() => { saveReaderShortcuts(shortcutBindings); }, [shortcutBindings]);
+
   const chooseTool = (tool: MarkTool) => {
     setActiveTool(tool);
     setSelectedMarkId(null);
@@ -946,7 +934,29 @@ export function PDFReader({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat || event.altKey) return;
+      if (event.repeat) return;
+
+      if (recordingShortcutAction) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          setRecordingShortcutAction(null);
+          setShortcutValidationMessage("");
+          return;
+        }
+        const shortcut = normalizeShortcutEvent(event);
+        if (!shortcut) return;
+        event.preventDefault();
+        const validation = validateReaderShortcut(shortcut, shortcutBindings, recordingShortcutAction);
+        if (validation) {
+          setShortcutValidationMessage(validation);
+          return;
+        }
+        setShortcutBindings(current => ({ ...current, [recordingShortcutAction]: shortcut }));
+        setRecordingShortcutAction(null);
+        setShortcutValidationMessage("");
+        return;
+      }
+
       const editable = isEditableTarget(event.target);
       if ((event.ctrlKey || event.metaKey) && !editable) {
         const key = event.key.toLowerCase();
@@ -962,7 +972,7 @@ export function PDFReader({
           return;
         }
       }
-      if (editable || event.ctrlKey || event.metaKey) return;
+      if (editable) return;
 
       if (event.key === "Delete" || event.key === "Backspace") {
         if (!selectedMarkId || !marks.some(mark => mark.id === selectedMarkId)) return;
@@ -983,16 +993,16 @@ export function PDFReader({
         return;
       }
 
-      const tool = event.shiftKey
-        ? TOOL_BY_SHIFTED_DIGIT[event.code]
-        : TOOL_BY_KEY[event.key.toLowerCase()];
+      const shortcut = normalizeShortcutEvent(event);
+      const tool = findReaderToolForShortcut(shortcut, shortcutBindings);
       if (!tool) return;
       event.preventDefault();
       chooseTool(tool);
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeTool, isAddingPin, marks, onDeleteMark, onToggleAddPin, selectedMarkId, showShortcutHelp, undoEdit, redoEdit]);
+  }, [activeTool, isAddingPin, marks, onDeleteMark, onToggleAddPin, recordingShortcutAction,
+    selectedMarkId, showShortcutHelp, shortcutBindings, undoEdit, redoEdit]);
 
   const pageMarks = marks.filter(mark => mark.page === pageNumber);
   const selectedMark = marks.find(mark => mark.id === selectedMarkId) ?? null;
@@ -1124,7 +1134,7 @@ export function PDFReader({
             const label = t(MARK_TOOL_TRANSLATION_KEYS[tool.id]);
             const description = tool.id === "area" ? t("outlineArea") : label;
             return (
-              <button key={tool.id} type="button" title={description + " · " + TOOL_SHORTCUTS[tool.id]} aria-label={label + " (" + TOOL_SHORTCUTS[tool.id] + ")"}
+              <button key={tool.id} type="button" title={description + " · " + shortcutBindings[tool.id]} aria-label={label + " (" + shortcutBindings[tool.id] + ")" }
                 className={activeTool === tool.id ? "annotation-tool active" : "annotation-tool"}
                 onClick={() => chooseTool(tool.id)}>{tool.icon}<span>{label}</span></button>
             );
@@ -1192,9 +1202,27 @@ export function PDFReader({
 
       {showShortcutHelp && (
         <div className="reader-shortcut-panel" role="region" aria-label={t("readerShortcutsAria")}>
-          {SHORTCUT_REFERENCE.map(([key, description]) => (
-            <div className="reader-shortcut-item" key={key}><kbd>{key}</kbd><span>{description}</span></div>
-          ))}
+          <div className="reader-shortcut-panel-heading">
+            <strong>PDF tool shortcuts</strong>
+            <button type="button" className="quiet-button" onClick={() => {
+              setShortcutBindings({ ...DEFAULT_READER_SHORTCUTS });
+              setRecordingShortcutAction(null);
+              setShortcutValidationMessage("");
+            }}>Restore defaults</button>
+          </div>
+          {READER_TOOL_IDS.map(id => {
+            const label = t(MARK_TOOL_TRANSLATION_KEYS[id]);
+            return <div className="reader-shortcut-item" key={id}>
+              <span>{label}</span>
+              <kbd>{shortcutBindings[id]}</kbd>
+              <button type="button" className={recordingShortcutAction === id ? "quiet-button active" : "quiet-button"}
+                onClick={() => { setRecordingShortcutAction(id); setShortcutValidationMessage("Press the new key combination. Press Escape to cancel."); }}>
+                {recordingShortcutAction === id ? "Press keys…" : "Change"}
+              </button>
+            </div>;
+          })}
+          <p className="reader-shortcut-note">Shortcuts work while the PDF reader is focused, not while you are typing in a note or text field. Ctrl+Z and Ctrl+Y remain reserved for undo and redo.</p>
+          {shortcutValidationMessage && <p className="reader-shortcut-note" role="status">{shortcutValidationMessage}</p>}
         </div>
       )}
 

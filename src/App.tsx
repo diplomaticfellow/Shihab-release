@@ -17,6 +17,7 @@ import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searc
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
 import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, exportNativeOriginalPdf, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection, renameNativeDocument, isNativeReadingCopyCurrent } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
+import { LOCAL_LIBRARY_CHANGED_EVENT } from "./utils/libraryChangeEvents";
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import { AppDialog, type AppDialogConfig } from "./components/AppDialog";
@@ -295,6 +296,10 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [driveSyncSummary, setDriveSyncSummary] = useState<NativeDriveSyncSummary | null>(null);
   const [driveSyncStatus, setDriveSyncStatus] = useState<NativeDriveSyncStatus | null>(null);
   const initialDriveSyncStarted = useRef(false);
+  const autoDriveSyncTimerRef = useRef<number | null>(null);
+  const autoDriveSyncInFlightRef = useRef(false);
+  const autoDriveSyncQueuedRef = useRef(false);
+  const [autoDriveSyncPending, setAutoDriveSyncPending] = useState(false);
   const currentDriveConflicts = driveSyncStatus?.conflicts ?? driveSyncSummary?.conflicts ?? [];
   const driveProgressPercent = driveSyncProgress && driveSyncProgress.totalFiles > 0
     ? Math.min(100, Math.round((
@@ -501,16 +506,17 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     // An active manual or onboarding sync owns the pause flag. Never let
     // unrelated view state (selected PDF/note, tab, or open settings) pause
     // the native upload loop after its remote folders have been created.
+    const driveSyncEnabled = Boolean(nativeStorageSettings?.driveConnected && (
+      nativeStorageSettings.mode === "drive" || startupConfig.driveSyncEnabled
+    ));
     const pause = !driveSyncRunning && (
-      !ready || !libraryRoot || uploading || backupBusy || choosingLibrary
-      || driveBusy || settingsOpen
-      || mode !== "library" || Boolean(selectedSource) || Boolean(selectedNoteId)
-      || folderDialog !== null || pdfRenameDialog !== null
+      !ready || !libraryRoot || !driveSyncEnabled || uploading || backupBusy || choosingLibrary
+      || driveBusy || folderDialog !== null || pdfRenameDialog !== null
     );
     void setNativeDriveSyncPaused(pause).catch(error => {
       console.warn("Could not update background Drive sync scheduling.", error);
     });
-  }, [backupBusy, choosingLibrary, driveBusy, driveSyncRunning, folderDialog, libraryRoot, mode, ready, selectedSource, selectedNoteId, settingsOpen, uploading, pdfRenameDialog]);
+  }, [backupBusy, choosingLibrary, driveBusy, driveSyncRunning, folderDialog, libraryRoot, ready, nativeStorageSettings?.driveConnected, nativeStorageSettings?.mode, startupConfig.driveSyncEnabled, uploading, pdfRenameDialog]);
 
   // All three-dot menus share one portal, one active state and one dismissal
   // policy. Pointer-down inside a trigger is allowed through so its click can
@@ -701,6 +707,142 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     ];
     if (metadataWarnings.length) setUploadStatus(metadataWarnings.join(" "));
   };
+
+  const runAutomaticDriveSync = useCallback(async () => {
+    const enabled = Boolean(nativeStorageSettings?.driveConnected && (
+      nativeStorageSettings.mode === "drive" || startupConfig.driveSyncEnabled
+    ));
+    if (!isNativeDesktop() || !ready || !libraryRoot || !enabled) {
+      autoDriveSyncQueuedRef.current = false;
+      setAutoDriveSyncPending(false);
+      return;
+    }
+    // Let the one-time opt-in sync establish the first remote revision lineage.
+    if (startupConfig.driveSyncEnabled && nativeStorageSettings.mode !== "drive" && !initialDriveSyncStarted.current) {
+      autoDriveSyncQueuedRef.current = true;
+      return;
+    }
+    if (autoDriveSyncInFlightRef.current) {
+      autoDriveSyncQueuedRef.current = true;
+      return;
+    }
+    if (driveBusy || driveSyncRunning || uploading || backupBusy || choosingLibrary) {
+      autoDriveSyncQueuedRef.current = true;
+      if (autoDriveSyncTimerRef.current !== null) window.clearTimeout(autoDriveSyncTimerRef.current);
+      autoDriveSyncTimerRef.current = window.setTimeout(() => {
+        autoDriveSyncTimerRef.current = null;
+        void runAutomaticDriveSync();
+      }, 3500);
+      return;
+    }
+    if (!navigator.onLine) {
+      autoDriveSyncQueuedRef.current = true;
+      setAutoDriveSyncPending(true);
+      return;
+    }
+
+    autoDriveSyncInFlightRef.current = true;
+    autoDriveSyncQueuedRef.current = false;
+    setAutoDriveSyncPending(false);
+    setDriveSyncRunning(true);
+    setDriveSyncProgress(null);
+    setDriveError("");
+    let retryDelayMs = 1800;
+    try {
+      await setNativeDriveSyncPaused(false);
+      await flushNativeLibraryWrites();
+      const summary = await syncNativeGoogleDrive();
+      setDriveSyncSummary(summary);
+      setNativeStorageSettings(await getNativeStorageSettings());
+      setDriveSyncStatus(await getNativeDriveSyncStatus());
+      if (!summary.paused) await refreshDriveLibraryInView();
+      if (summary.conflicts.length) {
+        setDriveError("Some Drive changes need your attention. Review the conflicts in Settings before continuing.");
+      }
+    } catch (error) {
+      setDriveError(error instanceof Error ? error.message : String(error));
+      autoDriveSyncQueuedRef.current = true;
+      retryDelayMs = 30000;
+    } finally {
+      autoDriveSyncInFlightRef.current = false;
+      setDriveSyncRunning(false);
+      if (autoDriveSyncQueuedRef.current && navigator.onLine) {
+        if (autoDriveSyncTimerRef.current !== null) window.clearTimeout(autoDriveSyncTimerRef.current);
+        autoDriveSyncTimerRef.current = window.setTimeout(() => {
+          autoDriveSyncTimerRef.current = null;
+          void runAutomaticDriveSync();
+        }, retryDelayMs);
+      } else if (autoDriveSyncQueuedRef.current) {
+        setAutoDriveSyncPending(true);
+      }
+    }
+  }, [
+    backupBusy, choosingLibrary, driveBusy, driveSyncRunning, libraryRoot,
+    nativeStorageSettings?.driveConnected, nativeStorageSettings?.mode,
+    ready, startupConfig.driveSyncEnabled, uploading
+  ]);
+
+  const queueAutomaticDriveSync = useCallback((delayMs = 1800) => {
+    const enabled = Boolean(nativeStorageSettings?.driveConnected && (
+      nativeStorageSettings.mode === "drive" || startupConfig.driveSyncEnabled
+    ));
+    if (!isNativeDesktop() || !ready || !libraryRoot || !enabled) return;
+    autoDriveSyncQueuedRef.current = true;
+    setAutoDriveSyncPending(true);
+    if (autoDriveSyncTimerRef.current !== null) window.clearTimeout(autoDriveSyncTimerRef.current);
+    autoDriveSyncTimerRef.current = window.setTimeout(() => {
+      autoDriveSyncTimerRef.current = null;
+      void runAutomaticDriveSync();
+    }, delayMs);
+  }, [
+    libraryRoot, nativeStorageSettings?.driveConnected, nativeStorageSettings?.mode,
+    ready, runAutomaticDriveSync, startupConfig.driveSyncEnabled
+  ]);
+
+  // Every successful local library write emits one event. Batch rapid PDF
+  // annotation and note edits, but upload automatically without requiring the
+  // student to remember an end-of-day manual sync.
+  useEffect(() => {
+    if (!isNativeDesktop()) return;
+    const handleLibraryChanged = () => queueAutomaticDriveSync(1600);
+    window.addEventListener(LOCAL_LIBRARY_CHANGED_EVENT, handleLibraryChanged);
+    return () => {
+      window.removeEventListener(LOCAL_LIBRARY_CHANGED_EVENT, handleLibraryChanged);
+      if (autoDriveSyncTimerRef.current !== null) window.clearTimeout(autoDriveSyncTimerRef.current);
+    };
+  }, [queueAutomaticDriveSync]);
+
+  // Pull remote changes on startup, reconnect and when the user returns to the
+  // application. A low-frequency foreground check also catches edits from a
+  // second computer while this one remains open.
+  useEffect(() => {
+    if (
+      !isNativeDesktop() || !ready || !libraryRoot ||
+      !nativeStorageSettings?.driveConnected ||
+      (nativeStorageSettings.mode !== "drive" && !startupConfig.driveSyncEnabled) ||
+      (startupConfig.driveSyncEnabled && nativeStorageSettings.mode !== "drive")
+    ) return;
+    queueAutomaticDriveSync(900);
+    const handleOnline = () => queueAutomaticDriveSync(500);
+    const handleFocus = () => {
+      if (document.visibilityState === "visible") queueAutomaticDriveSync(500);
+    };
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleFocus);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") queueAutomaticDriveSync(250);
+    }, 120000);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleFocus);
+      window.clearInterval(interval);
+    };
+  }, [
+    libraryRoot, nativeStorageSettings?.driveConnected, nativeStorageSettings?.mode,
+    queueAutomaticDriveSync, ready, startupConfig.driveSyncEnabled
+  ]);
 
   // Start an onboarding opt-in only after local hydration; ordinary local
   // startup never waits on Google Drive.
@@ -3441,6 +3583,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                   </button>
                 </div>
               )}
+              {autoDriveSyncPending && nativeStorageSettings?.mode === "drive" && !driveSyncRunning && <p className="settings-privacy-note" role="status">Changes are saved locally and waiting to sync with Google Drive.</p>}
               {driveError && <p className="settings-drive-error" role="alert">{driveError}</p>}
               {driveSyncRunning && driveSyncProgress && (
                 <div className="drive-sync-progress" role="status" aria-live="polite">

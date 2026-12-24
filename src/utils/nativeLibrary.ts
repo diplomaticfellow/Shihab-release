@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { PDFRangeSource } from "./pdfRangeSource";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { notifyLocalLibraryChanged } from "./libraryChangeEvents";
 
 export interface NativeLibraryDocument {
   id: string;
@@ -153,11 +154,14 @@ export function listNativeDocuments(): Promise<NativeLibraryDocument[]> {
 }
 
 export function renameNativeDocument(id: string, name: string): Promise<NativeLibraryDocument> {
-  return invoke<NativeLibraryDocument>("rename_library_document", { id, name });
+  return invoke<NativeLibraryDocument>("rename_library_document", { id, name }).then(document => {
+    notifyLocalLibraryChanged();
+    return document;
+  });
 }
 
 export function deleteNativeDocument(id: string): Promise<void> {
-  return invoke<void>("delete_library_document", { id });
+  return invoke<void>("delete_library_document", { id }).then(() => notifyLocalLibraryChanged());
 }
 
 export function isNativeReadingCopyCurrent(id: string): Promise<boolean> {
@@ -225,6 +229,7 @@ export async function saveNativeDocument(
         (error instanceof Error ? error.message : String(error)));
     }
   }
+  notifyLocalLibraryChanged();
   return saved;
 }
 
@@ -303,6 +308,7 @@ export async function replaceNativeReadingCopy(id: string, readingCopy: Blob): P
       id,
       expectedLength: readingCopy.size
     });
+    notifyLocalLibraryChanged();
   } catch (error) {
     await invoke<void>("cancel_library_pdf_upload", { id, kind: "reading" }).catch(() => undefined);
     throw error;
@@ -327,7 +333,7 @@ export function saveNativeStudyData(
     pins,
     marks,
     nextPinNumber
-  }));
+  })).then(() => notifyLocalLibraryChanged());
   pendingStudyWrites.set(id, next);
   void next.finally(() => {
     if (pendingStudyWrites.get(id) === next) pendingStudyWrites.delete(id);
@@ -383,7 +389,7 @@ const pendingNotesWrite = { current: Promise.resolve() as Promise<void> };
 export function saveNativeNotes(notes: unknown[]): Promise<void> {
   const next = pendingNotesWrite.current.catch(() => undefined).then(() =>
     invoke<void>("save_library_notes", { notes })
-  );
+  ).then(() => notifyLocalLibraryChanged());
   pendingNotesWrite.current = next;
   return next;
 }
@@ -402,17 +408,27 @@ export async function writeNativeMarkdownExport(fileName: string, content: strin
 
 export type NativeFolderKind = "pdf" | "note";
 
+const folderSnapshots = new Map<NativeFolderKind, string>();
+
 export function loadNativeFolderCollection(kind: NativeFolderKind): Promise<unknown> {
-  return invoke<unknown>("load_library_folder_state", { kind });
+  return invoke<unknown>("load_library_folder_state", { kind }).then(state => {
+    folderSnapshots.set(kind, JSON.stringify(state));
+    return state;
+  });
 }
 
 const pendingFolderWrites = new Map<NativeFolderKind, Promise<void>>();
 
 export function saveNativeFolderCollection(kind: NativeFolderKind, state: unknown): Promise<void> {
+  const snapshot = JSON.stringify(state);
+  const changed = folderSnapshots.get(kind) !== snapshot;
   const previous = pendingFolderWrites.get(kind) ?? Promise.resolve();
   const next = previous.catch(() => undefined).then(() =>
     invoke<void>("save_library_folder_state", { kind, state })
-  );
+  ).then(() => {
+    folderSnapshots.set(kind, snapshot);
+    if (changed) notifyLocalLibraryChanged();
+  });
   pendingFolderWrites.set(kind, next);
   void next.finally(() => {
     if (pendingFolderWrites.get(kind) === next) pendingFolderWrites.delete(kind);

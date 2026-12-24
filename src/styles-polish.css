@@ -1666,3 +1666,37 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     max-height: min(108px, 15dvh);
   }
 }
+
+
+/* Customisable PDF reader shortcuts. Keep every action visible in the
+   shortcut panel even at narrow window sizes. */
+.reader-shortcut-panel {
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  align-items: center;
+}
+.reader-shortcut-panel-heading {
+  display: flex;
+  grid-column: 1 / -1;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--shihab-text-primary);
+}
+.reader-shortcut-item > span {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.reader-shortcut-item > .quiet-button {
+  min-height: 27px;
+  flex: 0 0 auto;
+  padding: 0 8px;
+  font-size: 9px;
+}
+.reader-shortcut-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--shihab-text-secondary);
+  font-size: 10px;
+  line-height: 1.5;
+}
