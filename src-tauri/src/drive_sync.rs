@@ -1413,7 +1413,8 @@ mod tests {
         symlink(outside.path(), root.join("Conflicts/external")).unwrap();
         assert!(safe_library_path(root, "Conflicts/external/private.pdf").is_err());
 
-        assert!(safe_library_path(root, "documents/book/document.json").is_ok() == false);
+        fs::write(book.join("document.json"), b"{}").unwrap();
+        assert!(safe_library_path(root, "documents/book/document.json").is_ok());
     }
 
     #[cfg(unix)]
