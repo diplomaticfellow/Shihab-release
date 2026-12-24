@@ -1,15 +1,25 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { graphNodeLabelOpacity, shouldShowGraphNodeLabels } from "../src/utils/graphLayout.ts";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
 
-test("large knowledge graphs hide overview labels and reveal them as the user zooms in", async () => {
+test("non-folder labels stay hidden at fit/normal zoom and reveal only at close zoom", async () => {
+  assert.equal(shouldShowGraphNodeLabels(.75, false), false);
+  assert.equal(shouldShowGraphNodeLabels(1, false), false);
+  assert.equal(shouldShowGraphNodeLabels(1.31, false), false);
+  assert.equal(shouldShowGraphNodeLabels(1.32, false), true);
+  assert.ok(graphNodeLabelOpacity(1.32, true) > 0);
+  assert.equal(graphNodeLabelOpacity(1.8, true), 1);
   const graph = await read("src/components/KnowledgeGraph.tsx");
-  assert.ok(graph.includes("const denseGraph = visibleNodes.length > 320"));
-  assert.ok(graph.includes("clamp((relativeZoom - 1.25) / .65, 0, 1)"));
-  assert.ok(graph.includes("isHovered ? 1"));
-  assert.ok(graph.includes('isKnowledgeFolderNode(node) || node.type === "pdf"'));
+  assert.ok(graph.includes("const nodeLabelAlpha = isKnowledgeFolderNode(node) ? 1 : nonFolderLabelAlpha"));
+});
+
+test("node label hysteresis keeps labels visible while zooming out, then hides them below the lower threshold", () => {
+  assert.equal(shouldShowGraphNodeLabels(1.2, true), true);
+  assert.equal(shouldShowGraphNodeLabels(1.16, true), false);
+  assert.equal(shouldShowGraphNodeLabels(1.2, false), false);
 });
 
 test("book and notes folders are separate graph groups with distinct default colours", async () => {

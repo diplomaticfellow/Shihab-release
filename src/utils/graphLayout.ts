@@ -1,4 +1,4 @@
-import type { KnowledgeEdge, KnowledgeGraphData, KnowledgeNode } from "./knowledge";
+import { isKnowledgeFolderNode, type KnowledgeEdge, type KnowledgeGraphData, type KnowledgeNode } from "./knowledge";
 
 export interface GraphPoint { x: number; y: number; }
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
@@ -249,4 +249,83 @@ export function rebaseGraphCamera(
     viewportWidth: nextWidth,
     viewportHeight: nextHeight
   };
+}
+
+
+/** Hysteresis prevents node labels flickering at the close-zoom boundary. */
+const GRAPH_NODE_LABEL_SHOW_ZOOM = 1.32;
+const GRAPH_NODE_LABEL_HIDE_ZOOM = 1.16;
+
+export function shouldShowGraphNodeLabels(relativeZoom: number, currentlyVisible: boolean): boolean {
+  if (!Number.isFinite(relativeZoom)) return currentlyVisible;
+  return currentlyVisible
+    ? relativeZoom > GRAPH_NODE_LABEL_HIDE_ZOOM
+    : relativeZoom >= GRAPH_NODE_LABEL_SHOW_ZOOM;
+}
+
+/** Fade non-folder labels in only after entering the close-zoom range. */
+export function graphNodeLabelOpacity(relativeZoom: number, labelsVisible: boolean): number {
+  if (!labelsVisible || !Number.isFinite(relativeZoom)) return 0;
+  return Math.max(0, Math.min(1, (relativeZoom - GRAPH_NODE_LABEL_HIDE_ZOOM) / .46));
+}
+
+/**
+ * Return the bounded subgraph that should travel with a dragged node.
+ * Ordinary nodes carry their direct neighbours. Folder nodes carry all
+ * containment descendants (including a PDF's pins/snippets), plus one direct
+ * hop around that local group. The final hop is deliberately not recursive:
+ * shared tags/references must not pull the entire graph into one drag.
+ */
+export function collectGraphDragGroupIds(
+  startId: string,
+  nodes: readonly KnowledgeNode[],
+  edges: readonly KnowledgeEdge[]
+): Set<string> {
+  const nodeById = new Map(nodes.map(node => [node.id, node]));
+  const start = nodeById.get(startId);
+  const result = new Set<string>();
+  if (!start) return result;
+  result.add(startId);
+
+  if (isKnowledgeFolderNode(start)) {
+    const pending = [startId];
+    const expanded = new Set<string>();
+    while (pending.length) {
+      const current = pending.pop()!;
+      if (expanded.has(current)) continue;
+      expanded.add(current);
+      for (const edge of edges) {
+        if (edge.type !== "contains" || edge.source !== current || !nodeById.has(edge.target)) continue;
+        if (!result.has(edge.target)) result.add(edge.target);
+        if (!expanded.has(edge.target)) pending.push(edge.target);
+      }
+    }
+
+    // Snapshot the descendants before adding the one-hop boundary nodes.
+    const descendants = new Set(result);
+    for (const edge of edges) {
+      if (descendants.has(edge.source) && nodeById.has(edge.target)) result.add(edge.target);
+      if (descendants.has(edge.target) && nodeById.has(edge.source)) result.add(edge.source);
+    }
+  } else {
+    for (const edge of edges) {
+      if (edge.source === startId && nodeById.has(edge.target)) result.add(edge.target);
+      if (edge.target === startId && nodeById.has(edge.source)) result.add(edge.source);
+    }
+  }
+  return result;
+}
+
+/** Translate a drag group's saved positions by the root node's world-space delta. */
+export function translateGraphDragGroup(
+  currentPositions: Map<string, GraphPoint>,
+  dragStartPositions: ReadonlyMap<string, GraphPoint>,
+  delta: GraphPoint
+): Map<string, GraphPoint> {
+  if (!Number.isFinite(delta.x) || !Number.isFinite(delta.y)) return currentPositions;
+  for (const [id, start] of dragStartPositions) {
+    if (!validPoint(start)) continue;
+    currentPositions.set(id, { x: start.x + delta.x, y: start.y + delta.y });
+  }
+  return currentPositions;
 }

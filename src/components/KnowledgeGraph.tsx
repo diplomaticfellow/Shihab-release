@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Minus, Plus, RotateCcw, Search, X } from "lucide-react";
 import { findKnowledgeHoverNodeIds, isKnowledgeHoverEdgeVisible, isKnowledgeFolderNode, type KnowledgeGraphData, type KnowledgeNode, type KnowledgeNodeType } from "../utils/knowledge";
-import { calculateGraphViewportFit, layoutKnowledgeGraph, rebaseGraphCamera, relaxKnowledgeGraph, type GraphPoint } from "../utils/graphLayout";
+import { calculateGraphViewportFit, collectGraphDragGroupIds, graphNodeLabelOpacity, layoutKnowledgeGraph, rebaseGraphCamera, relaxKnowledgeGraph, shouldShowGraphNodeLabels, translateGraphDragGroup, type GraphPoint } from "../utils/graphLayout";
 import { translate, type AppLanguage, type TranslationKey } from "../utils/preferences";
 
 export type GraphColours = Record<KnowledgeNodeType, string> & { tagOverrides?: Record<string, string> };
@@ -16,7 +16,7 @@ interface Camera { x: number; y: number; k: number; viewportWidth?: number; view
 interface HoveredNode { node: KnowledgeNode; x: number; y: number; }
 type GraphInteraction =
   | { kind: "pan"; pointerId: number; start: GraphPoint; camera: Camera; moved: boolean }
-  | { kind: "node"; pointerId: number; nodeId: string; start: GraphPoint; origin: GraphPoint; moved: boolean };
+  | { kind: "node"; pointerId: number; nodeId: string; start: GraphPoint; origin: GraphPoint; dragStartPositions: Map<string, GraphPoint>; moved: boolean };
 
 const NODE_ORDER: KnowledgeNodeType[] = ["bookFolder", "noteFolder", "pdf", "pin", "text", "note", "tag"];
 const NODE_LABELS: Record<KnowledgeNodeType, string> = {
@@ -124,6 +124,7 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
   const savedCameraRef = useRef<Camera | null>(readCamera());
   const cameraInitializedRef = useRef(false);
   const fitScaleRef = useRef(1);
+  const closeZoomLabelsRef = useRef(false);
   const interactionRef = useRef<GraphInteraction | null>(null);
   const drawRef = useRef<() => void>(() => undefined);
   const fitRef = useRef<() => void>(() => undefined);
@@ -224,13 +225,9 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
     const positions = positionsRef.current;
     const hoverId = hovered?.node.id ?? null;
     const relativeZoom = camera.k / Math.max(.001, fitScaleRef.current);
-    const denseGraph = visibleNodes.length > 320;
-    // At the overview scale, hundreds of labels obscure the graph itself.
-    // Dense graphs reveal labels as the user zooms in; hover always identifies
-    // the selected node and keeps important folder/PDF neighbours labelled.
-    const labelAlpha = denseGraph
-      ? clamp((relativeZoom - 1.25) / .65, 0, 1)
-      : clamp((relativeZoom - .48) / .42, 0, 1);
+    const showNonFolderLabels = shouldShowGraphNodeLabels(relativeZoom, closeZoomLabelsRef.current);
+    closeZoomLabelsRef.current = showNonFolderLabels;
+    const nonFolderLabelAlpha = graphNodeLabelOpacity(relativeZoom, showNonFolderLabels);
 
     context.save();
     context.translate(camera.x, camera.y);
@@ -351,13 +348,9 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
         context.lineWidth = 1.4 / camera.k;
         context.stroke();
       }
-      const nodeLabelAlpha = denseGraph && labelAlpha <= .015
-        ? (isHovered ? 1 : hasHoverFocus && isConnected && (isKnowledgeFolderNode(node) || node.type === "pdf") ? .9 : 0)
-        : hasHoverFocus
-          ? (isConnected ? 1 : .08)
-          : hoverId ? (isConnected ? 1 : Math.max(labelAlpha, .68)) : labelAlpha;
-      if (nodeLabelAlpha > .015 || isHovered) {
-        context.globalAlpha = isHovered ? 1 : nodeLabelAlpha;
+      const nodeLabelAlpha = isKnowledgeFolderNode(node) ? 1 : nonFolderLabelAlpha;
+      if (nodeLabelAlpha > .015) {
+        context.globalAlpha = nodeLabelAlpha;
         context.font = (isHovered || isConnected ? "600 " : "500 ") + (11 / camera.k) + "px Inter, system-ui, sans-serif";
         context.textAlign = "center";
         context.textBaseline = "top";
@@ -504,9 +497,16 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
     if (node) {
       const origin = positionsRef.current.get(node.id);
       if (!origin) return;
+      const dragGroupIds = collectGraphDragGroupIds(node.id, visibleNodes, visibleEdges);
+      const dragStartPositions = new Map<string, GraphPoint>();
+      for (const id of dragGroupIds) {
+        const memberPosition = positionsRef.current.get(id);
+        if (memberPosition) dragStartPositions.set(id, { ...memberPosition });
+      }
+      if (!dragStartPositions.has(node.id)) dragStartPositions.set(node.id, { ...origin });
       interactionRef.current = {
         kind: "node", pointerId: event.pointerId, nodeId: node.id,
-        start: point, origin: { ...origin }, moved: false
+        start: point, origin: { ...origin }, dragStartPositions, moved: false
       };
       event.currentTarget.style.cursor = "grabbing";
       event.preventDefault();
@@ -533,9 +533,13 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
         });
       } else if (interaction.moved) {
         const camera = cameraRef.current;
-        positionsRef.current.set(interaction.nodeId, {
+        const target = {
           x: (point.x - camera.x) / camera.k,
           y: (point.y - camera.y) / camera.k
+        };
+        translateGraphDragGroup(positionsRef.current, interaction.dragStartPositions, {
+          x: target.x - interaction.origin.x,
+          y: target.y - interaction.origin.y
         });
         drawRef.current();
       }
@@ -562,7 +566,7 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
       if (node) onOpenNode(node);
       return;
     }
-    positionsRef.current = relaxKnowledgeGraph(data, positionsRef.current, new Set([interaction.nodeId]), 22);
+    positionsRef.current = relaxKnowledgeGraph(data, positionsRef.current, new Set(interaction.dragStartPositions.keys()), 22);
     persistPositions(positionsRef.current);
     setPositionsVersion(value => value + 1);
     drawRef.current();
