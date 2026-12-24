@@ -289,7 +289,11 @@ fn safe_library_path(root: &Path, relative: &str) -> Result<PathBuf, String> {
                 }
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                // No later component can exist below a missing component.
+                // Keep the complete destination path when its remaining folders
+                // have not been created yet (a normal first-sync download).
+                for remaining in components.iter().skip(index + 1) {
+                    result.push(remaining);
+                }
                 break;
             }
             Err(error) => {
@@ -1413,6 +1417,12 @@ mod tests {
 
         fs::write(book.join("document.json"), b"{}").unwrap();
         assert!(safe_library_path(root, "documents/book/document.json").is_ok());
+
+        let expected_new_path = root.join("documents/new-book/original.pdf");
+        assert_eq!(
+            safe_library_path(root, "documents/new-book/original.pdf").unwrap(),
+            expected_new_path
+        );
     }
 
     #[cfg(unix)]
