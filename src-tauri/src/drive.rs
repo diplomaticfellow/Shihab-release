@@ -27,6 +27,50 @@ const USERINFO_ENDPOINT: &str = "https://openidconnect.googleapis.com/v1/userinf
 const ROOT_FOLDER_NAME: &str = "Shihab Library";
 const ROOT_FOLDER_MIME: &str = "application/vnd.google-apps.folder";
 
+fn valid_drive_file_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 200
+        && value.chars().all(|character|
+            character.is_ascii_alphanumeric() || character == '-' || character == '_'
+        )
+}
+
+fn validate_drive_file_id(value: &str) -> Result<(), String> {
+    if valid_drive_file_id(value) {
+        Ok(())
+    } else {
+        Err("Invalid Google Drive file identifier.".into())
+    }
+}
+
+fn valid_drive_role(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 80
+        && value.chars().all(|character|
+            character.is_ascii_alphanumeric() || character == '-' || character == '_'
+        )
+}
+
+fn validate_upload_session_url(value: &str) -> Result<(), String> {
+    let url = Url::parse(value)
+        .map_err(|_| "Google Drive returned an invalid resumable upload URL.".to_string())?;
+    let path = url.path();
+    let valid_path = path == "/upload/drive/v3/files"
+        || path.strip_prefix("/upload/drive/v3/files/")
+            .is_some_and(valid_drive_file_id);
+    if url.scheme() != "https"
+        || url.host_str() != Some("www.googleapis.com")
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+        || !valid_path
+    {
+        return Err("Google Drive returned an unsafe resumable upload URL.".into());
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DriveConnection {
@@ -122,8 +166,12 @@ impl DriveSession {
     }
 
     pub fn ensure_child_folder(&self, parent_id: &str, name: &str, role: &str) -> Result<String, String> {
-        if name.contains("'") {
+        validate_drive_file_id(parent_id)?;
+        if name.trim().is_empty() || name.contains("'") || name.chars().any(char::is_control) {
             return Err("Invalid Google Drive folder name.".into());
+        }
+        if !valid_drive_role(role) {
+            return Err("Invalid Shihab Drive folder role.".into());
         }
         let query = format!(
             "name = '{name}' and mimeType = '{ROOT_FOLDER_MIME}' and '{parent_id}' in parents and trashed = false and appProperties has {{ key='shihabApp' and value='shihab' }} and appProperties has {{ key='shihabRole' and value='{role}' }}"
@@ -159,6 +207,10 @@ impl DriveSession {
     }
 
     pub fn list_role_files(&self, parent_id: &str, role: &str) -> Result<Vec<RemoteDriveFile>, String> {
+        validate_drive_file_id(parent_id)?;
+        if !valid_drive_role(role) {
+            return Err("Invalid Shihab Drive folder role.".into());
+        }
         let query = format!(
             "'{parent_id}' in parents and trashed = false and appProperties has {{ key='shihabApp' and value='shihab' }} and appProperties has {{ key='shihabRole' and value='{role}' }}"
         );
@@ -223,6 +275,10 @@ impl DriveSession {
         if content_length == 0 {
             return Err("Shihab does not upload empty content objects.".into());
         }
+        match file_id {
+            Some(id) => validate_drive_file_id(id)?,
+            None => validate_drive_file_id(parent_id)?,
+        }
         const CHUNK_SIZE: u64 = 8 * 1024 * 1024; // A multiple of Google's 256 KiB alignment.
         let mut metadata = json!({
             "name": name,
@@ -257,6 +313,7 @@ impl DriveSession {
             .and_then(|value| value.to_str().ok())
             .ok_or_else(|| "Google Drive did not return a resumable upload URL.".to_string())?
             .to_string();
+        validate_upload_session_url(&session_url)?;
 
         let mut offset = 0_u64;
         let mut attempts_without_progress = 0_u8;
@@ -295,7 +352,10 @@ impl DriveSession {
                     } else {
                         attempts_without_progress = 0;
                     }
-                    if let Some(location) = response.headers().get(LOCATION).and_then(|value| value.to_str().ok()) {
+                    if let Some(location) = response.headers().get(LOCATION) {
+                        let location = location.to_str()
+                            .map_err(|_| "Google Drive returned an invalid upload session URL.".to_string())?;
+                        validate_upload_session_url(location)?;
                         session_url = location.to_string();
                     }
                     offset = next_offset;
@@ -360,15 +420,22 @@ impl DriveSession {
         session_url: &str,
         content_length: u64,
     ) -> Result<(u64, Option<DriveFile>, Option<String>), String> {
+        validate_upload_session_url(session_url)?;
         let response = self.client.put(session_url)
             .header("Content-Length", "0")
             .header("Content-Range", format!("bytes */{content_length}"))
             .body(Vec::new())
             .send()
             .map_err(|error| format!("Could not check the Google Drive upload status: {error}"))?;
-        let updated_location = response.headers().get(LOCATION)
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_string);
+        let updated_location = match response.headers().get(LOCATION) {
+            Some(value) => {
+                let location = value.to_str()
+                    .map_err(|_| "Google Drive returned an invalid upload session URL.".to_string())?;
+                validate_upload_session_url(location)?;
+                Some(location.to_string())
+            }
+            None => None,
+        };
         if response.status().as_u16() == 308 {
             let end = parse_upload_range(response.headers().get("Range"), content_length)?;
             return Ok((end.map(|value| value + 1).unwrap_or(0), None, updated_location));
@@ -408,11 +475,7 @@ impl DriveSession {
     }
 
     pub fn trash_file(&self, file_id: &str) -> Result<(), String> {
-        if file_id.is_empty() || !file_id.chars().all(|character|
-            character.is_ascii_alphanumeric() || character == '-' || character == '_'
-        ) {
-            return Err("Invalid Google Drive file identifier.".into());
-        }
+        validate_drive_file_id(file_id)?;
         let response = self.client.patch(format!("{DRIVE_API}/files/{file_id}"))
             .bearer_auth(&self.access_token)
             .query(&[("fields", "id,trashed")])
@@ -426,6 +489,7 @@ impl DriveSession {
     }
 
     pub fn download_bytes(&self, file_id: &str) -> Result<Vec<u8>, String> {
+        validate_drive_file_id(file_id)?;
         let response = self.client.get(format!("{DRIVE_API}/files/{file_id}"))
             .bearer_auth(&self.access_token)
             .query(&[("alt", "media")])
@@ -461,6 +525,7 @@ impl DriveSession {
     where
         F: FnMut(u64, u64),
     {
+        validate_drive_file_id(file_id)?;
         let parent = destination.parent().ok_or_else(|| "Invalid download destination.".to_string())?;
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         let response = self.client.get(format!("{DRIVE_API}/files/{file_id}"))
@@ -906,6 +971,61 @@ pub fn disconnect() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drive_file_identifiers_are_restricted_to_safe_api_path_characters() {
+        assert!(valid_drive_file_id("abc-123_XYZ"));
+        assert!(!valid_drive_file_id(""));
+        assert!(!valid_drive_file_id("../private"));
+        assert!(!valid_drive_file_id("id?alt=media"));
+        assert!(!valid_drive_file_id("id/child"));
+        assert!(!valid_drive_file_id(&"a".repeat(201)));
+    }
+
+    #[test]
+    fn resumable_upload_url_is_limited_to_the_google_drive_upload_endpoint() {
+        for url in [
+            "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=abc",
+            "https://www.googleapis.com/upload/drive/v3/files/file_123?uploadType=resumable&upload_id=abc",
+        ] {
+            assert!(validate_upload_session_url(url).is_ok(), "{url}");
+        }
+
+        for url in [
+            "http://www.googleapis.com/upload/drive/v3/files?upload_id=abc",
+            "https://evil.example/upload/drive/v3/files?upload_id=abc",
+            "https://www.googleapis.com.evil.example/upload/drive/v3/files?upload_id=abc",
+            "https://user@www.googleapis.com/upload/drive/v3/files?upload_id=abc",
+            "https://www.googleapis.com:444/upload/drive/v3/files?upload_id=abc",
+            "https://www.googleapis.com/upload/drive/v3/files/../other?upload_id=abc",
+            "https://www.googleapis.com/upload/drive/v3/files?upload_id=abc#fragment",
+        ] {
+            assert!(validate_upload_session_url(url).is_err(), "{url}");
+        }
+    }
+
+    #[test]
+    fn drive_request_helpers_reject_invalid_ids_before_network_or_filesystem_access() {
+        let session = DriveSession {
+            client: Client::new(),
+            access_token: "not-a-real-token".into(),
+        };
+        assert!(session.trash_file("../private").is_err());
+        assert!(session.download_bytes("id?alt=media").is_err());
+        assert!(session.ensure_child_folder("folder/other", "Notes", "notes").is_err());
+        assert!(session.list_role_files("folder' or '1'='1", "notes").is_err());
+
+        let directory = tempfile::tempdir().unwrap();
+        let destination = directory.path().join("not-created").join("book.pdf");
+        assert!(session.download_verified_with_progress(
+            "../private",
+            &destination,
+            &"0".repeat(64),
+            None,
+            |_, _| {},
+        ).is_err());
+        assert!(!destination.parent().unwrap().exists());
+    }
 
     #[test]
     fn pkce_challenge_is_sha256_base64url_without_padding() {
