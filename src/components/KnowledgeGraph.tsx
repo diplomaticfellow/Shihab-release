@@ -220,7 +220,13 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
     const positions = positionsRef.current;
     const hoverId = hovered?.node.id ?? null;
     const relativeZoom = camera.k / Math.max(.001, fitScaleRef.current);
-    const labelAlpha = clamp((relativeZoom - .48) / .42, 0, 1);
+    const denseGraph = visibleNodes.length > 320;
+    // At the overview scale, hundreds of labels obscure the graph itself.
+    // Dense graphs reveal labels as the user zooms in; hover always identifies
+    // the selected node and keeps important folder/PDF neighbours labelled.
+    const labelAlpha = denseGraph
+      ? clamp((relativeZoom - 1.25) / .65, 0, 1)
+      : clamp((relativeZoom - .48) / .42, 0, 1);
 
     context.save();
     context.translate(camera.x, camera.y);
@@ -341,9 +347,11 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
         context.lineWidth = 1.4 / camera.k;
         context.stroke();
       }
-      const nodeLabelAlpha = hasHoverFocus
-        ? (isConnected ? 1 : .08)
-        : hoverId ? (isConnected ? 1 : Math.max(labelAlpha, .68)) : labelAlpha;
+      const nodeLabelAlpha = denseGraph && labelAlpha <= .015
+        ? (isHovered ? 1 : hasHoverFocus && isConnected && (node.type === "folder" || node.type === "pdf") ? .9 : 0)
+        : hasHoverFocus
+          ? (isConnected ? 1 : .08)
+          : hoverId ? (isConnected ? 1 : Math.max(labelAlpha, .68)) : labelAlpha;
       if (nodeLabelAlpha > .015 || isHovered) {
         context.globalAlpha = isHovered ? 1 : nodeLabelAlpha;
         context.font = (isHovered || isConnected ? "600 " : "500 ") + (11 / camera.k) + "px Inter, system-ui, sans-serif";

@@ -1077,7 +1077,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const selectedFile = files.find(file => file.id === selectedSource);
   const prepareSelectedRasterizedFallback = useCallback(async () => {
     if (!selectedFile) throw new Error("No PDF is selected.");
-    setUploadStatus("Preparing a compatible reading copy for " + selectedFile.name + "…");
+    setUploadStatus(t("preparingCompatibilityCopy").replace("{name}", selectedFile.name));
     if (selectedFile.id.startsWith("native:")) {
       const documentId = selectedFile.id.slice("native:".length);
       if (await isNativeReadingCopyCurrent(documentId)) {
@@ -1088,7 +1088,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         const original = await readNativeDocumentPdf(documentId, "original");
         const reading = await rasterizePdfForLibrary(
           new File([original], selectedFile.name, { type: "application/pdf" }),
-          (page, total) => setUploadStatus("Preparing " + selectedFile.name + " · page " + page + " of " + total)
+          (page, total) => setUploadStatus(t("preparingPdfPage").replace("{name}", selectedFile.name).replace("{page}", String(page)).replace("{total}", String(total)))
         );
         await replaceNativeReadingCopy(documentId, reading);
         const source = await getNativePdfRangeSource(documentId, "reading");
@@ -1105,14 +1105,14 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         const original = stored.originalBlob ?? stored.blob;
         const reading = await rasterizePdfForLibrary(
           new File([original], selectedFile.name, { type: "application/pdf" }),
-          (page, total) => setUploadStatus("Preparing " + selectedFile.name + " · page " + page + " of " + total)
+          (page, total) => setUploadStatus(t("preparingPdfPage").replace("{name}", selectedFile.name).replace("{page}", String(page)).replace("{total}", String(total)))
         );
         await saveLocalPDF({ ...stored, blob: reading, originalBlob: original, readingCopyVersion: 1 });
         setPdfSources(current => ({ ...current, [selectedFile.id]: createBlobPDFRangeSource(reading) }));
       }
     }
     setRasterizedFallbackFiles(current => ({ ...current, [selectedFile.id]: true }));
-    setUploadStatus("A compatible reading copy was prepared for " + selectedFile.name + ". The original PDF remains unchanged.");
+    setUploadStatus(t("compatibilityCopyReady").replace("{name}", selectedFile.name));
   }, [selectedFile?.id, selectedFile?.name]);
   const selectedPins = selectedSource ? pinsByFile[selectedSource] ?? [] : [];
   const selectedMarks = selectedSource ? marksByFile[selectedSource] ?? [] : [];
@@ -1646,7 +1646,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         currentFileName = selectedFile.name;
         currentStage = "reading the selected file";
 
-        setUploadStatus("Reading " + selectedFile.name + " · document " + (index + 1) + " of " + picked.length);
+        setUploadStatus(t("readingPdfDocument").replace("{name}", selectedFile.name).replace("{current}", String(index + 1)).replace("{total}", String(picked.length)));
 
         // Snapshot the user's selection immediately. A File obtained from the
         // picker may still be backed by a path on disk; later reads during
@@ -1680,7 +1680,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         });
 
         currentStage = "saving the original PDF";
-        setUploadStatus("Saving " + selectedFile.name + " to your library…");
+        setUploadStatus(t("savingOriginalPdf").replace("{name}", selectedFile.name));
         let entryId: string;
         if (isNativeDesktop()) {
           const saved = await saveNativeDocument(selectedFile.name, stableOriginal);
@@ -1700,16 +1700,18 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       }
 
       publishImportedPDFs();
-      setUploadStatus("Imported " + additions.length + " PDF" + (additions.length === 1 ? "" : "s") + ". Your original files are preserved; compatible reading copies are generated only when necessary.");
+      setUploadStatus(t("importedPdfSummary").replace("{count}", String(additions.length)));
       setDocumentQuery("");
     } catch (error) {
       publishImportedPDFs();
       const message = error instanceof Error ? error.message : "PDF import failed. Check the file and available storage.";
-      const failure = "Failed while " + currentStage +
-        (currentFileName ? " for “" + currentFileName + "”" : "") + ": " + message;
+      const failure = t("pdfImportFailure")
+        .replace("{stage}", currentStage === "saving the original PDF" ? t("savingOriginalPdfStage") : t("readingPdfStage"))
+        .replace("{name}", currentFileName || "")
+        .replace("{message}", message);
       setUploadStatus(additions.length
-        ? "Imported " + additions.length + " PDF" + (additions.length === 1 ? "" : "s") + ". The next PDF could not be added. " + failure
-        : "The PDF was not added. " + failure);
+        ? t("partialPdfImportFailure").replace("{count}", String(additions.length)).replace("{failure}", failure)
+        : t("noPdfImportFailure").replace("{failure}", failure));
     } finally {
       // Do not invalidate the picker-backed File handles before the app has
       // read and saved the selected documents. Clearing here still permits
@@ -1797,21 +1799,21 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       if (isNativeDesktop()) {
         const saved = await writeNativeStudyBackup(backup);
         setUploadStatus(saved
-          ? "Shihab backup exported successfully. It contains " + manifestDocuments.length + " documents and their study data."
-          : "Backup export cancelled.");
+          ? t("backupExportSuccess").replace("{count}", String(manifestDocuments.length))
+          : t("backupExportCancelled"));
       } else {
         const url = URL.createObjectURL(backup);
         const anchor = document.createElement("a");
         anchor.href = url;
-        anchor.download = "Study-Lab-Backup-" + new Date().toISOString().slice(0, 10) + ".studybackup";
+        anchor.download = "Shihab-Backup-" + new Date().toISOString().slice(0, 10) + ".studybackup";
         document.body.appendChild(anchor);
         anchor.click();
         anchor.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-        setUploadStatus("Shihab backup downloaded. It contains " + manifestDocuments.length + " documents and their study data.");
+        setUploadStatus(t("backupDownloaded").replace("{count}", String(manifestDocuments.length)));
       }
     } catch (error) {
-      setUploadStatus(error instanceof Error ? "Backup failed: " + error.message : "Backup failed.");
+      setUploadStatus(t("backupExportFailure").replace("{message}", error instanceof Error ? error.message : t("unknownError")));
     } finally {
       setBackupBusy(false);
     }
@@ -2037,7 +2039,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       if (importedNoteFolders && (importedNoteFolders.folders.length || Object.keys(importedNoteFolders.assignments).length)) {
         setNoteFolderState(current => mergeFolderCollections(current, importedNoteFolders!));
       }
-      setUploadStatus("Restored " + importedFiles.length + " documents and " + restoredNotes.length + " standalone notes, including PDFs, pins, annotations and remapped links.");
+      setUploadStatus(t("backupRestoreSuccess").replace("{documents}", String(importedFiles.length)).replace("{notes}", String(restoredNotes.length)));
       setDocumentQuery("");
     } catch (error) {
       const rollbackErrors: string[] = [];
@@ -2057,8 +2059,10 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       }
       importedFiles.length = 0;
       const failure = error instanceof Error ? error.message : String(error);
-      setUploadStatus("Import failed. No documents from this backup were added. " + failure
-        + (rollbackErrors.length ? " Some temporary imports could not be removed: " + rollbackErrors.join("; ") : ""));
+      const rollback = rollbackErrors.length
+        ? " " + t("backupRollbackWarning").replace("{details}", rollbackErrors.join("; "))
+        : "";
+      setUploadStatus(t("backupRestoreFailure").replace("{message}", failure).replace("{rollback}", rollback));
     } finally {
       if (committed && importedFiles.length) {
         setFiles(current => [...current, ...importedFiles]);
@@ -2910,7 +2914,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                 ))}
                 <button type="button" className={selectedPdfFolderId === UNFILED_FOLDER_ID ? "active folder-unfiled-link" : "folder-unfiled-link"}
                   onClick={() => setSelectedPdfFolderId(UNFILED_FOLDER_ID)}>
-                  Unfiled ({files.filter(file => !pdfFolderState.assignments[file.id]).length})
+                  {t("unfiledCount").replace("{count}", String(files.filter(file => !pdfFolderState.assignments[file.id]).length))}
                 </button>
               </div>
               {visiblePdfFolders.length > 0 && (
