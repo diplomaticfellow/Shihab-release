@@ -947,6 +947,18 @@ where
     }
     state.local_fingerprints = local_fingerprints;
 
+    // Publish user-readable copies before the revision-history pass. If the
+    // canonical sync later fails, the user still has ordinary PDFs and notes
+    // visible in Drive. This first pass never deletes stale copies; pruning is
+    // reserved for the post-sync pass below.
+    let mut readable_summary = if should_pause() {
+        crate::readable_mirror::ReadableMirrorSummary::default()
+    } else {
+        crate::readable_mirror::sync_readable_library(
+            &session, root, library_folder_id, readable_scope, false, &mut report, &should_pause,
+        )?
+    };
+
     report(DriveSyncProgress {
         phase: "reading_remote_history".into(), current_file: None,
         completed_files: 0, total_files: 0,
@@ -993,10 +1005,10 @@ where
     let mut conflicts = Vec::new();
     let mut resolved_pending_deletions = HashSet::new();
     let mut processed_paths = HashSet::new();
-    let mut paused = false;
+    let mut paused = readable_summary.paused;
 
     for (completed_before, relative_path) in all_paths.into_iter().enumerate() {
-        if should_pause() {
+        if paused || should_pause() {
             paused = true;
             break;
         }
@@ -1269,15 +1281,17 @@ where
         }
     }
 
-    let readable_summary = if paused {
-        crate::readable_mirror::ReadableMirrorSummary::default()
-    } else {
-        crate::readable_mirror::sync_readable_library(
-            &session, root, library_folder_id, readable_scope, &mut report, &should_pause,
-        )?
-    };
-    if readable_summary.paused {
-        paused = true;
+    if !paused {
+        // Apply remote downloads/deletions to the readable mirror and only now
+        // remove stale exports. The pre-sync pass deliberately preserved them.
+        let final_readable_summary = crate::readable_mirror::sync_readable_library(
+            &session, root, library_folder_id, readable_scope, true, &mut report, &should_pause,
+        )?;
+        readable_summary.uploaded_files += final_readable_summary.uploaded_files;
+        readable_summary.deleted_files += final_readable_summary.deleted_files;
+        if final_readable_summary.paused {
+            paused = true;
+        }
     }
 
     if paused {

@@ -433,6 +433,7 @@ pub fn sync_readable_library<F, P>(
     root: &Path,
     library_folder_id: &str,
     scope: ReadableMirrorScope,
+    prune_stale: bool,
     mut report: F,
     should_pause: P,
 ) -> Result<ReadableMirrorSummary, String>
@@ -487,7 +488,9 @@ where
             completed += 1;
         }
         for (_, remote) in group.existing.drain() {
-            stale_files.push((group.folder_name, remote));
+            if prune_stale {
+                stale_files.push((group.folder_name, remote));
+            }
         }
     }
 
