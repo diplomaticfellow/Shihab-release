@@ -132,7 +132,7 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
   const [zoomPercent, setZoomPercent] = useState(100);
   const [hovered, setHovered] = useState<HoveredNode | null>(null);
   const [visible, setVisible] = useState<Record<KnowledgeNodeType, boolean>>({
-    folder: true, pdf: true, pin: true, text: true, note: true, tag: true
+    bookFolder: true, noteFolder: true, pdf: true, pin: true, text: true, note: true, tag: true
   });
   const [showPDFNoteEdges, setShowPDFNoteEdges] = useState(true);
   const [positionsVersion, setPositionsVersion] = useState(0);
