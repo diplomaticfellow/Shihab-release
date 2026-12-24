@@ -527,8 +527,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       nativeStorageSettings.mode === "drive" || startupConfig.driveSyncEnabled
     ));
     // Pause between sync passes during imports, backups, configuration changes and dialogs.
-    // The active sync itself owns the pause flag and cannot be interrupted by this effect.
-    const pause = !driveSyncRunning && (
+    // The active sync itself owns the pause flag and cannot be interrupted by this effect.\n    const pause = !driveSyncRunning && (
       !ready || !libraryRoot || !driveSyncEnabled || uploading || backupBusy || choosingLibrary
       || driveBusy || settingsOpen || folderDialog !== null || pdfRenameDialog !== null
     );
@@ -3027,13 +3026,13 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               </div>
               <div className="revision-dashboard-filters">
                 <button type="button" className={revisionFilter === "all" ? "active" : ""} onClick={() => { setRevisionFilter("all"); setRevisionVisibleLimit(60); }}>{t("revisionAll")} <span>{revisionCounts.all}</span></button>
-                <button type="button" className={revisionFilter === "pins" ? "active" : ""} onClick={() => { setRevisionFilter("pins"); setRevisionVisibleLimit(60); }}>{t("revisionPins")} <span>{revisionCounts.pins}</span></button>
+                <button type="button" className={revisionFilter === "pins" ? "active" : ""} onClick={() => { setRevisionFilter("pins"); setRevisionVisibleLimit(60); }}>{t("revisionFilterPins")} <span>{revisionCounts.pins}</span></button>
                 <button type="button" className={revisionFilter === "tick" ? "active" : ""} onClick={() => { setRevisionFilter("tick"); setRevisionVisibleLimit(60); }}>{t("revisionMustRevise")} <span>{revisionCounts.tick}</span></button>
                 <button type="button" className={revisionFilter === "memorise" ? "active" : ""} onClick={() => { setRevisionFilter("memorise"); setRevisionVisibleLimit(60); }}>{t("revisionMemorise")} <span>{revisionCounts.memorise}</span></button>
                 <button type="button" className={revisionFilter === "square" ? "active" : ""} onClick={() => { setRevisionFilter("square"); setRevisionVisibleLimit(60); }}>{t("revisionImportant")} <span>{revisionCounts.square}</span></button>
                 <button type="button" className={revisionFilter === "arrow" ? "active" : ""} onClick={() => { setRevisionFilter("arrow"); setRevisionVisibleLimit(60); }}>{t("revisionReadPassage")} <span>{revisionCounts.arrow}</span></button>
                 <button type="button" className={revisionFilter === "optional-arrow" ? "active" : ""} onClick={() => { setRevisionFilter("optional-arrow"); setRevisionVisibleLimit(60); }}>{t("revisionOptional")} <span>{revisionCounts.optional}</span></button>
-                <button type="button" className={revisionFilter === "star" ? "active" : ""} onClick={() => { setRevisionFilter("star"); setRevisionVisibleLimit(60); }}>{t("revisionStars")} <span>{revisionCounts.star}</span></button>
+                <button type="button" className={revisionFilter === "star" ? "active" : ""} onClick={() => { setRevisionFilter("star"); setRevisionVisibleLimit(60); }}>{t("revisionFilterStars")} <span>{revisionCounts.star}</span></button>
               </div>
               {visibleRevisionItems.length ? (
                 <div className="revision-dashboard-list">
