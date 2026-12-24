@@ -1,22 +1,30 @@
 import { normalizeSearchText } from "./pinNotes.ts";
-import type { KnowledgeSource, TagSummary } from "./knowledge";
+import type { KnowledgeSource, TagSummary } from "./knowledge.ts";
 
 export interface GlobalSearchPDF {
   id: string;
   name: string;
 }
 
+export interface GlobalSearchFolder {
+  id: string;
+  name: string;
+  scope: "pdf" | "note";
+}
+
 export type GlobalSearchResult =
   | { id: string; kind: "pdf"; title: string; detail: string; fileId: string }
   | { id: string; kind: "pin" | "text"; title: string; detail: string; fileId: string; page: number; pinId?: string; markId?: string }
   | { id: string; kind: "note"; title: string; detail: string; noteId: string }
-  | { id: string; kind: "tag"; title: string; detail: string; tag: string };
+  | { id: string; kind: "tag"; title: string; detail: string; tag: string }
+  | { id: string; kind: "folder"; title: string; detail: string; folderId: string; scope: "pdf" | "note" };
 
 export function searchLibrary(
   query: string,
   files: readonly GlobalSearchPDF[],
   sources: readonly KnowledgeSource[],
   tags: readonly TagSummary[],
+  folders: readonly GlobalSearchFolder[] = [],
   limit = 40
 ): GlobalSearchResult[] {
   const normalizedQuery = normalizeSearchText(query);
@@ -56,6 +64,20 @@ export function searchLibrary(
     } else if (source.type === "text" && source.markId) {
       results.push({ id: "text:" + source.markId, kind: "text", title: source.title, detail, fileId: source.fileId, page: source.page, markId: source.markId, score });
     }
+  }
+
+  for (const folder of folders) {
+    const name = normalizeSearchText(folder.name);
+    if (!name.includes(normalizedQuery)) continue;
+    results.push({
+      id: "folder:" + folder.scope + ":" + folder.id,
+      kind: "folder",
+      title: folder.name,
+      detail: folder.scope === "pdf" ? "PDF folder" : "Notes folder",
+      folderId: folder.id,
+      scope: folder.scope,
+      score: name.startsWith(normalizedQuery) ? 105 : 75
+    });
   }
 
   for (const tag of tags) {

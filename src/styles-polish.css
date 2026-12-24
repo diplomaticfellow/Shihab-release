@@ -2089,3 +2089,62 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 
 .knowledge-tabs { overflow-x: auto; scrollbar-width: thin; }
 .knowledge-tabs > .knowledge-tab { flex: 0 0 auto; }
+
+
+/* Library sorting and progressive batches keep large collections navigable. */
+.library-search-controls,
+.knowledge-search-controls {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+}
+.library-search-controls .document-search,
+.knowledge-search-controls .knowledge-search {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.library-sort-select {
+  min-width: 128px;
+  max-width: 180px;
+  min-height: 38px;
+  flex: 0 0 auto;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  outline: none;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 10px;
+}
+.library-sort-select:focus-visible { border-color: var(--blue); }
+.library-show-more {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 34px;
+  margin: 11px auto 4px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 10px;
+  cursor: pointer;
+}
+.library-show-more:hover { border-color: var(--blue); color: var(--bright); }
+.document-grid > .document-card,
+.folder-card-grid > .folder-card,
+.knowledge-note-list > .knowledge-note-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 92px;
+}
+.knowledge-note-list > .knowledge-note-row { contain-intrinsic-size: auto 66px; }
+@media (max-width: 620px) {
+  .library-search-controls,
+  .knowledge-search-controls { align-items: stretch; flex-wrap: wrap; }
+  .library-sort-select { width: 100%; max-width: none; }
+  .library-search-controls .document-search,
+  .knowledge-search-controls .knowledge-search { flex-basis: 100%; }
+}

@@ -18,7 +18,8 @@ import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFold
 import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, exportNativeOriginalPdf, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection, renameNativeDocument, isNativeReadingCopyCurrent } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 import { LOCAL_LIBRARY_CHANGED_EVENT } from "./utils/libraryChangeEvents";
-import { searchLibrary, type GlobalSearchResult } from "./utils/globalSearch.ts";
+import { searchLibrary, type GlobalSearchFolder, type GlobalSearchResult } from "./utils/globalSearch.ts";
+import { sortLibraryPDFs, sortLibraryNotes, type PDFSortMode, type NoteSortMode } from "./utils/libraryOrdering.ts";
 import { buildLibraryRevisionEntries, filterLibraryRevisionEntries, type LibraryRevisionFilter } from "./utils/revisionDashboard.ts";
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
@@ -32,6 +33,7 @@ interface PDFEntry {
   id: string;
   path: string;
   name: string;
+  addedAt?: number;
 }
 
 type ActionMenuTarget =
@@ -224,7 +226,7 @@ async function hydrateNativeLibrary(): Promise<{
         ? study.pins.filter((pin): pin is StudyPin => Boolean(pin && typeof pin === "object" && (pin as StudyPin).type === "pin"))
         : [];
       const restoredMarks = study ? migratePDFMarks(study.marks) : [];
-      files[index] = { id, path: id, name: document.name };
+      files[index] = { id, path: id, name: document.name, addedAt: document.addedAt };
       pins[id] = restoredPins;
       marks[id] = restoredMarks;
       const next = study
@@ -395,6 +397,12 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [pageNumber, setPageNumber] = useState(1);
   const [documentQuery, setDocumentQuery] = useState("");
   const [noteQuery, setNoteQuery] = useState("");
+  const [pdfSortMode, setPdfSortMode] = useState<PDFSortMode>("added");
+  const [noteSortMode, setNoteSortMode] = useState<NoteSortMode>("updated");
+  const [pdfVisibleLimit, setPdfVisibleLimit] = useState(120);
+  const [noteVisibleLimit, setNoteVisibleLimit] = useState(60);
+  const [pdfFolderVisibleLimit, setPdfFolderVisibleLimit] = useState(40);
+  const [noteFolderVisibleLimit, setNoteFolderVisibleLimit] = useState(40);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
   const [revisionFilter, setRevisionFilter] = useState<LibraryRevisionFilter>("all");
@@ -505,7 +513,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         .filter(item => !item.id.startsWith("bundled:"))
         .map(item => {
           const id = "local:" + item.id;
-          return { id, path: id, name: item.name };
+          return { id, path: id, name: item.name, addedAt: item.addedAt };
         });
 
       const allFiles = restoredFiles;
@@ -1421,28 +1429,38 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     ? pdfFolderState.folders.filter(folder => folder.parentId === selectedPdfFolderId)
     : selectedPdfFolderId === UNFILED_FOLDER_ID ? [] : pdfFolderState.folders.filter(folder => folder.parentId === null),
     [pdfFolderState.folders, selectedPdfFolderId]);
+  const visiblePdfFolderCards = visiblePdfFolders.slice(0, pdfFolderVisibleLimit);
+  useEffect(() => { setPdfFolderVisibleLimit(40); }, [selectedPdfFolderId, pdfFolderState.folders.length]);
   const visibleNoteFolders = useMemo(() => selectedNoteFolderId && selectedNoteFolderId !== UNFILED_FOLDER_ID
     ? noteFolderState.folders.filter(folder => folder.parentId === selectedNoteFolderId)
     : selectedNoteFolderId === UNFILED_FOLDER_ID ? [] : noteFolderState.folders.filter(folder => folder.parentId === null),
     [noteFolderState.folders, selectedNoteFolderId]);
+  const visibleNoteFolderCards = visibleNoteFolders.slice(0, noteFolderVisibleLimit);
+  useEffect(() => { setNoteFolderVisibleLimit(40); }, [selectedNoteFolderId, noteFolderState.folders.length]);
   const filteredFiles = useMemo(() => {
     const query = normalizeSearchText(documentQuery);
-    return files.filter(file => {
+    const matching = files.filter(file => {
       const folderId = pdfFolderState.assignments[file.id];
       const inFolder = selectedPdfFolderId === null
         || (selectedPdfFolderId === UNFILED_FOLDER_ID ? !folderId : folderId === selectedPdfFolderId);
       return inFolder && (!query || normalizeSearchText(file.name).includes(query));
     });
-  }, [files, documentQuery, pdfFolderState.assignments, selectedPdfFolderId]);
+    return sortLibraryPDFs(matching, recentPdfIds, pdfSortMode);
+  }, [files, documentQuery, pdfFolderState.assignments, selectedPdfFolderId, recentPdfIds, pdfSortMode]);
+  const visibleFiles = filteredFiles.slice(0, pdfVisibleLimit);
   const filteredStandaloneNotes = useMemo(() => {
     const query = normalizeSearchText(knowledgeQuery);
-    return notes.filter(note => {
+    const matching = notes.filter(note => {
       const folderId = noteFolderState.assignments[note.id];
       const inFolder = selectedNoteFolderId === null
         || (selectedNoteFolderId === UNFILED_FOLDER_ID ? !folderId : folderId === selectedNoteFolderId);
       return inFolder && (!query || normalizeSearchText(note.title + " " + legacyHtmlToText(note.content)).includes(query));
-    }).sort((a, b) => b.updatedAt - a.updatedAt);
-  }, [notes, knowledgeQuery, noteFolderState.assignments, selectedNoteFolderId]);
+    });
+    return sortLibraryNotes(matching, noteSortMode);
+  }, [notes, knowledgeQuery, noteFolderState.assignments, selectedNoteFolderId, noteSortMode]);
+  const visibleNotes = filteredStandaloneNotes.slice(0, noteVisibleLimit);
+  useEffect(() => { setPdfVisibleLimit(120); }, [documentQuery, selectedPdfFolderId, pdfSortMode, files.length]);
+  useEffect(() => { setNoteVisibleLimit(60); }, [knowledgeQuery, selectedNoteFolderId, noteSortMode, notes.length]);
 
   const createPdfFolder = () => {
     const parentId = selectedPdfFolderId === UNFILED_FOLDER_ID ? null : selectedPdfFolderId;
@@ -1556,9 +1574,13 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     () => buildKnowledgeIndex(files, pinsByFile, marksByFile, notes),
     [files, pinsByFile, marksByFile, notes]
   );
+  const globalSearchFolders = useMemo<GlobalSearchFolder[]>(() => [
+    ...pdfFolderState.folders.map(folder => ({ id: folder.id, name: folder.name, scope: "pdf" as const })),
+    ...noteFolderState.folders.map(folder => ({ id: folder.id, name: folder.name, scope: "note" as const }))
+  ], [pdfFolderState.folders, noteFolderState.folders]);
   const globalSearchResults = useMemo(
-    () => searchLibrary(globalSearchQuery, files, knowledgeIndex.sources, knowledgeIndex.tags),
-    [globalSearchQuery, files, knowledgeIndex.sources, knowledgeIndex.tags]
+    () => searchLibrary(globalSearchQuery, files, knowledgeIndex.sources, knowledgeIndex.tags, globalSearchFolders),
+    [globalSearchQuery, files, knowledgeIndex.sources, knowledgeIndex.tags, globalSearchFolders]
   );
   const revisionItems = useMemo(
     () => buildLibraryRevisionEntries(files, pinsByFile, marksByFile),
@@ -2036,7 +2058,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           });
         }
 
-        additions.push({ id: entryId, path: entryId, name: selectedFile.name });
+        additions.push({ id: entryId, path: entryId, name: selectedFile.name, addedAt: Date.now() });
         emptyPins[entryId] = [];
         emptyMarks[entryId] = [];
       }
@@ -2312,7 +2334,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             addedAt: Number(prepared.item.addedAt) || Date.now()
           });
         }
-        importedFiles.push({ id: entryId, path: entryId, name: prepared.item.name });
+        importedFiles.push({ id: entryId, path: entryId, name: prepared.item.name, addedAt: Number(prepared.item.addedAt) || Date.now() });
         documentIdMap.set(prepared.item.id, entryId);
         setUploadStatus(t("restoringPdfProgress").replace("{name}", prepared.item.name).replace("{current}", String(index + 1)).replace("{total}", String(preparedDocuments.length)));
       }
@@ -2822,7 +2844,18 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       if (file) openDocument(file, result.page, result.markId ?? null);
       return;
     }
-    if (result.kind === "tag") openKnowledgeTag(result.tag);
+    if (result.kind === "tag") { openKnowledgeTag(result.tag); return; }
+    if (result.kind === "folder") {
+      if (result.scope === "pdf") {
+        setMode("library");
+        setSelectedPdfFolderId(result.folderId);
+      } else {
+        setMode("knowledge");
+        setKnowledgeTab("notes");
+        setSelectedNoteFolderId(result.folderId);
+        setSelectedNoteId(null);
+      }
+    }
   };
 
   const toggleFavouritePdf = (fileId: string) => {
@@ -2950,7 +2983,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               {!globalSearchQuery.trim() ? <p>{t("globalSearchHelp")}</p> : globalSearchResults.length ? globalSearchResults.map(result => {
                 const sourceFileName = "fileId" in result ? files.find(file => file.id === result.fileId)?.name || "" : "";
                 const count = Number(result.detail.match(/^\d+/)?.[0] || 0);
-                const detail = result.kind === "pdf" ? t("globalSearchPdfSource")
+                const detail = result.kind === "folder" ? t(result.scope === "pdf" ? "pdfFolderSearchResult" : "noteFolderSearchResult")
+                  : result.kind === "pdf" ? t("globalSearchPdfSource")
                   : result.kind === "note" ? t("standaloneNote")
                   : result.kind === "pin" ? sourceFileName + " · " + t("page") + " " + result.page + " · " + t("numberedPin")
                   : result.kind === "text" ? sourceFileName + " · " + t("page") + " " + result.page + " · " + t("globalSearchTextAnnotation")
@@ -3134,7 +3168,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                   </div>
                   {noteFoldersExpanded && visibleNoteFolders.length > 0 && (
                     <div id="standalone-note-folder-options" className="folder-card-grid note-folder-card-grid">
-                      {visibleNoteFolders.map(folder => (
+                      {visibleNoteFolderCards.map(folder => (
                         <article key={folder.id} className="folder-card">
                           <button type="button" className="folder-card-open" onClick={() => { setSelectedNoteFolderId(folder.id); setSelectedNoteId(null); }}>
                             <FolderOpen size={16}/><strong>{folder.name}</strong>
@@ -3162,14 +3196,21 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                       ))}
                     </div>
                   )}
+                  {noteFoldersExpanded && visibleNoteFolders.length > visibleNoteFolderCards.length && <button type="button" className="library-show-more" onClick={() => setNoteFolderVisibleLimit(value => value + 40)}>{t("showMoreLibraryItems").replace("{count}", String(visibleNoteFolders.length - visibleNoteFolderCards.length))}</button>}
                 </div>
-                <div className="search-field knowledge-search">
-                  <Search size={15}/>
-                  <input value={knowledgeQuery} onChange={event => setKnowledgeQuery(event.target.value)} placeholder={t("searchStandaloneNotes")}/>
-                  {knowledgeQuery && <button type="button" onClick={() => setKnowledgeQuery("")} aria-label={t("clearNoteSearch")}><X size={14}/></button>}
+                <div className="knowledge-search-controls">
+                  <div className="search-field knowledge-search">
+                    <Search size={15}/>
+                    <input value={knowledgeQuery} onChange={event => setKnowledgeQuery(event.target.value)} placeholder={t("searchStandaloneNotes")}/>
+                    {knowledgeQuery && <button type="button" onClick={() => setKnowledgeQuery("")} aria-label={t("clearNoteSearch")}><X size={14}/></button>}
+                  </div>
+                  <select className="library-sort-select" aria-label={t("sortNotes")} value={noteSortMode} onChange={event => setNoteSortMode(event.target.value as NoteSortMode)}>
+                    <option value="updated">{t("sortUpdatedRecently")}</option>
+                    <option value="title">{t("sortTitle")}</option>
+                  </select>
                 </div>
                 <div className="knowledge-note-list">
-                  {filteredStandaloneNotes.map(note => (
+                  {visibleNotes.map(note => (
                     <div className="knowledge-note-row" key={note.id}>
                       <button type="button"
                         className={selectedNoteId === note.id ? "knowledge-note-list-item active" : "knowledge-note-list-item"}
@@ -3199,6 +3240,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                     </div>
                   ))}
                   {!filteredStandaloneNotes.length && <div className="empty-state compact">{notes.length ? t("noNotesInFolderMatch") : t("noStandaloneNotes")}</div>}
+                  {filteredStandaloneNotes.length > visibleNotes.length && <button type="button" className="library-show-more" onClick={() => setNoteVisibleLimit(value => value + 60)}>{t("showMoreLibraryItems").replace("{count}", String(filteredStandaloneNotes.length - visibleNotes.length))}</button>}
                 </div>
               </aside>
               <main className={selectedNoteId && notes.some(note => note.id === selectedNoteId)
@@ -3434,7 +3476,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               </div>
               {pdfFoldersExpanded && visiblePdfFolders.length > 0 && (
                 <div id="pdf-folder-options" className="folder-card-grid">
-                  {visiblePdfFolders.map(folder => (
+                  {visiblePdfFolderCards.map(folder => (
                     <article key={folder.id} className="folder-card">
                       <button type="button" className="folder-card-open" onClick={() => setSelectedPdfFolderId(folder.id)} title={folder.name}>
                         <FolderOpen size={18}/>
@@ -3463,16 +3505,25 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                   ))}
                 </div>
               )}
+              {pdfFoldersExpanded && visiblePdfFolders.length > visiblePdfFolderCards.length && <button type="button" className="library-show-more" onClick={() => setPdfFolderVisibleLimit(value => value + 40)}>{t("showMoreLibraryItems").replace("{count}", String(visiblePdfFolders.length - visiblePdfFolderCards.length))}</button>}
             </div>
-            <div className="search-field document-search">
-              <Search size={17}/>
-              <input value={documentQuery} onChange={event => setDocumentQuery(event.target.value)} placeholder={t("findPdf")}/>
+            <div className="library-search-controls">
+              <div className="search-field document-search">
+                <Search size={17}/>
+                <input value={documentQuery} onChange={event => setDocumentQuery(event.target.value)} placeholder={t("findPdf")}/>
+              </div>
+              <select className="library-sort-select" aria-label={t("sortPdfs")} value={pdfSortMode} onChange={event => setPdfSortMode(event.target.value as PDFSortMode)}>
+                <option value="added">{t("sortAddedNewest")}</option>
+                <option value="recent">{t("sortRecentlyOpened")}</option>
+                <option value="name">{t("sortName")}</option>
+              </select>
             </div>
 
             {!ready ? <div className="empty-state">{t("loadingLocalLibrary")}</div> :
               filteredFiles.length ? (
+                <>
                 <div className="document-grid">
-                  {filteredFiles.map(file => (
+                  {visibleFiles.map(file => (
                     <article key={file.id} className="document-card">
                       <button type="button" className="document-card-open" onClick={() => openDocument(file)} aria-label={t("openFile").replace("{name}", file.name)} title={file.name}>
                         <span className="document-icon"><FileText size={20}/></span>
@@ -3504,6 +3555,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                     </article>
                   ))}
                 </div>
+                {filteredFiles.length > visibleFiles.length && <button type="button" className="library-show-more" onClick={() => setPdfVisibleLimit(value => value + 120)}>{t("showMoreLibraryItems").replace("{count}", String(filteredFiles.length - visibleFiles.length))}</button>}
+                </>
               ) : (
                 <div className="library-empty-state">
                   <div className="library-empty-icon"><FileText size={23}/></div>
