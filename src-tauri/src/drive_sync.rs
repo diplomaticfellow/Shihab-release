@@ -403,7 +403,7 @@ fn collect_files(
                     Err(_) => continue,
                 };
                 // A folder name alone is not enough to make arbitrary files
-                // syncable. Require Shihab's own metadata and a real PDF.
+                // syncable. Require matching Shihab metadata and a real PDF.
                 if metadata.get("id").and_then(Value::as_str) != Some(id.as_str())
                     || !metadata.get("name").and_then(Value::as_str).is_some_and(|name| name.to_lowercase().ends_with(".pdf"))
                 {

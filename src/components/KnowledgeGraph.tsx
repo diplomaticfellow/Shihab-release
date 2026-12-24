@@ -29,7 +29,7 @@ function graphNodeLabel(language: AppLanguage, type: KnowledgeNodeType): string 
   return translate(language, keys[type]);
 }
 const DEFAULT_COLOURS: GraphColours = {
-  bookFolder: "#48E5F5", noteFolder: "#FF9F43", pdf: "#648CFF", pin: "#F4D35E", text: "#74D99F", note: "#F0719B", tag: "#B08CFF
+  bookFolder: "#48E5F5", noteFolder: "#FF9F43", pdf: "#648CFF", pin: "#F4D35E", text: "#74D99F", note: "#F0719B", tag: "#B08CFF"
 };
 const CAMERA_KEY = "study-lab:knowledge-graph-camera:v2";
 const POSITIONS_KEY = "study-lab:knowledge-graph-positions:v2";

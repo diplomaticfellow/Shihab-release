@@ -189,6 +189,7 @@ test("folder nodes preserve nested hierarchy and connect assigned PDFs and stand
   };
   const graph = buildKnowledgeGraph(files, {}, {}, index, pdfFolders, noteFolders);
   assert.ok(graph.nodes.some(node => node.id === "folder:pdf:root" && node.type === "bookFolder"));
+  assert.ok(graph.nodes.some(node => node.id === "folder:note:study-notes" && node.type === "noteFolder"));
   assert.ok(graph.edges.some(edge => edge.source === "folder:pdf:root" && edge.target === "folder:pdf:books" && edge.type === "contains"));
   assert.ok(graph.edges.some(edge => edge.source === "folder:pdf:books" && edge.target === "pdf:book-a"));
   assert.ok(graph.edges.some(edge => edge.source === "folder:note:study-notes" && edge.target === "note:note-a"));

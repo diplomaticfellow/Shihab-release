@@ -12,7 +12,7 @@ import { rasterizePdfForLibrary } from "./utils/pdfRasterizer";
 import { deleteLocalPDF, listLocalPDFMetadata, loadLocalPDF, loadLocalPDFs, loadWorkspace, renameLocalPDF, saveLocalPDF } from "./utils/workspaceStorage";
 import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } from "./utils/pinNotes";
 import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks";
-import { buildKnowledgeGraph, buildKnowledgeIndex, createPDFReferenceOptions, createPinReferenceOptions, extractPDFReferenceTargets, extractPinReferenceIds, findNoteBacklinks, findPDFBacklinks, normalizeTag, type KnowledgeBacklink, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
+import { buildKnowledgeGraph, buildKnowledgeIndex, createPDFReferenceOptions, createPinReferenceOptions, extractPDFReferenceTargets, extractPinReferenceIds, findNoteBacklinks, findPDFBacklinks, isKnowledgeFolderNode, normalizeTag, type KnowledgeBacklink, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
 import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, exportNativeOriginalPdf, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection, renameNativeDocument, isNativeReadingCopyCurrent } from "./utils/nativeLibrary";
@@ -357,8 +357,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       const saved = localStorage.getItem(GRAPH_COLOUR_KEY);
       if (!saved) return DEFAULT_GRAPH_COLOURS;
       const stored = JSON.parse(saved) as Partial<GraphColours> & { folder?: string };
-      const { folder: _legacyFolderColour, ...currentColours } = stored;
-      return { ...DEFAULT_GRAPH_COLOURS, ...currentColours };
+      delete stored.folder;
+      return { ...DEFAULT_GRAPH_COLOURS, ...stored };
     } catch { return DEFAULT_GRAPH_COLOURS; }
   });
   const [pageNumber, setPageNumber] = useState(1);
@@ -2612,7 +2612,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const openKnowledgeNode = (node: KnowledgeNode) => {
     if (node.type === "tag" && node.tag) { openKnowledgeTag(node.tag); return; }
     if (node.type === "note" && node.noteId) { openStandaloneNote(node.noteId); return; }
-    if (node.type === "folder" && node.folderId && node.folderScope) {
+    if (isKnowledgeFolderNode(node) && node.folderId && node.folderScope) {
       if (node.folderScope === "pdf") {
         setMode("library");
         setSelectedPdfFolderId(node.folderId);
