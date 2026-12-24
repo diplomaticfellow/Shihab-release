@@ -2362,7 +2362,12 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       let pinsChanged = false;
       const nextPins = currentPins.map(pin => {
         const content = renameHashtagInRichHtml(pin.noteContent || "", currentLabel, nextTag);
-        if (content !== pin.noteContent) { pinsChanged = true; changedSources++; return { ...pin, noteContent: content, updatedAt: Date.now() }; }
+        const noteTitle = renameHashtagInPlainText(pin.noteTitle || "", currentLabel, nextTag);
+        if (content !== pin.noteContent || noteTitle !== pin.noteTitle) {
+          pinsChanged = true;
+          changedSources++;
+          return { ...pin, noteTitle, noteContent: content, updatedAt: Date.now() };
+        }
         return pin;
       });
 
@@ -2385,12 +2390,24 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       if (pinsChanged || marksChanged) saveDocumentStudy(file.id, nextPins, nextMarks);
     }
 
-    const nextNotes = notes.map(note => {
+    const currentNotes = notesRef.current;
+    const nextNotes = currentNotes.map(note => {
       const content = renameHashtagInRichHtml(note.content, currentLabel, nextTag);
-      if (content !== note.content) { changedSources++; return { ...note, content, updatedAt: Date.now() }; }
+      const title = renameHashtagInPlainText(note.title || "", currentLabel, nextTag);
+      if (content !== note.content || title !== note.title) {
+        changedSources++;
+        return { ...note, title, content, updatedAt: Date.now() };
+      }
       return note;
     });
-    if (nextNotes.some((note, index) => note !== notes[index])) saveStandaloneNotes(nextNotes);
+    if (nextNotes.some((note, index) => note !== currentNotes[index])) {
+      saveStandaloneNotes(nextNotes);
+      const activeNote = selectedNoteId ? nextNotes.find(note => note.id === selectedNoteId) : undefined;
+      if (activeNote) {
+        setNoteDraftTitle(activeNote.title);
+        setNoteDraftContent(activeNote.content);
+      }
+    }
 
     setSelectedTag(nextNormalized);
     setTagRenameDraft(nextTag);

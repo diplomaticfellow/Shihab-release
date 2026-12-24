@@ -1,3 +1,5 @@
+import { normalizeSearchText } from "./pinNotes";
+
 export interface StudyNote {
   id: string;
   title: string;
@@ -23,16 +25,16 @@ export function createNoteReferenceOptions(notes: readonly StudyNote[]): NoteRef
       title,
       label: "[[" + title + "]]",
       preview,
-      searchText: [title, preview, stripMarkup(note.content)].join(" ")
+      searchText: normalizeSearchText([title, preview, stripMarkup(note.content)].join(" "))
     };
   }).sort((a, b) => a.title.localeCompare(b.title));
 }
 
 export function searchStandaloneNotes(notes: readonly StudyNote[], query: string): StudyNote[] {
-  const normalized = query.normalize("NFKC").toLocaleLowerCase().trim();
+  const normalized = normalizeSearchText(query);
   if (!normalized) return [];
-  return notes.filter(note => [note.title, stripMarkup(note.content)].join(" ")
-    .normalize("NFKC").toLocaleLowerCase().includes(normalized))
+  return notes.filter(note => normalizeSearchText([note.title, stripMarkup(note.content)].join(" "))
+    .includes(normalized))
     .sort((a, b) => a.title.localeCompare(b.title));
 }
 
