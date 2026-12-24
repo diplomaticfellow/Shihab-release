@@ -327,8 +327,11 @@ fn collect_files(
 
     for entry in fs::read_dir(root).map_err(|error| format!("Could not scan the local library: {error}"))? {
         let entry = entry.map_err(|error| error.to_string())?;
-        let file_type = entry.file_type().map_err(|error| error.to_string())?;
-        if file_type.is_symlink() { continue; }
+        let entry_path = entry.path();
+        let entry_metadata = fs::symlink_metadata(&entry_path)
+            .map_err(|error| format!("Could not inspect a local library entry: {error}"))?;
+        if is_link_or_reparse_point(&entry_metadata) { continue; }
+        let file_type = entry_metadata.file_type();
         let name = entry.file_name().to_string_lossy().to_string();
 
         if name == "documents" && file_type.is_dir() {
@@ -336,8 +339,12 @@ fn collect_files(
                 .map_err(|error| format!("Could not scan Shihab documents: {error}"))?
             {
                 let document_entry = document_entry.map_err(|error| error.to_string())?;
-                let document_type = document_entry.file_type().map_err(|error| error.to_string())?;
-                if !document_type.is_dir() || document_type.is_symlink() { continue; }
+                let document_path = document_entry.path();
+                let document_metadata = fs::symlink_metadata(&document_path)
+                    .map_err(|error| format!("Could not inspect a Shihab document folder: {error}"))?;
+                if is_link_or_reparse_point(&document_metadata) || !document_metadata.is_dir() {
+                    continue;
+                }
                 let id = document_entry.file_name().to_string_lossy().to_string();
                 if crate::safe_id(&id).is_err() || id.starts_with(".shihab-deleted-") { continue; }
 
