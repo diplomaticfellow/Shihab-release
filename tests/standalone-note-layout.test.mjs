@@ -51,3 +51,21 @@ test("wide standalone notes grid allows its editor row to shrink to the availabl
     /@container\s+shihab-knowledge\s*\(min-width:\s*1401px\)[\s\S]*?\.knowledge-notes-layout\s*\{[^}]*grid-template-rows:\s*minmax\(0,\s*1fr\)/
   );
 });
+
+test("snap-sized standalone notes keep toolbar, editor, status and Save row in separate flow", () => {
+  const toolbar = styles.match(/\.knowledge-note-editor-active\s+\.knowledge-standalone-editor\s*>\s*\.rich-editor-toolbar\s*\{([^}]*)\}/s);
+  assert.ok(toolbar, "standalone toolbar snap-layout rule exists");
+  assert.match(toolbar[1], /flex-wrap:\s*nowrap/);
+  assert.match(toolbar[1], /overflow-x:\s*auto/);
+
+  const content = styles.match(/\.knowledge-note-editor-active\s+\.knowledge-standalone-editor\s+\.rich-editor-content\s*\{([^}]*)\}/s);
+  assert.ok(content, "standalone content gets its own measured height");
+  assert.match(content[1], /height:\s*clamp\(120px/);
+  assert.match(content[1], /overflow-y:\s*auto/);
+
+  const actions = styles.match(/\.knowledge-note-editor-active\s+\.knowledge-note-editor-actions\s*\{([^}]*)\}/s);
+  assert.ok(actions, "status and Save row remain in normal flow");
+  assert.match(actions[1], /position:\s*static/);
+  assert.match(actions[1], /flex-direction:\s*column/);
+  assert.match(styles, /\.knowledge-note-editor-active\s+\.knowledge-note-editor-actions\s*>\s*span\s*\{[^}]*overflow-wrap:\s*anywhere/s);
+});
