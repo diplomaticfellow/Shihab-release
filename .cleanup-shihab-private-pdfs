@@ -1,1 +1,1 @@
-One-time request: remove PDF files from repository history and delete all older Actions artifacts.
+One-time request: remove PDF files from all reachable Git history and delete every previous GitHub Actions artifact. Updated 1798071991028.
