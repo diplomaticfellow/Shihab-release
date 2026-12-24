@@ -10,7 +10,11 @@ The first release is a **Windows desktop application** built with Tauri 2, React
 - **Reading and annotation:** Read long documents in a continuous, virtualised reader. Add highlights, underlines, brackets, revision marks, text and image annotations.
 - **Numbered study pins:** Place numbered pins on pages and attach formatted notes to each one.
 - **Connected knowledge:** Create standalone notes, use `#tags`, link notes with `[[wikilinks]]`, reference numbered pins with `@`, browse backlinks, and explore the knowledge graph.
-- **Search and backup:** Search notes, annotations and tags across the library. Printed PDF page text is not currently indexed. Export portable library backups and individual notes as Markdown.
+- **Library navigation:** Find PDFs, folders, notes, pins, annotations and tags with global search (`Ctrl+K)); keep books in Favourites or Recently opened; sort and progressively browse large PDF, folder and note collections.
+- **Revision workspace:** Review numbered pins and marked passages across the library, filtered by memorisation, importance, reading and other revision marks.
+- **Custom PDF shortcuts:** Change tool key bindings from the reader's shortcut panel, detect conflicts and restore defaults.
+- **Search and backup:** Search source titles, note text, annotations and tags across the library. Printed PDF page text is not currently indexed. Export portable library backups and individual notes as Markdown.
+- **Automatic Drive sync:** When Drive storage or optional Drive backup is enabled, successful local edits are queued for background synchronization; offline edits remain local and retry when online.
 - **Reader zoom:** Adjust magnification with the PDF reader's dedicated minus and plus controls. Standard wheel and trackpad scrolling remains document navigation.
 - **English and Arabic:** Switch the interface language, including right-to-left Arabic layout.
 - **Local-first storage:** Keep the library in a folder you control. Local mode requires no Shihab account or sign-in.

@@ -66,9 +66,19 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 - [ ] Reinstall and confirm the app can reopen the existing library without data migration or loss.
 - [ ] Confirm startup preferences and the Drive sign-in can persist across uninstall/reinstall; use Settings → Developer → Preview onboarding to replay first-run setup without deleting user data.
 
+- [ ] Open the reader shortcut panel, change a tool shortcut, confirm the toolbar tooltip updates, confirm duplicate and reserved shortcuts are rejected, restart Shihab and verify the custom binding persists; restore defaults and confirm the original mappings return.
+- [ ] Open global search with Ctrl+K from Library, Knowledge and the PDF reader. Confirm it does not intercept typing in an input or note editor, results are debounced, and results navigate to PDFs, folders, notes, pins, annotations and tags.
+- [ ] Create a disposable library with at least 500 PDFs, 500 folders and 1,000 standalone notes. Record cold-start time, memory, search latency, scrolling and graph responsiveness. Confirm progressive Show more controls reveal additional items without arbitrary collection caps.
+- [ ] Verify Favourites and Recently opened update correctly, survive application restart for the same library profile, and do not cause documents to open in the wrong folder.
+
 ## Google Drive multi-device and privacy acceptance
 
 - [ ] Use a throwaway Google account and two separate Windows installations. Confirm sign-in uses the loopback OAuth flow, PKCE and state validation, and that refresh-token storage is in Windows Credential Manager.
+- [ ] In Drive-library mode, add a PDF, edit a pin, save a standalone note and change a folder. Confirm each durable local write queues automatic sync without pressing Sync now.
+- [ ] In Local Storage mode with Drive backup explicitly enabled, repeat the same edits. Confirm automatic uploads and periodic/reconnect pulls work while the local library remains the active storage.
+- [ ] Make edits offline, close and reopen Shihab, reconnect to the internet and confirm the pending changes upload automatically without losing local data.
+- [ ] Make a local edit and close Shihab immediately. Confirm the final queued sync is attempted when online; if network/authentication is unavailable, local data remains intact and is retried next launch.
+- [ ] While sync is active, continue reading a PDF and editing a note. Confirm local saving remains responsive and the live status indicator reports syncing, pending work or errors outside Settings.
 - [ ] Place unrelated files (for example, a private PDF, `.env` and a sibling folder) beside the selected Shihab library root. Sync and verify that none appears in the Shihab Drive folder or its `_objects` / `_events` folders.
 - [ ] On a disposable Windows library, create a directory junction or symbolic link under `documents` that points to a folder outside the library. Confirm Drive sync stops or skips that linked path and readable exports do not include its contents. Remove the junction after the test.
 - [ ] Create different standalone notes on each device and sync both directions. Confirm both notes survive on both devices.
