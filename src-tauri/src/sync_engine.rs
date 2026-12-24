@@ -295,13 +295,16 @@ fn note_collection_map(bytes: &[u8]) -> Result<(HashMap<String, serde_json::Valu
     let mut indexed = HashMap::new();
     let mut order = Vec::with_capacity(notes.len());
     for note in notes {
+        // Own the ID before moving the JSON value into the map; keeping a
+        // borrowed &str here prevents Rust from accepting the move.
         let id = note.get("id").and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
             .filter(|id| !id.trim().is_empty())
             .ok_or_else(|| "A standalone note has no valid ID; automatic merge was stopped.".to_string())?;
-        if indexed.insert(id.to_string(), note).is_some() {
+        if indexed.insert(id.clone(), note).is_some() {
             return Err("The standalone notes collection contains duplicate IDs; automatic merge was stopped.".into());
         }
-        order.push(id.to_string());
+        order.push(id);
     }
     Ok((indexed, order))
 }
