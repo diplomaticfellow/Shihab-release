@@ -168,8 +168,11 @@ fn read_pending_deletions_unlocked(root: &Path) -> Result<HashSet<String>, Strin
 fn write_pending_deletions_unlocked(root: &Path, paths: &HashSet<String>) -> Result<(), String> {
     let path = pending_deletions_path(root);
     if paths.is_empty() {
-        match fs::remove_file(path) {
-            Ok(()) => return Ok(()),
+        match fs::remove_file(&path) {
+            Ok(()) => {
+                crate::sync_parent_directory(&path)?;
+                return Ok(());
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(error) => return Err(format!("Could not clear pending local deletions: {error}")),
         }
@@ -180,7 +183,8 @@ fn write_pending_deletions_unlocked(root: &Path, paths: &HashSet<String>) -> Res
     serde_json::to_writer(&mut temp, &ordered).map_err(|error| error.to_string())?;
     temp.flush().map_err(|error| error.to_string())?;
     temp.as_file().sync_all().map_err(|error| error.to_string())?;
-    temp.persist(path).map_err(|error| format!("Could not persist pending local deletions: {}", error.error))?;
+    temp.persist(&path).map_err(|error| format!("Could not persist pending local deletions: {}", error.error))?;
+    crate::sync_parent_directory(&path)?;
     Ok(())
 }
 
@@ -238,7 +242,8 @@ fn save_state(root: &Path, state: &DeviceSyncState) -> Result<(), String> {
     serde_json::to_writer_pretty(&mut temp, state).map_err(|error| error.to_string())?;
     temp.flush().map_err(|error| error.to_string())?;
     temp.as_file().sync_all().map_err(|error| error.to_string())?;
-    temp.persist(path).map_err(|error| format!("Could not persist local sync history: {}", error.error))?;
+    temp.persist(&path).map_err(|error| format!("Could not persist local sync history: {}", error.error))?;
+    crate::sync_parent_directory(&path)?;
     Ok(())
 }
 
