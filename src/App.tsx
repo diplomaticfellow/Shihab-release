@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import JSZip from "jszip";
@@ -274,6 +275,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [mode, setMode] = useState<"library" | "study" | "knowledge">("library");
   const [knowledgeTab, setKnowledgeTab] = useState<"tags" | "graph" | "notes">("tags");
   const [notes, setNotes] = useState<StudyNote[]>([]);
+  const notesRef = useRef<StudyNote[]>([]);
+  notesRef.current = notes;
+  const saveStandaloneNoteRef = useRef<() => void>(() => undefined);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [activeActionMenu, setActiveActionMenu] = useState<ActionMenuTarget | null>(null);
   const [actionMenuPosition, setActionMenuPosition] = useState<{ top: number; left: number } | null>(null);
@@ -637,6 +641,17 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       setDriveSyncSummary(event.payload);
       setDriveSyncProgress(null);
       setDriveSyncRunning(false);
+      // Sync may finish while the user is in Knowledge. Refresh the persisted
+      // collection without replacing the active draft; a later save then starts
+      // from the complete, newly synchronized note list.
+      void loadNativeNotes().then(storedNotes => {
+        if (!active) return;
+        const refreshed = sanitizeStandaloneNotes(storedNotes);
+        notesRef.current = refreshed;
+        setNotes(refreshed);
+      }).catch(error => {
+        if (active) setDriveError(error instanceof Error ? error.message : String(error));
+      });
       void Promise.all([getNativeStorageSettings(), getNativeDriveSyncStatus()])
         .then(([storage, status]) => {
           if (!active) return;
@@ -1007,6 +1022,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   };
 
   const saveStandaloneNotes = (nextNotes: StudyNote[]) => {
+    notesRef.current = nextNotes;
     setNotes(nextNotes);
     if (isNativeDesktop()) {
       void saveNativeNotes(nextNotes).catch(error => {
@@ -1949,7 +1965,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   };
 
   const openStandaloneNote = (noteId: string) => {
-    const note = notes.find(item => item.id === noteId);
+    if (selectedNoteId && selectedNoteId !== noteId) saveStandaloneNoteRef.current();
+    const note = notesRef.current.find(item => item.id === noteId);
     if (!note) return;
     setSelectedNoteFolderId(noteFolderState.assignments[note.id] || UNFILED_FOLDER_ID);
     setSelectedNoteId(note.id);
@@ -1961,6 +1978,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   };
 
   const createStandaloneNote = () => {
+    if (selectedNoteId) saveStandaloneNoteRef.current();
     const now = Date.now();
     const note: StudyNote = {
       id: uid(),
@@ -1982,6 +2000,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   };
 
   const createStandaloneNoteFromPin = () => {
+    if (selectedNoteId) saveStandaloneNoteRef.current();
     if (!dialog || !activePin) return;
     const file = files.find(item => item.id === dialog.fileId);
     if (!file) return;
@@ -2095,10 +2114,14 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
 
   const saveStandaloneNote = () => {
     if (!selectedNoteId) return;
-    const now = Date.now();
-    const previousTitle = notes.find(note => note.id === selectedNoteId)?.title || t("untitledNote");
+    const currentNotes = notesRef.current;
+    const currentNote = currentNotes.find(note => note.id === selectedNoteId);
+    if (!currentNote) return;
     const nextTitle = noteDraftTitle.trim() || t("untitledNote");
-    let next = notes.map(note => note.id === selectedNoteId
+    if (currentNote.title === nextTitle && currentNote.content === noteDraftContent) return;
+    const now = Date.now();
+    const previousTitle = currentNote.title || t("untitledNote");
+    let next = currentNotes.map(note => note.id === selectedNoteId
       ? { ...note, title: nextTitle, content: noteDraftContent, updatedAt: now }
       : note);
 
@@ -2130,8 +2153,54 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     saveStandaloneNotes(next);
     setNoteDraftTitle(nextTitle);
     const savedSelected = next.find(note => note.id === selectedNoteId);
-    if (savedSelected) setNoteDraftContent(savedSelected.content);
+    if (savedSelected) {
+      setNoteDraftContent(savedSelected.content);
+      setNoteDraftTitle(savedSelected.title);
+    }
   };
+  saveStandaloneNoteRef.current = saveStandaloneNote;
+
+  // Notes are persisted while editing, not only when the explicit Save button
+  // is pressed. This bounds the amount of work that can be lost on navigation.
+  useEffect(() => {
+    if (!selectedNoteId) return;
+    const current = notesRef.current.find(note => note.id === selectedNoteId);
+    const nextTitle = noteDraftTitle.trim() || t("untitledNote");
+    if (!current || (current.title === nextTitle && current.content === noteDraftContent)) return;
+    const timer = window.setTimeout(() => saveStandaloneNoteRef.current(), 450);
+    return () => window.clearTimeout(timer);
+  }, [selectedNoteId, noteDraftTitle, noteDraftContent, notes]);
+
+  // Intercept native window close so queued note, pin and annotation writes are
+  // flushed before the Tauri window is destroyed.
+  useEffect(() => {
+    if (!isNativeDesktop()) return;
+    let active = true;
+    let closing = false;
+    let unlisten: (() => void) | undefined;
+    void getCurrentWindow().onCloseRequested(async event => {
+      if (closing) return;
+      event.preventDefault();
+      closing = true;
+      try {
+        saveStandaloneNoteRef.current();
+        await flushNativeLibraryWrites();
+        await getCurrentWindow().destroy();
+      } catch (error) {
+        closing = false;
+        if (active) setUploadStatus("Shihab could not finish saving your latest changes. The window was kept open. " + (error instanceof Error ? error.message : String(error)));
+      }
+    }).then(dispose => {
+      if (active) unlisten = dispose;
+      else dispose();
+    }).catch(error => {
+      if (active) setUploadStatus("Window-close save protection could not be installed: " + (error instanceof Error ? error.message : String(error)));
+    });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, []);
 
   const deleteStandaloneNote = () => {
     if (!selectedNoteId) return;
@@ -2320,7 +2389,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       {mode === "knowledge" && (
         <section className={knowledgeTab === "graph" ? "knowledge-page knowledge-page-graph" : "knowledge-page"}>
           <header className="knowledge-header">
-            <button type="button" className="knowledge-back-button" onClick={() => { setMode("library"); setSelectedTag(null); }}>
+            <button type="button" className="knowledge-back-button" onClick={() => { saveStandaloneNoteRef.current(); setMode("library"); setSelectedTag(null); }}>
               <ArrowLeft size={16}/> {t("library")}
             </button>
             <div className="knowledge-heading-copy">
@@ -2523,8 +2592,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                     <div className="knowledge-note-citation-summary">
                       {t("noteCitesSummary").replace("{pdfs}", String(draftPDFCitationCount)).replace("{pins}", String(draftPinCitationCount))}
                     </div>
-                    <input className="knowledge-note-title-input" value={noteDraftTitle} onChange={event => setNoteDraftTitle(event.target.value)} placeholder={t("noteTitle")}/>
-                    <RichTextEditor language={language} value={noteDraftContent} editable={true} onChange={setNoteDraftContent}
+                    <input className="knowledge-note-title-input" value={noteDraftTitle} onChange={event => setNoteDraftTitle(event.target.value)} onBlur={() => saveStandaloneNoteRef.current()} placeholder={t("noteTitle")}/>
+                    <RichTextEditor language={language} value={noteDraftContent} editable={true} onChange={setNoteDraftContent} onEditFinished={() => saveStandaloneNoteRef.current()}
                       placeholder={t("developNote")} className="knowledge-standalone-editor"
                       pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} pdfOptions={pdfReferenceOptions}
                       onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference}
