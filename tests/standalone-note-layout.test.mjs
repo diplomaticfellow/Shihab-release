@@ -53,19 +53,25 @@ test("wide standalone notes grid allows its editor row to shrink to the availabl
 });
 
 test("snap-sized standalone notes keep toolbar, editor, status and Save row in separate flow", () => {
-  const toolbar = styles.match(/\.knowledge-note-editor-active\s+\.knowledge-standalone-editor\s*>\s*\.rich-editor-toolbar\s*\{([^}]*)\}/s);
-  assert.ok(toolbar, "standalone toolbar snap-layout rule exists");
-  assert.match(toolbar[1], /flex-wrap:\s*nowrap/);
-  assert.match(toolbar[1], /overflow-x:\s*auto/);
+  const toolbarSelector = ".knowledge-note-editor-active .knowledge-standalone-editor > .rich-editor-toolbar {";
+  const toolbarStart = styles.lastIndexOf(toolbarSelector);
+  assert.notEqual(toolbarStart, -1, "standalone toolbar snap-layout rule exists");
+  const toolbar = styles.slice(toolbarStart, styles.indexOf("}", toolbarStart));
+  assert.match(toolbar, /flex-wrap:\s*nowrap/);
+  assert.match(toolbar, /overflow-x:\s*auto/);
 
-  const content = styles.match(/\.knowledge-note-editor-active\s+\.knowledge-standalone-editor\s+\.rich-editor-content\s*\{([^}]*)\}/s);
-  assert.ok(content, "standalone content gets its own measured height");
-  assert.match(content[1], /height:\s*clamp\(120px/);
-  assert.match(content[1], /overflow-y:\s*auto/);
+  const contentSelector = ".knowledge-note-editor-active .knowledge-standalone-editor .rich-editor-content {";
+  const contentStart = styles.lastIndexOf(contentSelector);
+  assert.notEqual(contentStart, -1, "standalone content gets its own measured height");
+  const content = styles.slice(contentStart, styles.indexOf("}", contentStart));
+  assert.match(content, /height:\s*clamp\(120px/);
+  assert.match(content, /overflow-y:\s*auto/);
 
-  const actions = styles.match(/\.knowledge-note-editor-active\s+\.knowledge-note-editor-actions\s*\{([^}]*)\}/s);
-  assert.ok(actions, "status and Save row remain in normal flow");
-  assert.match(actions[1], /position:\s*static/);
-  assert.match(actions[1], /flex-direction:\s*column/);
+  const actionsSelector = ".knowledge-note-editor-active .knowledge-note-editor-actions {";
+  const actionsStart = styles.lastIndexOf(actionsSelector);
+  assert.notEqual(actionsStart, -1, "status and Save row remain in normal flow");
+  const actions = styles.slice(actionsStart, styles.indexOf("}", actionsStart));
+  assert.match(actions, /position:\s*static/);
+  assert.match(actions, /flex-direction:\s*column/);
   assert.match(styles, /\.knowledge-note-editor-active\s+\.knowledge-note-editor-actions\s*>\s*span\s*\{[^}]*overflow-wrap:\s*anywhere/s);
 });
