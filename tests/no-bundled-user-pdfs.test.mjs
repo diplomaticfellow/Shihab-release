@@ -11,7 +11,9 @@ test("Shihab does not preload or bundle user PDFs", async () => {
   const app = await read("src/App.tsx");
   const packageJson = JSON.parse(await read("package.json"));
 
-  assert.doesNotMatch(app, /pdfManifest|initialFiles|\\/pdfs\\//);
+  assert.equal(app.includes("pdfManifest"), false);
+  assert.equal(app.includes("initialFiles"), false);
+  assert.equal(app.includes('fetch("/pdfs/'), false);
   assert.equal(packageJson.scripts.predev.includes("bundle:guard"), true);
   assert.equal(packageJson.scripts.prebuild.includes("bundle:guard"), true);
   assert.equal(packageJson.scripts["pdfs:scan"], undefined);

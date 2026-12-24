@@ -107,7 +107,7 @@ For Google Drive publisher configuration, see [Google Drive setup](docs/google-d
 | `src/` | React interface, PDF reader, knowledge workspace and client-side storage logic |
 | `src-tauri/` | Rust backend, Tauri configuration, Windows integration and Google Drive sync |
 | `public/` | Application branding assets only; user PDFs are never bundled |
-| `scripts/` | Build-time PDF and PDF.js asset preparation |
+| `scripts/` | Build-time PDF.js assets and Windows packaging helpers |
 | `tests/` | Automated frontend and utility regression tests |
 | `docs/` | Architecture, setup and release documentation |
 | `website/` | Separate static product website; not the desktop application |
