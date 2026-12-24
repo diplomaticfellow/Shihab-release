@@ -58,6 +58,12 @@ fn digest(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+fn is_regular_file_without_following_symlinks(path: &Path) -> bool {
+    fs::symlink_metadata(path)
+        .map(|metadata| metadata.file_type().is_file())
+        .unwrap_or(false)
+}
+
 fn hash_file(path: &Path) -> Result<String, String> {
     let mut file = File::open(path).map_err(|error| format!("Could not read {} for the Drive copy: {error}", path.display()))?;
     let mut hasher = Sha256::new();
@@ -276,7 +282,11 @@ fn collect_books(root: &Path) -> Result<(Vec<MirrorItem>, Vec<MirrorItem>), Stri
         let folder = entry.path();
         let metadata_path = folder.join("document.json");
         let original = folder.join("original.pdf");
-        if !metadata_path.is_file() || !original.is_file() { continue; }
+        if !is_regular_file_without_following_symlinks(&metadata_path)
+            || !is_regular_file_without_following_symlinks(&original)
+        {
+            continue;
+        }
         let metadata: MirrorDocument = serde_json::from_slice(&fs::read(&metadata_path).map_err(|error| error.to_string())?)
             .map_err(|error| format!("Could not read document metadata for {id}: {error}"))?;
         if metadata.id != id { continue; }
@@ -288,7 +298,7 @@ fn collect_books(root: &Path) -> Result<(Vec<MirrorItem>, Vec<MirrorItem>), Stri
         });
 
         let study_path = folder.join("study.json");
-        let study_data = if study_path.is_file() {
+        let study_data = if is_regular_file_without_following_symlinks(&study_path) {
             serde_json::from_slice::<Value>(&fs::read(&study_path).map_err(|error| error.to_string())?)
                 .map_err(|error| format!("Could not read study notes for {}: {error}", metadata.name))?
         } else {
@@ -310,7 +320,7 @@ fn collect_books(root: &Path) -> Result<(Vec<MirrorItem>, Vec<MirrorItem>), Stri
 
 fn collect_notes(root: &Path) -> Result<Vec<MirrorItem>, String> {
     let path = root.join("knowledge-notes.json");
-    if !path.is_file() { return Ok(Vec::new()); }
+    if !is_regular_file_without_following_symlinks(&path) { return Ok(Vec::new()); }
     let notes: Vec<Value> = serde_json::from_slice(&fs::read(path).map_err(|error| error.to_string())?)
         .map_err(|error| format!("Could not read standalone notes for the Drive export: {error}"))?;
     Ok(notes.iter().filter_map(build_note_markdown).map(|(key, name, markdown)| {
@@ -470,6 +480,54 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn readable_drive_copies_never_follow_symlinks_outside_the_library() {
+        use std::os::unix::fs::symlink;
+
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let outside = tempfile::tempdir().unwrap();
+
+        let private_pdf = outside.path().join("private.pdf");
+        fs::write(&private_pdf, b"%PDF-1.7 private").unwrap();
+        let private_notes = outside.path().join("knowledge-notes.json");
+        fs::write(&private_notes, br#"[{"id":"private","title":"Private","content":"secret"}]"#).unwrap();
+        let private_study = outside.path().join("study.json");
+        fs::write(&private_study, br#"{"pins":[{"type":"pin","number":1,"noteContent":"secret"}]}"#).unwrap();
+
+        let linked_book = root.join("documents/private-book");
+        fs::create_dir_all(&linked_book).unwrap();
+        fs::write(linked_book.join("document.json"), serde_json::to_vec(&serde_json::json!({
+            "id": "private-book", "name": "Private.pdf"
+        })).unwrap()).unwrap();
+        symlink(&private_pdf, linked_book.join("original.pdf")).unwrap();
+
+        let ordinary_book = root.join("documents/ordinary-book");
+        fs::create_dir_all(&ordinary_book).unwrap();
+        fs::write(ordinary_book.join("document.json"), serde_json::to_vec(&serde_json::json!({
+            "id": "ordinary-book", "name": "Ordinary.pdf"
+        })).unwrap()).unwrap();
+        fs::write(ordinary_book.join("original.pdf"), b"%PDF-1.7 ordinary").unwrap();
+        symlink(&private_study, ordinary_book.join("study.json")).unwrap();
+
+        symlink(&private_notes, root.join("knowledge-notes.json")).unwrap();
+
+        let (books, study_notes) = collect_books(root).unwrap();
+        assert_eq!(books.len(), 1);
+        assert_eq!(books[0].key, "book:ordinary-book");
+        assert_eq!(study_notes.len(), 1);
+        match &study_notes[0].content {
+            MirrorContent::Bytes(bytes) => {
+                let rendered = String::from_utf8_lossy(bytes);
+                assert!(!rendered.contains("secret"));
+                assert!(rendered.contains("No numbered notes"));
+            }
+            MirrorContent::Path(_) => panic!("Study notes should be generated as Markdown bytes."),
+        }
+        assert!(collect_notes(root).unwrap().is_empty());
+    }
 
     #[test]
     fn html_notes_are_exported_as_readable_markdown() {
