@@ -373,7 +373,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           setPinsByFile(restored.pins);
           setMarksByFile(restored.marks);
           if (restored.errors.length) {
-            setUploadStatus("Some books opened without their saved annotations because their study data could not be read. The original files were left unchanged. " + restored.errors.join("; "));
+            setUploadStatus(t("libraryStudyDataWarning").replace("{details}", restored.errors.join("; ")));
           }
           setReady(true);
           setChoosingLibrary(false);
@@ -550,7 +550,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       setPinsByFile(restored.pins);
       setMarksByFile(restored.marks);
       if (restored.errors.length) {
-        setUploadStatus("Some books opened without their saved annotations because their study data could not be read. The original files were left unchanged. " + restored.errors.join("; "));
+        setUploadStatus(t("libraryStudyDataWarning").replace("{details}", restored.errors.join("; ")));
       }
       setDriveSyncStatus(status);
       setReady(true);
@@ -1759,7 +1759,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           nextPinNumber: nextNumber
         }, null, 2));
         manifestDocuments.push({ folder, id: file.id, name: file.name, addedAt: Date.now() });
-        setUploadStatus("Adding " + file.name + " to backup · " + (index + 1) + " of " + files.length);
+        setUploadStatus(t("addingPdfToBackup").replace("{name}", file.name).replace("{current}", String(index + 1)).replace("{total}", String(files.length)));
       }
 
       archive.file("knowledge-notes.json", JSON.stringify(notes, null, 2));
@@ -1953,7 +1953,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         const originalBuffer = new ArrayBuffer(prepared.originalBytes.byteLength);
         new Uint8Array(originalBuffer).set(prepared.originalBytes);
         const original = new Blob([originalBuffer], { type: "application/pdf" });
-        setUploadStatus("Saving " + prepared.item.name + " to your library…");
+        setUploadStatus(t("savingRestoredPdf").replace("{name}", prepared.item.name));
 
         let entryId: string;
         if (isNativeDesktop()) {
@@ -1972,7 +1972,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         }
         importedFiles.push({ id: entryId, path: entryId, name: prepared.item.name });
         documentIdMap.set(prepared.item.id, entryId);
-        setUploadStatus("Restoring " + prepared.item.name + " · " + (index + 1) + " of " + preparedDocuments.length);
+        setUploadStatus(t("restoringPdfProgress").replace("{name}", prepared.item.name).replace("{current}", String(index + 1)).replace("{total}", String(preparedDocuments.length)));
       }
 
       const remapContent = (value: string) => remapBackupReferenceIds(value || "", {
