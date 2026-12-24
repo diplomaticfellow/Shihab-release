@@ -40,12 +40,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh api --paginate --jq ".artifacts[] | select(.created_at < \"$${ARTIFACT_CUTOFF}\") | .id" \
-            "repos/$${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" > /tmp/shihab-artifact-ids.txt
+          gh api --paginate --jq '.artifacts[] | select(.created_at < env.ARTIFACT_CUTOFF) | .id' "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" > /tmp/shihab-artifact-ids.txt
           while read -r artifact_id; do
-            [[ -z "$${artifact_id}" ]] && continue
-            echo "Deleting previous workflow artifact $${artifact_id}"
-            gh api --method DELETE "repos/$${GITHUB_REPOSITORY}/actions/artifacts/$${artifact_id}"
+            [[ -z "$artifact_id" ]] && continue
+            echo "Deleting previous workflow artifact $artifact_id"
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id"
           done < /tmp/shihab-artifact-ids.txt
 
       - name: Install history rewrite tool
@@ -62,14 +61,14 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install git-filter-repo
-          auth_url="https://x-access-token:$${GH_TOKEN}@github.com/$${GITHUB_REPOSITORY}.git"
-          git clone --mirror "$${auth_url}" shihab-mirror.git
+          auth_url="https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          git clone --mirror "$auth_url" shihab-mirror.git
           git -C shihab-mirror.git filter-repo --path-regex '.*[.]pdf$' --invert-paths --force
           if git -C shihab-mirror.git rev-list --objects --all | grep -iE '[.]pdf$'; then
             echo "PDF paths remain reachable after filtering."
             exit 1
           fi
           git -C shihab-mirror.git remote remove origin || true
-          git -C shihab-mirror.git remote add origin "$${auth_url}"
+          git -C shihab-mirror.git remote add origin "$auth_url"
           git -C shihab-mirror.git push --force origin 'refs/heads/*:refs/heads/*'
           echo "All branch histories were rewritten without PDF files."
