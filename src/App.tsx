@@ -11,7 +11,7 @@ import { KnowledgeGraph, type GraphColours } from "./components/KnowledgeGraph";
 import { rasterizePdfForLibrary } from "./utils/pdfRasterizer";
 import { deleteLocalPDF, listLocalPDFMetadata, loadLocalPDF, loadLocalPDFs, loadWorkspace, renameLocalPDF, saveLocalPDF } from "./utils/workspaceStorage";
 import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } from "./utils/pinNotes";
-import { migratePDFMarks, searchPDFMarks, type PDFMark } from "./utils/pdfMarks";
+import { migratePDFMarks, searchPDFMarks, type PDFMark, type PDFMarkSymbol } from "./utils/pdfMarks";
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPDFReferenceOptions, createPinReferenceOptions, extractPDFReferenceTargets, extractPinReferenceIds, findNoteBacklinks, findPDFBacklinks, isKnowledgeFolderNode, normalizeTag, type KnowledgeBacklink, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
@@ -19,6 +19,7 @@ import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocum
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 import { LOCAL_LIBRARY_CHANGED_EVENT } from "./utils/libraryChangeEvents";
 import { searchLibrary, type GlobalSearchResult } from "./utils/globalSearch.ts";
+import { buildLibraryRevisionEntries, filterLibraryRevisionEntries, type LibraryRevisionFilter } from "./utils/revisionDashboard.ts";
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import { AppDialog, type AppDialogConfig } from "./components/AppDialog";
@@ -343,7 +344,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [selectedSource, setSelectedSource] = useState("");
   const [initialMarkId, setInitialMarkId] = useState<string | null>(null);
   const [mode, setMode] = useState<"library" | "study" | "knowledge">("library");
-  const [knowledgeTab, setKnowledgeTab] = useState<"tags" | "graph" | "notes">("tags");
+  const [knowledgeTab, setKnowledgeTab] = useState<"tags" | "graph" | "notes" | "revision">("tags");
   const [notes, setNotes] = useState<StudyNote[]>([]);
   const notesRef = useRef<StudyNote[]>([]);
   notesRef.current = notes;
@@ -384,6 +385,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [noteQuery, setNoteQuery] = useState("");
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
+  const [revisionFilter, setRevisionFilter] = useState<LibraryRevisionFilter>("all");
+  const [revisionQuery, setRevisionQuery] = useState("");
+  const [revisionVisibleLimit, setRevisionVisibleLimit] = useState(60);
   const [favouritePdfIds, setFavouritePdfIds] = useState<string[]>([]);
   const [recentPdfIds, setRecentPdfIds] = useState<string[]>([]);
   const loadedLibraryPreferencesKeyRef = useRef<string | null>(null);
@@ -525,14 +529,14 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     const driveSyncEnabled = Boolean(nativeStorageSettings?.driveConnected && (
       nativeStorageSettings.mode === "drive" || startupConfig.driveSyncEnabled
     ));
-    const pause = !driveSyncRunning && (
+    // Pause between sync passes during imports, backups, configuration changes and dialogs.\n    // The active sync itself owns the pause flag and cannot be interrupted by this effect.\n    const pause = !driveSyncRunning && (
       !ready || !libraryRoot || !driveSyncEnabled || uploading || backupBusy || choosingLibrary
-      || driveBusy || folderDialog !== null || pdfRenameDialog !== null
+      || driveBusy || settingsOpen || folderDialog !== null || pdfRenameDialog !== null
     );
     void setNativeDriveSyncPaused(pause).catch(error => {
       console.warn("Could not update background Drive sync scheduling.", error);
     });
-  }, [backupBusy, choosingLibrary, driveBusy, driveSyncRunning, folderDialog, libraryRoot, ready, nativeStorageSettings?.driveConnected, nativeStorageSettings?.mode, startupConfig.driveSyncEnabled, uploading, pdfRenameDialog]);
+  }, [backupBusy, choosingLibrary, driveBusy, driveSyncRunning, folderDialog, libraryRoot, ready, settingsOpen, nativeStorageSettings?.driveConnected, nativeStorageSettings?.mode, startupConfig.driveSyncEnabled, uploading, pdfRenameDialog]);
 
   // All three-dot menus share one portal, one active state and one dismissal
   // policy. Pointer-down inside a trigger is allowed through so its click can
@@ -1545,6 +1549,25 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     () => searchLibrary(globalSearchQuery, files, knowledgeIndex.sources, knowledgeIndex.tags),
     [globalSearchQuery, files, knowledgeIndex.sources, knowledgeIndex.tags]
   );
+  const revisionItems = useMemo(
+    () => buildLibraryRevisionEntries(files, pinsByFile, marksByFile),
+    [files, pinsByFile, marksByFile]
+  );
+  const filteredRevisionItems = useMemo(
+    () => filterLibraryRevisionEntries(revisionItems, revisionFilter, revisionQuery),
+    [revisionItems, revisionFilter, revisionQuery]
+  );
+  const visibleRevisionItems = filteredRevisionItems.slice(0, revisionVisibleLimit);
+  const revisionCounts = useMemo(() => ({
+    all: revisionItems.length,
+    pins: revisionItems.filter(item => item.kind === "pin").length,
+    tick: revisionItems.filter(item => item.symbol === "tick").length,
+    memorise: revisionItems.filter(item => item.symbol === "memorise").length,
+    square: revisionItems.filter(item => item.symbol === "square").length,
+    arrow: revisionItems.filter(item => item.symbol === "arrow").length,
+    optional: revisionItems.filter(item => item.symbol === "optional-arrow").length,
+    star: revisionItems.filter(item => item.symbol === "star").length
+  }), [revisionItems]);
   const libraryPreferencesKey = libraryRoot || (isNativeDesktop() ? null : "browser");
   useEffect(() => {
     if (!libraryPreferencesKey) return;
@@ -2922,6 +2945,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             <button type="button" role="tab" aria-selected={knowledgeTab === "notes"}
               className={knowledgeTab === "notes" ? "knowledge-tab active" : "knowledge-tab"}
               onClick={() => setKnowledgeTab("notes")}><BookOpen size={15}/> {t("notes")} <span>{notes.length}</span></button>
+            <button type="button" role="tab" aria-selected={knowledgeTab === "revision"}
+              className={knowledgeTab === "revision" ? "knowledge-tab active" : "knowledge-tab"}
+              onClick={() => { setKnowledgeTab("revision"); setRevisionVisibleLimit(60); }}><Hash size={15}/> Revision <span>{revisionItems.length}</span></button>
           </div>
 
           {knowledgeTab === "tags" ? (
@@ -2980,6 +3006,51 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             </section>
           ) : knowledgeTab === "graph" ? (
             <KnowledgeGraph language={language} data={knowledgeGraph} colours={graphColours} onColoursChange={setGraphColours} onOpenNode={openKnowledgeNode}/>
+          ) : knowledgeTab === "revision" ? (
+            <section className="revision-dashboard">
+              <header className="revision-dashboard-heading">
+                <div><h2>Revision across your library</h2><p>Return to passages you marked for memorisation, importance, reading or later review.</p></div>
+                <strong>{filteredRevisionItems.length} items</strong>
+              </header>
+              <div className="search-field revision-dashboard-search">
+                <Search size={15}/>
+                <input value={revisionQuery} onChange={event => { setRevisionQuery(event.target.value); setRevisionVisibleLimit(60); }} placeholder="Filter by book or pin title…"/>
+                {revisionQuery && <button type="button" onClick={() => setRevisionQuery("")} aria-label="Clear revision search"><X size={14}/></button>}
+              </div>
+              <div className="revision-dashboard-filters">
+                <button type="button" className={revisionFilter === "all" ? "active" : ""} onClick={() => { setRevisionFilter("all"); setRevisionVisibleLimit(60); }}>All <span>{revisionCounts.all}</span></button>
+                <button type="button" className={revisionFilter === "pins" ? "active" : ""} onClick={() => { setRevisionFilter("pins"); setRevisionVisibleLimit(60); }}>Pins <span>{revisionCounts.pins}</span></button>
+                <button type="button" className={revisionFilter === "tick" ? "active" : ""} onClick={() => { setRevisionFilter("tick"); setRevisionVisibleLimit(60); }}>Must revise <span>{revisionCounts.tick}</span></button>
+                <button type="button" className={revisionFilter === "memorise" ? "active" : ""} onClick={() => { setRevisionFilter("memorise"); setRevisionVisibleLimit(60); }}>Memorise <span>{revisionCounts.memorise}</span></button>
+                <button type="button" className={revisionFilter === "square" ? "active" : ""} onClick={() => { setRevisionFilter("square"); setRevisionVisibleLimit(60); }}>Important <span>{revisionCounts.square}</span></button>
+                <button type="button" className={revisionFilter === "arrow" ? "active" : ""} onClick={() => { setRevisionFilter("arrow"); setRevisionVisibleLimit(60); }}>Read passage <span>{revisionCounts.arrow}</span></button>
+                <button type="button" className={revisionFilter === "optional-arrow" ? "active" : ""} onClick={() => { setRevisionFilter("optional-arrow"); setRevisionVisibleLimit(60); }}>Optional <span>{revisionCounts.optional}</span></button>
+                <button type="button" className={revisionFilter === "star" ? "active" : ""} onClick={() => { setRevisionFilter("star"); setRevisionVisibleLimit(60); }}>Stars <span>{revisionCounts.star}</span></button>
+              </div>
+              {visibleRevisionItems.length ? (
+                <div className="revision-dashboard-list">
+                  {visibleRevisionItems.map(item => {
+                    const symbolLabel = item.symbol ? t(({
+                      tick: "toolMustRevise", memorise: "toolMemorise", square: "toolImportant",
+                      arrow: "toolReadPassage", "optional-arrow": "toolOptional", star: "toolStars"
+                    } as const)[item.symbol]) : "Numbered pin";
+                    const glyph = item.symbol ? ({
+                      tick: "✓", memorise: "M", square: "□", arrow: "→", "optional-arrow": "↗", star: "★"
+                    } as const)[item.symbol] : "#" + item.pinNumber;
+                    return <button type="button" className="revision-dashboard-item" key={item.id} onClick={() => {
+                      if (item.kind === "pin" && item.pinId) { openPinReference(item.pinId); return; }
+                      const file = files.find(candidate => candidate.id === item.fileId);
+                      if (file) openDocument(file, item.page, item.markId ?? null);
+                    }}>
+                      <span className={"revision-dashboard-glyph " + (item.kind === "pin" ? "pin" : item.symbol)}>{glyph}</span>
+                      <span className="revision-dashboard-item-copy"><strong>{item.fileName}</strong><small>Page {item.page} · {symbolLabel}{item.kind === "pin" ? " " + item.pinNumber + (item.title ? " · " + item.title : "") : ""}</small></span>
+                      <ArrowRight size={15}/>
+                    </button>;
+                  })}
+                </div>
+              ) : <div className="empty-state">{revisionItems.length ? "No revision items match this filter." : "Your marked passages and numbered pins will appear here."}</div>}
+              {filteredRevisionItems.length > visibleRevisionItems.length && <button type="button" className="quiet-button revision-dashboard-more" onClick={() => setRevisionVisibleLimit(value => value + 60)}>Show more ({filteredRevisionItems.length - visibleRevisionItems.length} remaining)</button>}
+            </section>
           ) : (
             <section className="knowledge-notes-layout">
               <aside className="knowledge-notes-sidebar">

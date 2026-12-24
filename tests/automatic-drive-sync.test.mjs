@@ -9,7 +9,9 @@ test("native library writes notify the automatic Drive scheduler only after pers
   assert.match(bridge, /notifyLocalLibraryChanged\(\);/);
   assert.match(bridge, /save_document_study_data[\s\S]*?\.then\(\(\) => notifyLocalLibraryChanged\(\)\)/);
   assert.match(bridge, /save_library_notes[\s\S]*?\.then\(\(\) => notifyLocalLibraryChanged\(\)\)/);
-  assert.match(bridge, /save_library_folder_state[\s\S]*?\.then\(\(\) => notifyLocalLibraryChanged\(\)\)/);
+  assert.match(bridge, /invoke<void>\("save_library_folder_state", \{ kind, state \}\)/);
+  assert.match(bridge, /folderSnapshots\.set\(kind, snapshot\)/);
+  assert.match(bridge, /if \(changed\) notifyLocalLibraryChanged\(\)/);
   assert.match(bridge, /finish_library_document_upload[\s\S]*?notifyLocalLibraryChanged\(\)/);
 });
 
