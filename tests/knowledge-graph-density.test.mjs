@@ -4,7 +4,7 @@ import test from "node:test";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
 
-test("large knowledge graphs hide overview labels and reveal them on zoom or hover", async () => {
+test("large knowledge graphs hide overview labels and reveal them as the user zooms in", async () => {
   const graph = await read("src/components/KnowledgeGraph.tsx");
   assert.ok(graph.includes("const denseGraph = visibleNodes.length > 320"));
   assert.ok(graph.includes("clamp((relativeZoom - 1.25) / .65, 0, 1)"));
