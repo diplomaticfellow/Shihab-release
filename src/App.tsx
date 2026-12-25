@@ -3231,7 +3231,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                       onNavigateNote={openStandaloneNote} onNavigatePDFReference={openPDFReference} tagOptions={knowledgeIndex.tags}/>
                     <div className="knowledge-note-editor-actions">
                       <span>{t("changesSavedOnSave")}</span>
-                      <button type="button" className="primary-button" onClick={saveStandaloneNote}><Save size={14}/> {t("saveNote")}</button>
+                      <button type="button" className="primary-button" onClick={() => saveStandaloneNote()}><Save size={14}/> {t("saveNote")}</button>
                     </div>
                   </>
                 ) : (
