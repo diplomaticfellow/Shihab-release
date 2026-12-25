@@ -23,6 +23,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - name: Benchmark disposable library scale fixtures
+        run: npm run benchmark:library
 
   linux-rust-tests:
     runs-on: ubuntu-latest

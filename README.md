@@ -132,3 +132,8 @@ For Google Drive publisher configuration, see [Google Drive setup](docs/google-d
 ## License
 
 A software licence has not yet been selected or published. Until a licence is added to this repository, no permission to reuse, modify or redistribute the source code should be assumed.
+
+
+## Library scale benchmark
+
+Run `npm run benchmark:library` for the disposable in-memory scale fixture. See [the benchmark notes](docs/v1-scale-benchmark.md).

@@ -1960,122 +1960,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 
 
-/* Cross-library revision workspace. Use progressive batches to keep large
-   revision collections readable and responsive. */
-.revision-dashboard {
-  display: flex;
-  min-width: 0;
-  min-height: 300px;
-  flex-direction: column;
-  gap: 14px;
-}
-.revision-dashboard-heading {
-  display: flex;
-  min-width: 0;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-}
-.revision-dashboard-heading h2 { margin: 0 0 5px; color: var(--bright); font-size: 18px; }
-.revision-dashboard-heading p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
-.revision-dashboard-heading > strong { color: var(--muted); font-size: 11px; white-space: nowrap; }
-.revision-dashboard-search { max-width: 620px; }
-.revision-dashboard-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.revision-dashboard-filters > button {
-  display: inline-flex;
-  min-height: 31px;
-  align-items: center;
-  gap: 7px;
-  padding: 0 9px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 10px;
-  cursor: pointer;
-}
-.revision-dashboard-filters > button.active,
-.revision-dashboard-filters > button:hover {
-  border-color: var(--blue);
-  color: var(--bright);
-  background: rgba(234,235,234,.055);
-}
-.revision-dashboard-filters > button > span {
-  color: var(--muted);
-  font-size: 9px;
-  font-variant-numeric: tabular-nums;
-}
-.revision-dashboard-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
-  gap: 8px;
-  max-height: min(62dvh, 690px);
-  overflow: auto;
-  padding: 1px 2px 6px 1px;
-  overscroll-behavior: contain;
-}
-.revision-dashboard-item {
-  display: flex;
-  min-width: 0;
-  min-height: 58px;
-  align-items: center;
-  gap: 11px;
-  padding: 9px 11px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-.revision-dashboard-item:hover { border-color: var(--blue); background: rgba(234,235,234,.04); }
-.revision-dashboard-glyph {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  place-items: center;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--bright);
-  font-size: 12px;
-  font-weight: 750;
-}
-.revision-dashboard-glyph.pin { color: var(--gold, #C28D39); }
-.revision-dashboard-item-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-}
-.revision-dashboard-item-copy strong {
-  overflow: hidden;
-  color: var(--bright);
-  font-size: 11px;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.revision-dashboard-item-copy small {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 9px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.revision-dashboard-item > svg { flex: 0 0 auto; color: var(--muted); }
-.revision-dashboard-more { align-self: center; min-height: 34px; }
-@media (max-width: 560px) {
-  .revision-dashboard-heading { align-items: flex-start; flex-direction: column; }
-  .revision-dashboard-list { grid-template-columns: minmax(0, 1fr); max-height: 58dvh; }
-}
-
-
 /* Large libraries: keep off-screen cards cheap to paint without imposing
    artificial limits on the number of PDFs, folders or notes. */
 .document-grid > .document-card {
@@ -2183,4 +2067,139 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   font-size: 10px;
   text-decoration: underline;
   cursor: pointer;
+}
+
+
+/* v1 layout contract: the Knowledge page owns vertical scrolling. Its tab
+   strip and card collections never create their own scrollbars. */
+.app-shell {
+  scrollbar-gutter: stable;
+}
+.knowledge-page {
+  scrollbar-gutter: stable;
+}
+.knowledge-tabs {
+  display: flex;
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  overflow: visible !important;
+  overflow-x: visible !important;
+  overflow-y: visible !important;
+  scrollbar-width: none;
+}
+.knowledge-tabs::-webkit-scrollbar {
+  display: none;
+}
+.knowledge-tabs > .knowledge-tab {
+  min-width: max-content;
+  min-height: 37px;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.knowledge-notes-layout {
+  min-height: 0;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  align-items: start;
+  grid-auto-rows: auto;
+}
+.knowledge-notes-sidebar {
+  min-height: 0;
+  max-height: none !important;
+  height: auto;
+  overflow: visible !important;
+}
+.knowledge-notes-sidebar .knowledge-note-list,
+.knowledge-notes-layout .knowledge-note-list {
+  min-height: 0;
+  max-height: none !important;
+  height: auto;
+  flex: 0 0 auto;
+  overflow: visible !important;
+  overscroll-behavior: auto;
+}
+.knowledge-notes-sidebar .note-folder-card-grid,
+.knowledge-notes-layout .note-folder-card-grid {
+  max-height: none !important;
+  height: auto;
+  overflow: visible !important;
+  overscroll-behavior: auto;
+}
+.knowledge-graph-settings {
+  max-height: none !important;
+  height: auto;
+  overflow: visible !important;
+  overscroll-behavior: auto;
+}
+.library-global-search-launcher {
+  width: min(1120px, 100%);
+  margin: 8px auto 24px;
+}
+.library-global-search-launcher .section-heading {
+  margin-bottom: 10px;
+}
+.library-global-search-launcher .search-field {
+  width: min(760px, 100%);
+  min-height: 44px;
+}
+.library-global-search-launcher .search-field input {
+  min-width: 0;
+  flex: 1 1 auto;
+  cursor: pointer;
+}
+.library-global-search-launcher .search-field kbd {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 10px;
+}
+.library-quick-access {
+  width: min(100%, 940px);
+  margin: 0 auto 18px;
+  justify-items: center;
+  text-align: center;
+}
+.library-quick-access-group {
+  width: 100%;
+  justify-items: center;
+}
+.library-quick-access-group > strong {
+  justify-content: center;
+  text-align: center;
+}
+.library-quick-access-group > div {
+  width: 100%;
+  justify-content: center;
+  flex-wrap: wrap;
+  overflow: visible;
+}
+@media (max-width: 720px) {
+  .knowledge-tabs {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .knowledge-tabs > .knowledge-tab {
+    flex: 0 0 auto;
+  }
+}
+
+.graph-tag-colour-settings[open],
+.graph-tag-colour-list {
+  max-height: none !important;
+  height: auto;
+  overflow: visible !important;
+  overscroll-behavior: auto;
+}
+.knowledge-tabs {
+  height: auto !important;
+  max-height: none !important;
+  overflow-y: visible !important;
 }

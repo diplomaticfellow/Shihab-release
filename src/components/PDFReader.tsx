@@ -9,6 +9,7 @@ import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { sortPinsForRevisionGuide, type StudyPin } from "../utils/pinNotes";
 import { createPDFEditHistory, recordPDFEdit, undoPDFEdit, redoPDFEdit } from "../utils/pdfEditHistory";
 import { translate, type AppLanguage, type TranslationKey } from "../utils/preferences";
+import { isEditableKeyboardTarget } from "../utils/keyboardTargets.ts";
 import type { PDFMark, PDFMarkSymbol } from "../utils/pdfMarks";
 import type { PDFAnnotation } from "./pdfTypes";
 import { MARK_MEANINGS } from "./pdfTypes";
@@ -43,10 +44,7 @@ interface ZoomAnchor {
   currentY: number;
 }
 function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || !!target.closest(
-    "input, textarea, select, [contenteditable='true'], [role='textbox']"
-  );
+  return isEditableKeyboardTarget(target, document.activeElement);
 }
 
 interface Props {

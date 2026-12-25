@@ -101,3 +101,25 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 ## Results
 
 Record pass/fail, reproduction steps, screenshots and relevant application logs for every failure. Do not mark this release ready until all critical data-persistence, install/uninstall and autocomplete checks pass.
+
+
+## v1 stabilisation acceptance
+
+### Automated CI coverage
+
+- [x] Knowledge network exposes only Tags & backlinks, Graph view and Notes; the Revision dashboard route and its navigation are removed.
+- [x] Global search launcher is at the top of Library and opens the shared search modal; Ctrl+K is ignored while an editable control has focus.
+- [x] Regression tests cover active-note draft refs, deferred Drive note refresh, tab/list overflow rules and the centered quick-access section.
+- [x] A deterministic in-memory scale benchmark runs in CI through `npm run benchmark:library`; it reports indexing, backlinks, graph build/layout, search, sort, graph counts, fixture size and process memory deltas.
+
+### Required physical Windows / WebView2 checks (not replaced by CI)
+
+- [ ] During a real Google Drive sync, continuously type and paste into both the standalone-note title and body for at least two minutes. Confirm the editor never closes, the caret never jumps, no characters disappear, and the final text survives app restart and a second sync.
+- [ ] Repeat the typing test while switching rapidly between Notes, Tags & backlinks, Graph view and Library. Confirm the last draft is saved before leaving the editor.
+- [ ] Resize and snap the Windows window at desktop, half-screen and narrow widths. Confirm the three-tab strip has no scrollbar or width shift, card/folder lists are not trapped in nested scroll areas, and Recently Opened/Favorites remain centered.
+- [ ] Open Graph colour settings and expand tag-colour controls. Confirm the Knowledge page owns the vertical scroll and no nested scrollbar traps the graph/settings.
+- [ ] Confirm the top Library search field opens the same modal as Ctrl+K, and that Ctrl+K does not fire while typing in any input or rich-text note editor.
+- [ ] Run the benchmark script on an 8 GB Windows machine and record WebView2 working set, DOM node count, Graph FPS, tab-switch time, Ctrl+K latency, note keystroke latency during sync, native store size and actual Drive sync duration/payload.
+- [ ] Repeat with a real Google Drive account on two devices, including offline edits, simultaneous changes, reconnect, conflict preservation and remote deletion.
+
+The Node benchmark is an in-memory algorithm/serialization benchmark, not a Windows UI or real Drive capacity ceiling. Keep these physical acceptance items open until measured on the target environment.

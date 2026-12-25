@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "benchmark:library": "node --expose-gc --experimental-strip-types scripts/benchmark-library-scale.mjs",
     "predev": "npm run bundle:guard && npm run pdfjs:assets",
     "prebuild": "npm run bundle:guard && npm run pdfjs:assets",
     "tauri": "tauri",

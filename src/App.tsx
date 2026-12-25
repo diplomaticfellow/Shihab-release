@@ -3,24 +3,24 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import JSZip from "jszip";
-import { ChevronDown, Cloud, FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, Download, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Hash, Type, MoreVertical, Settings, Star } from "lucide-react";
+import { ChevronDown, Cloud, FileText, FolderOpen, MapPin, Plus, Search, Upload, X, Pencil, Trash2, Save, Download, ArrowLeft, ArrowRight, Network, Tags, Link2, BookOpen, Type, MoreVertical, Settings, Star } from "lucide-react";
 import { PDFReader } from "./components/PDFReader";
 import { RichTextEditor } from "./components/RichTextEditor";
 import { decoratePlainHashtags, escapeRichText, renameHashtagInPlainText, renameHashtagInRichHtml, richHtmlToPlainText, updateNoteReferenceLabelInRichHtml, updatePDFReferenceLabelInRichHtml } from "./components/knowledgeMarks";
 import { KnowledgeGraph, type GraphColours } from "./components/KnowledgeGraph";
 import { rasterizePdfForLibrary } from "./utils/pdfRasterizer";
 import { deleteLocalPDF, listLocalPDFMetadata, loadLocalPDF, loadLocalPDFs, loadWorkspace, renameLocalPDF, saveLocalPDF } from "./utils/workspaceStorage";
-import { nextPinNumber, normalizeSearchText, searchPinNotes, type StudyPin } from "./utils/pinNotes";
-import { migratePDFMarks, searchPDFMarks, type PDFMark, type PDFMarkSymbol } from "./utils/pdfMarks";
+import { nextPinNumber, normalizeSearchText, type StudyPin } from "./utils/pinNotes";
+import { migratePDFMarks, type PDFMark, type PDFMarkSymbol } from "./utils/pdfMarks";
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPDFReferenceOptions, createPinReferenceOptions, extractPDFReferenceTargets, extractPinReferenceIds, findNoteBacklinks, findPDFBacklinks, isKnowledgeFolderNode, normalizeTag, type KnowledgeBacklink, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
-import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, searchStandaloneNotes, type StudyNote } from "./utils/standaloneNotes";
+import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
 import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, exportNativeOriginalPdf, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection, renameNativeDocument, isNativeReadingCopyCurrent } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 import { LOCAL_LIBRARY_CHANGED_EVENT } from "./utils/libraryChangeEvents";
+import { isEditableKeyboardTarget } from "./utils/keyboardTargets.ts";
 import { searchLibrary, type GlobalSearchFolder, type GlobalSearchResult } from "./utils/globalSearch.ts";
 import { sortLibraryPDFs, sortLibraryNotes, type PDFSortMode, type NoteSortMode } from "./utils/libraryOrdering.ts";
-import { buildLibraryRevisionEntries, filterLibraryRevisionEntries, type LibraryRevisionFilter } from "./utils/revisionDashboard.ts";
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import { AppDialog, type AppDialogConfig } from "./components/AppDialog";
@@ -272,24 +272,6 @@ async function loadNativeLibraryMetadata(
   };
 }
 
-function mergeSyncedNotesPreservingActiveDraft(
-  syncedNotes: StudyNote[],
-  currentNotes: StudyNote[],
-  activeNoteId: string | null,
-  draftTitle: string,
-  draftContent: string
-): StudyNote[] {
-  if (!activeNoteId) return syncedNotes;
-  const localActive = currentNotes.find(note => note.id === activeNoteId);
-  if (!localActive) return syncedNotes;
-  const preserved = {
-    ...localActive,
-    title: draftTitle,
-    content: draftContent,
-    updatedAt: Date.now()
-  };
-  return [...syncedNotes.filter(note => note.id !== activeNoteId), preserved];
-}
 
 export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [files, setFiles] = useState<PDFEntry[]>([]);
@@ -358,12 +340,13 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [selectedSource, setSelectedSource] = useState("");
   const [initialMarkId, setInitialMarkId] = useState<string | null>(null);
   const [mode, setMode] = useState<"library" | "study" | "knowledge">("library");
-  const [knowledgeTab, setKnowledgeTab] = useState<"tags" | "graph" | "notes" | "revision">("tags");
+  const [knowledgeTab, setKnowledgeTab] = useState<"tags" | "graph" | "notes">("tags");
   const [notes, setNotes] = useState<StudyNote[]>([]);
   const notesRef = useRef<StudyNote[]>([]);
   notesRef.current = notes;
-  const saveStandaloneNoteRef = useRef<() => void>(() => undefined);
+  const saveStandaloneNoteRef = useRef<(preserveEditorState?: boolean) => void>(() => undefined);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const pendingRemoteNotesRefreshRef = useRef(false);
   const [activeActionMenu, setActiveActionMenu] = useState<ActionMenuTarget | null>(null);
   const [actionMenuPosition, setActionMenuPosition] = useState<{ top: number; left: number } | null>(null);
   const actionMenuTriggerRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -382,6 +365,14 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   noteDraftTitleRef.current = noteDraftTitle;
   const noteDraftContentRef = useRef(noteDraftContent);
   noteDraftContentRef.current = noteDraftContent;
+  const updateNoteDraftTitle = (value: string) => {
+    noteDraftTitleRef.current = value;
+    setNoteDraftTitle(value);
+  };
+  const updateNoteDraftContent = (value: string) => {
+    noteDraftContentRef.current = value;
+    setNoteDraftContent(value);
+  };
   const [knowledgeQuery, setKnowledgeQuery] = useState("");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [tagRenameDraft, setTagRenameDraft] = useState("");
@@ -396,7 +387,6 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   });
   const [pageNumber, setPageNumber] = useState(1);
   const [documentQuery, setDocumentQuery] = useState("");
-  const [noteQuery, setNoteQuery] = useState("");
   const [pdfSortMode, setPdfSortMode] = useState<PDFSortMode>("added");
   const [noteSortMode, setNoteSortMode] = useState<NoteSortMode>("updated");
   const [pdfVisibleLimit, setPdfVisibleLimit] = useState(120);
@@ -406,9 +396,6 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
   const [globalSearchIndexQuery, setGlobalSearchIndexQuery] = useState("");
-  const [revisionFilter, setRevisionFilter] = useState<LibraryRevisionFilter>("all");
-  const [revisionQuery, setRevisionQuery] = useState("");
-  const [revisionVisibleLimit, setRevisionVisibleLimit] = useState(60);
   const [favouritePdfIds, setFavouritePdfIds] = useState<string[]>([]);
   const [recentPdfIds, setRecentPdfIds] = useState<string[]>([]);
   const [loadedLibraryPreferencesKey, setLoadedLibraryPreferencesKey] = useState<string | null>(null);
@@ -680,6 +667,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       void (async () => {
         try {
           await setNativeDriveSyncPaused(false);
+          if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(true);
+          await flushNativeLibraryWrites();
           const summary = await runNativeDriveSync();
           setDriveSyncSummary(summary);
           setNativeStorageSettings(await getNativeStorageSettings());
@@ -704,7 +693,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   };
 
   const refreshDriveLibraryInView = async () => {
-    await flushNativeLibraryWrites();
+    if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(true);
+        await flushNativeLibraryWrites();
     const [restored, metadata] = await Promise.all([
       hydrateNativeLibrary(),
       loadNativeLibraryMetadata(t)
@@ -713,31 +703,13 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     setPinsByFile(restored.pins);
     setMarksByFile(restored.marks);
     const syncedNotes = metadata.notes;
-    const activeNoteId = selectedNoteIdRef.current;
-    const currentActiveNote = activeNoteId
-      ? notesRef.current.find(note => note.id === activeNoteId)
-      : undefined;
-    const draftTitle = noteDraftTitleRef.current.trim() || t("untitledNote");
-    const draftContent = noteDraftContentRef.current;
-    const hasUnsavedActiveDraft = Boolean(currentActiveNote &&
-      (draftTitle !== currentActiveNote.title || draftContent !== currentActiveNote.content));
-    const mergedNotes = hasUnsavedActiveDraft
-      ? mergeSyncedNotesPreservingActiveDraft(syncedNotes, notesRef.current, activeNoteId, draftTitle, draftContent)
-      : syncedNotes;
-    notesRef.current = mergedNotes;
-    setNotes(mergedNotes);
-    if (!hasUnsavedActiveDraft && activeNoteId) {
-      const syncedActiveNote = syncedNotes.find(note => note.id === activeNoteId);
-      if (syncedActiveNote) {
-        setNoteDraftTitle(syncedActiveNote.title);
-        setNoteDraftContent(syncedActiveNote.content);
-      } else {
-        // A remote deletion must close the old editor. Otherwise a later
-        // autosave would recreate the deleted note on the next sync.
-        setSelectedNoteId(null);
-        setNoteDraftTitle("");
-        setNoteDraftContent("");
-      }
+    if (selectedNoteIdRef.current) {
+      // Never replace the collection while an editor is mounted. Even a
+      // seemingly clean draft can receive keystrokes before React commits.
+      pendingRemoteNotesRefreshRef.current = true;
+    } else {
+      notesRef.current = syncedNotes;
+      setNotes(syncedNotes);
     }
     setPdfFolderState(metadata.pdfFolders);
     setNoteFolderState(metadata.noteFolders);
@@ -790,7 +762,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     let retryDelayMs = 1800;
     try {
       await setNativeDriveSyncPaused(false);
-      await flushNativeLibraryWrites();
+      if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(true);
+        await flushNativeLibraryWrites();
       const summary = await runNativeDriveSync();
       setDriveSyncSummary(summary);
       setNativeStorageSettings(await getNativeStorageSettings());
@@ -910,6 +883,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     void (async () => {
       try {
         await setNativeDriveSyncPaused(false);
+        if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(true);
         await flushNativeLibraryWrites();
         const summary = await runNativeDriveSync();
         setDriveSyncSummary(summary);
@@ -936,36 +910,24 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       // Sync may finish while the user is in Knowledge. Refresh the persisted
       // collection without replacing the active draft; a later save then starts
       // from the complete, newly synchronized note list.
-      void loadNativeNotes().then(storedNotes => {
-        if (!active) return;
-        const syncedNotes = sanitizeStandaloneNotes(storedNotes);
-        const activeNoteId = selectedNoteIdRef.current;
-        const currentActiveNote = activeNoteId
-          ? notesRef.current.find(note => note.id === activeNoteId)
-          : undefined;
-        const draftTitle = noteDraftTitleRef.current.trim() || t("untitledNote");
-        const draftContent = noteDraftContentRef.current;
-        const hasUnsavedActiveDraft = Boolean(currentActiveNote &&
-          (draftTitle !== currentActiveNote.title || draftContent !== currentActiveNote.content));
-        const refreshed = hasUnsavedActiveDraft
-          ? mergeSyncedNotesPreservingActiveDraft(syncedNotes, notesRef.current, activeNoteId, draftTitle, draftContent)
-          : syncedNotes;
-        notesRef.current = refreshed;
-        setNotes(refreshed);
-        if (!hasUnsavedActiveDraft && activeNoteId) {
-          const syncedActiveNote = syncedNotes.find(note => note.id === activeNoteId);
-          if (syncedActiveNote) {
-            setNoteDraftTitle(syncedActiveNote.title);
-            setNoteDraftContent(syncedActiveNote.content);
-          } else {
-            setSelectedNoteId(null);
-            setNoteDraftTitle("");
-            setNoteDraftContent("");
+      if (selectedNoteIdRef.current) {
+        // Keep the open editor's collection stable during background sync.
+        pendingRemoteNotesRefreshRef.current = true;
+      } else {
+        void loadNativeNotes().then(storedNotes => {
+          if (!active) return;
+          if (selectedNoteIdRef.current) {
+            pendingRemoteNotesRefreshRef.current = true;
+            return;
           }
-        }
-      }).catch(error => {
-        if (active) setDriveError(error instanceof Error ? error.message : String(error));
-      });
+          const refreshed = sanitizeStandaloneNotes(storedNotes);
+          notesRef.current = refreshed;
+          setNotes(refreshed);
+          pendingRemoteNotesRefreshRef.current = false;
+        }).catch(error => {
+          if (active) setDriveError(error instanceof Error ? error.message : String(error));
+        });
+      }
       void Promise.all([getNativeStorageSettings(), getNativeDriveSyncStatus()])
         .then(([storage, status]) => {
           if (!active) return;
@@ -993,6 +955,28 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       unlisten?.();
     };
   }, [backupBusy, choosingLibrary, driveBusy, mode, selectedNoteId, uploading]);
+
+  // Apply remote note-list changes only after the active editor has unmounted.
+  // Flush the final autosave, then re-check selection before committing.
+  useEffect(() => {
+    if (selectedNoteId || !pendingRemoteNotesRefreshRef.current) return;
+    let active = true;
+    void (async () => {
+      try {
+        if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(true);
+        await flushNativeLibraryWrites();
+        const storedNotes = await loadNativeNotes();
+        if (!active || selectedNoteIdRef.current) return;
+        const refreshed = sanitizeStandaloneNotes(storedNotes);
+        notesRef.current = refreshed;
+        setNotes(refreshed);
+        pendingRemoteNotesRefreshRef.current = false;
+      } catch (error) {
+        if (active) setDriveError(error instanceof Error ? error.message : String(error));
+      }
+    })();
+    return () => { active = false; };
+  }, [selectedNoteId]);
 
   useEffect(() => {
     if (!isNativeDesktop()) return;
@@ -1053,7 +1037,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     setDriveError("");
     try {
       await setNativeDriveSyncPaused(false);
-      await flushNativeLibraryWrites();
+      if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(true);
+        await flushNativeLibraryWrites();
       const summary = await runNativeDriveSync();
       setDriveSyncSummary(summary);
       setStartupConfig({
@@ -1096,7 +1081,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     setDriveError("");
     try {
       await setNativeDriveSyncPaused(false);
-      await flushNativeLibraryWrites();
+      if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(true);
+        await flushNativeLibraryWrites();
       await resolveNativeDriveConflicts();
       const summary = await runNativeDriveSync();
       setDriveSyncSummary(summary);
@@ -1181,7 +1167,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         setChoosingLibrary(true);
         setLibrarySetupError("");
         try {
-          await flushNativeLibraryWrites();
+          if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(true);
+        await flushNativeLibraryWrites();
           await copyNativeLibraryToFolder(selected);
           const root = await setNativeLibraryRoot(selected);
           try {
@@ -1241,7 +1228,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         setChoosingLibrary(true);
         const previousActiveRoot = nativeStorageSettings?.activeLibraryRoot ?? libraryRoot;
         try {
-          await flushNativeLibraryWrites();
+          if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(true);
+        await flushNativeLibraryWrites();
           const root = await setNativeLibraryRoot(selected);
           try {
             const [storage, restored, metadata] = await Promise.all([
@@ -1569,14 +1557,6 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     });
   };
 
-  const pinResults = useMemo(
-    () => searchPinNotes(files, pinsByFile, noteQuery),
-    [files, pinsByFile, noteQuery]
-  );
-  const markResults = useMemo(
-    () => searchPDFMarks(files, marksByFile, noteQuery),
-    [files, marksByFile, noteQuery]
-  );
   const knowledgeIndex = useMemo(
     () => buildKnowledgeIndex(files, pinsByFile, marksByFile, notes),
     [files, pinsByFile, marksByFile, notes]
@@ -1594,25 +1574,6 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     () => searchLibrary(globalSearchIndexQuery, files, knowledgeIndex.sources, knowledgeIndex.tags, globalSearchFolders),
     [globalSearchIndexQuery, files, knowledgeIndex.sources, knowledgeIndex.tags, globalSearchFolders]
   );
-  const revisionItems = useMemo(
-    () => buildLibraryRevisionEntries(files, pinsByFile, marksByFile),
-    [files, pinsByFile, marksByFile]
-  );
-  const filteredRevisionItems = useMemo(
-    () => filterLibraryRevisionEntries(revisionItems, revisionFilter, revisionQuery),
-    [revisionItems, revisionFilter, revisionQuery]
-  );
-  const visibleRevisionItems = filteredRevisionItems.slice(0, revisionVisibleLimit);
-  const revisionCounts = useMemo(() => ({
-    all: revisionItems.length,
-    pins: revisionItems.filter(item => item.kind === "pin").length,
-    tick: revisionItems.filter(item => item.symbol === "tick").length,
-    memorise: revisionItems.filter(item => item.symbol === "memorise").length,
-    square: revisionItems.filter(item => item.symbol === "square").length,
-    arrow: revisionItems.filter(item => item.symbol === "arrow").length,
-    optional: revisionItems.filter(item => item.symbol === "optional-arrow").length,
-    star: revisionItems.filter(item => item.symbol === "star").length
-  }), [revisionItems]);
   const libraryPreferencesKey = libraryRoot || (isNativeDesktop() ? null : "browser");
   useEffect(() => {
     setLoadedLibraryPreferencesKey(null);
@@ -1651,7 +1612,6 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   );
   const draftPDFCitationCount = extractPDFReferenceTargets(noteDraftContent).length;
   const draftPinCitationCount = extractPinReferenceIds(noteDraftContent).length;
-  const noteResults = useMemo(() => searchStandaloneNotes(notes, noteQuery), [notes, noteQuery]);
   const filteredKnowledgeTags = useMemo(() => {
     const query = normalizeSearchText(knowledgeQuery);
     return knowledgeIndex.tags.filter(item => !query || normalizeSearchText(item.tag).includes(query));
@@ -2470,10 +2430,13 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   };
 
   const openStandaloneNote = (noteId: string) => {
-    if (selectedNoteId && selectedNoteId !== noteId) saveStandaloneNoteRef.current();
+    if (selectedNoteIdRef.current && selectedNoteIdRef.current !== noteId) saveStandaloneNoteRef.current();
     const note = notesRef.current.find(item => item.id === noteId);
     if (!note) return;
     setSelectedNoteFolderId(noteFolderState.assignments[note.id] || UNFILED_FOLDER_ID);
+    selectedNoteIdRef.current = note.id;
+    noteDraftTitleRef.current = note.title;
+    noteDraftContentRef.current = note.content;
     setSelectedNoteId(note.id);
     setNoteDraftTitle(note.title);
     setNoteDraftContent(note.content);
@@ -2483,7 +2446,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   };
 
   const createStandaloneNote = () => {
-    if (selectedNoteId) saveStandaloneNoteRef.current();
+    if (selectedNoteIdRef.current) saveStandaloneNoteRef.current();
     const now = Date.now();
     const note: StudyNote = {
       id: uid(),
@@ -2496,6 +2459,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     if (selectedNoteFolderId && selectedNoteFolderId !== UNFILED_FOLDER_ID) {
       setNoteFolderState(current => ({ ...current, assignments: { ...current.assignments, [note.id]: selectedNoteFolderId } }));
     }
+    selectedNoteIdRef.current = note.id;
+    noteDraftTitleRef.current = note.title;
+    noteDraftContentRef.current = note.content;
     setSelectedNoteId(note.id);
     setNoteDraftTitle(note.title);
     setNoteDraftContent(note.content);
@@ -2505,7 +2471,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   };
 
   const createStandaloneNoteFromPin = () => {
-    if (selectedNoteId) saveStandaloneNoteRef.current();
+    if (selectedNoteIdRef.current) saveStandaloneNoteRef.current();
     if (!dialog || !activePin) return;
     const file = files.find(item => item.id === dialog.fileId);
     if (!file) return;
@@ -2533,6 +2499,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       setNoteFolderState(current => ({ ...current, assignments: { ...current.assignments, [note.id]: selectedNoteFolderId } }));
     }
     setDialog(null);
+    selectedNoteIdRef.current = note.id;
+    noteDraftTitleRef.current = note.title;
+    noteDraftContentRef.current = note.content;
     setSelectedNoteId(note.id);
     setNoteDraftTitle(note.title);
     setNoteDraftContent(note.content);
@@ -2617,30 +2586,33 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     }
   };
 
-  const saveStandaloneNote = () => {
-    if (!selectedNoteId) return;
+  const saveStandaloneNote = (preserveEditorState = false) => {
+    const activeNoteId = selectedNoteIdRef.current;
+    if (!activeNoteId) return;
     const currentNotes = notesRef.current;
-    const currentNote = currentNotes.find(note => note.id === selectedNoteId);
+    const currentNote = currentNotes.find(note => note.id === activeNoteId);
     if (!currentNote) return;
-    const nextTitle = noteDraftTitle.trim() || t("untitledNote");
-    const nextContent = decoratePlainHashtags(noteDraftContent, true);
+    const currentDraftTitle = noteDraftTitleRef.current;
+    const currentDraftContent = noteDraftContentRef.current;
+    const nextTitle = currentDraftTitle.trim() || t("untitledNote");
+    const nextContent = decoratePlainHashtags(currentDraftContent, true);
     if (currentNote.title === nextTitle && currentNote.content === nextContent) return;
     const now = Date.now();
     const previousTitle = currentNote.title || t("untitledNote");
-    let next = currentNotes.map(note => note.id === selectedNoteId
+    let next = currentNotes.map(note => note.id === activeNoteId
       ? { ...note, title: nextTitle, content: nextContent, updatedAt: now }
       : note);
 
     if (previousTitle !== nextTitle) {
       next = next.map(note => {
-        const content = updateNoteReferenceLabelInRichHtml(note.content, selectedNoteId, nextTitle);
+        const content = updateNoteReferenceLabelInRichHtml(note.content, activeNoteId, nextTitle);
         return content === note.content ? note : { ...note, content, updatedAt: now };
       });
       for (const file of files) {
         const currentPins = pinsByFile[file.id] ?? [];
         let pinsChanged = false;
         const nextPins = currentPins.map(pin => {
-          const content = updateNoteReferenceLabelInRichHtml(pin.noteContent || "", selectedNoteId, nextTitle);
+          const content = updateNoteReferenceLabelInRichHtml(pin.noteContent || "", activeNoteId, nextTitle);
           if (content !== pin.noteContent) { pinsChanged = true; return { ...pin, noteContent: content, updatedAt: now }; }
           return pin;
         });
@@ -2648,7 +2620,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         let marksChanged = false;
         const nextMarks = currentMarks.map(mark => {
           if (mark.type !== "text" || typeof mark.textHtml !== "string") return mark;
-          const textHtml = updateNoteReferenceLabelInRichHtml(mark.textHtml, selectedNoteId, nextTitle);
+          const textHtml = updateNoteReferenceLabelInRichHtml(mark.textHtml, activeNoteId, nextTitle);
           if (textHtml !== mark.textHtml) { marksChanged = true; return { ...mark, textHtml, text: richHtmlToPlainText(textHtml), updatedAt: now }; }
           return mark;
         });
@@ -2657,14 +2629,32 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     }
 
     saveStandaloneNotes(next);
-    setNoteDraftTitle(nextTitle);
-    const savedSelected = next.find(note => note.id === selectedNoteId);
-    if (savedSelected) {
-      setNoteDraftContent(savedSelected.content);
-      setNoteDraftTitle(savedSelected.title);
+    if (!preserveEditorState) {
+      setNoteDraftTitle(nextTitle);
+      const savedSelected = next.find(note => note.id === activeNoteId);
+      if (savedSelected) {
+        setNoteDraftContent(savedSelected.content);
+        setNoteDraftTitle(savedSelected.title);
+      }
     }
   };
   saveStandaloneNoteRef.current = saveStandaloneNote;
+
+  // A note stays selected only while its editor is mounted. Leaving Notes for
+  // Tags, Graph, Library or a PDF saves the latest draft and releases any
+  // deferred remote snapshot refresh.
+  useEffect(() => {
+    if (mode === "knowledge" && knowledgeTab === "notes") return;
+    const activeNoteId = selectedNoteIdRef.current;
+    if (!activeNoteId) return;
+    saveStandaloneNoteRef.current();
+    selectedNoteIdRef.current = null;
+    noteDraftTitleRef.current = "";
+    noteDraftContentRef.current = "";
+    setSelectedNoteId(null);
+    setNoteDraftTitle("");
+    setNoteDraftContent("");
+  }, [mode, knowledgeTab]);
 
   // Notes are persisted while editing, not only when the explicit Save button
   // is pressed. This bounds the amount of work that can be lost on navigation.
@@ -2690,6 +2680,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       closing = true;
       try {
         saveStandaloneNoteRef.current();
+        if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(true);
         await flushNativeLibraryWrites();
 
         // A last local edit may still be inside the debounce window, or a
@@ -2835,6 +2826,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   };
 
   const openKnowledgeTag = (tag: string) => {
+    if (selectedNoteIdRef.current) saveStandaloneNoteRef.current();
     setDialog(null);
     setSelectedTag(normalizeTag(tag));
     setKnowledgeQuery("");
@@ -2865,6 +2857,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       } else {
         setMode("knowledge");
         setKnowledgeTab("notes");
+        if (selectedNoteIdRef.current) saveStandaloneNoteRef.current();
         setSelectedNoteFolderId(result.folderId);
         setSelectedNoteId(null);
       }
@@ -2880,8 +2873,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   useEffect(() => {
     const handleGlobalShortcut = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== "k") return;
-      const target = event.target;
-      if (target instanceof HTMLElement && target.closest("input,textarea,select,[contenteditable='true'],[role='textbox']")) return;
+      if (isEditableKeyboardTarget(event.target, document.activeElement)) return;
       event.preventDefault();
       setGlobalSearchOpen(true);
     };
@@ -2943,6 +2935,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   };
 
   const openKnowledgeNode = (node: KnowledgeNode) => {
+    if (selectedNoteIdRef.current && !(node.type === "note" && node.noteId === selectedNoteIdRef.current)) saveStandaloneNoteRef.current();
     if (node.type === "tag" && node.tag) { openKnowledgeTag(node.tag); return; }
     if (node.type === "note" && node.noteId) { openStandaloneNote(node.noteId); return; }
     if (isKnowledgeFolderNode(node) && node.folderId && node.folderScope) {
@@ -3044,16 +3037,13 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           <div className="knowledge-tabs" role="tablist" aria-label={t("knowledgeViews")}>
             <button type="button" role="tab" aria-selected={knowledgeTab === "tags"}
               className={knowledgeTab === "tags" ? "knowledge-tab active" : "knowledge-tab"}
-              onClick={() => setKnowledgeTab("tags")}><Tags size={15}/> {t("tagsAndBacklinks")}</button>
+              onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setKnowledgeTab("tags"); }}><Tags size={15}/> {t("tagsAndBacklinks")}</button>
             <button type="button" role="tab" aria-selected={knowledgeTab === "graph"}
               className={knowledgeTab === "graph" ? "knowledge-tab active" : "knowledge-tab"}
-              onClick={() => setKnowledgeTab("graph")}><Network size={15}/> {t("graphView")}</button>
+              onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setKnowledgeTab("graph"); }}><Network size={15}/> {t("graphView")}</button>
             <button type="button" role="tab" aria-selected={knowledgeTab === "notes"}
               className={knowledgeTab === "notes" ? "knowledge-tab active" : "knowledge-tab"}
               onClick={() => setKnowledgeTab("notes")}><BookOpen size={15}/> {t("notes")} <span>{notes.length}</span></button>
-            <button type="button" role="tab" aria-selected={knowledgeTab === "revision"}
-              className={knowledgeTab === "revision" ? "knowledge-tab active" : "knowledge-tab"}
-              onClick={() => { setKnowledgeTab("revision"); setRevisionVisibleLimit(60); }}><Hash size={15}/> {t("revisionTab")} <span>{revisionItems.length}</span></button>
           </div>
 
           {knowledgeTab === "tags" ? (
@@ -3112,51 +3102,6 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             </section>
           ) : knowledgeTab === "graph" ? (
             <KnowledgeGraph language={language} data={knowledgeGraph} colours={graphColours} onColoursChange={setGraphColours} onOpenNode={openKnowledgeNode}/>
-          ) : knowledgeTab === "revision" ? (
-            <section className="revision-dashboard">
-              <header className="revision-dashboard-heading">
-                <div><h2>{t("revisionDashboardTitle")}</h2><p>{t("revisionDashboardDescription")}</p></div>
-                <strong>{t("revisionItemsCount").replace("{count}", String(filteredRevisionItems.length))}</strong>
-              </header>
-              <div className="search-field revision-dashboard-search">
-                <Search size={15}/>
-                <input value={revisionQuery} onChange={event => { setRevisionQuery(event.target.value); setRevisionVisibleLimit(60); }} placeholder={t("revisionSearchPlaceholder")}/>
-                {revisionQuery && <button type="button" onClick={() => setRevisionQuery("")} aria-label="Clear revision search"><X size={14}/></button>}
-              </div>
-              <div className="revision-dashboard-filters">
-                <button type="button" className={revisionFilter === "all" ? "active" : ""} onClick={() => { setRevisionFilter("all"); setRevisionVisibleLimit(60); }}>{t("revisionAll")} <span>{revisionCounts.all}</span></button>
-                <button type="button" className={revisionFilter === "pins" ? "active" : ""} onClick={() => { setRevisionFilter("pins"); setRevisionVisibleLimit(60); }}>{t("revisionFilterPins")} <span>{revisionCounts.pins}</span></button>
-                <button type="button" className={revisionFilter === "tick" ? "active" : ""} onClick={() => { setRevisionFilter("tick"); setRevisionVisibleLimit(60); }}>{t("revisionMustRevise")} <span>{revisionCounts.tick}</span></button>
-                <button type="button" className={revisionFilter === "memorise" ? "active" : ""} onClick={() => { setRevisionFilter("memorise"); setRevisionVisibleLimit(60); }}>{t("revisionMemorise")} <span>{revisionCounts.memorise}</span></button>
-                <button type="button" className={revisionFilter === "square" ? "active" : ""} onClick={() => { setRevisionFilter("square"); setRevisionVisibleLimit(60); }}>{t("revisionImportant")} <span>{revisionCounts.square}</span></button>
-                <button type="button" className={revisionFilter === "arrow" ? "active" : ""} onClick={() => { setRevisionFilter("arrow"); setRevisionVisibleLimit(60); }}>{t("revisionReadPassage")} <span>{revisionCounts.arrow}</span></button>
-                <button type="button" className={revisionFilter === "optional-arrow" ? "active" : ""} onClick={() => { setRevisionFilter("optional-arrow"); setRevisionVisibleLimit(60); }}>{t("revisionOptional")} <span>{revisionCounts.optional}</span></button>
-                <button type="button" className={revisionFilter === "star" ? "active" : ""} onClick={() => { setRevisionFilter("star"); setRevisionVisibleLimit(60); }}>{t("revisionFilterStars")} <span>{revisionCounts.star}</span></button>
-              </div>
-              {visibleRevisionItems.length ? (
-                <div className="revision-dashboard-list">
-                  {visibleRevisionItems.map(item => {
-                    const symbolLabel = item.symbol ? t(({
-                      tick: "toolMustRevise", memorise: "toolMemorise", square: "toolImportant",
-                      arrow: "toolReadPassage", "optional-arrow": "toolOptional", star: "toolStars"
-                    } as const)[item.symbol]) : t("numberedPin");
-                    const glyph = item.symbol ? ({
-                      tick: "✓", memorise: "M", square: "□", arrow: "→", "optional-arrow": "↗", star: "★"
-                    } as const)[item.symbol] : "#" + item.pinNumber;
-                    return <button type="button" className="revision-dashboard-item" key={item.id} onClick={() => {
-                      if (item.kind === "pin" && item.pinId) { openPinReference(item.pinId); return; }
-                      const file = files.find(candidate => candidate.id === item.fileId);
-                      if (file) openDocument(file, item.page, item.markId ?? null);
-                    }}>
-                      <span className={"revision-dashboard-glyph " + (item.kind === "pin" ? "pin" : item.symbol)}>{glyph}</span>
-                      <span className="revision-dashboard-item-copy"><strong>{item.fileName}</strong><small>{t("page")} {item.page} · {symbolLabel}{item.kind === "pin" ? " " + item.pinNumber + (item.title ? " · " + item.title : "") : ""}</small></span>
-                      <ArrowRight size={15}/>
-                    </button>;
-                  })}
-                </div>
-              ) : <div className="empty-state">{revisionItems.length ? t("revisionNoResults") : t("revisionEmpty")}</div>}
-              {filteredRevisionItems.length > visibleRevisionItems.length && <button type="button" className="quiet-button revision-dashboard-more" onClick={() => setRevisionVisibleLimit(value => value + 60)}>{t("revisionShowMore").replace("{count}", String(filteredRevisionItems.length - visibleRevisionItems.length))}</button>}
-            </section>
           ) : (
             <section className="knowledge-notes-layout">
               <aside className="knowledge-notes-sidebar">
@@ -3179,12 +3124,12 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                     <button type="button" className="quiet-button" onClick={createNoteFolder}><Plus size={13}/> {t("new")}</button>
                   </div>
                   <div className="folder-navigation">
-                    <button type="button" className={selectedNoteFolderId === null ? "active" : ""} onClick={() => { setSelectedNoteFolderId(null); setSelectedNoteId(null); }}>{t("allNotes")}</button>
-                    {selectedNoteFolderId === UNFILED_FOLDER_ID && <button type="button" className="active" onClick={() => { setSelectedNoteFolderId(UNFILED_FOLDER_ID); setSelectedNoteId(null); }}>{t("unfiled")}</button>}
+                    <button type="button" className={selectedNoteFolderId === null ? "active" : ""} onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setSelectedNoteFolderId(null); setSelectedNoteId(null); }}>{t("allNotes")}</button>
+                    {selectedNoteFolderId === UNFILED_FOLDER_ID && <button type="button" className="active" onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setSelectedNoteFolderId(UNFILED_FOLDER_ID); setSelectedNoteId(null); }}>{t("unfiled")}</button>}
                     {getFolderPath(noteFolderState.folders, selectedNoteFolderId === UNFILED_FOLDER_ID ? null : selectedNoteFolderId).map(folder => (
-                      <React.Fragment key={folder.id}><span>/</span><button type="button" className={selectedNoteFolderId === folder.id ? "active" : ""} onClick={() => { setSelectedNoteFolderId(folder.id); setSelectedNoteId(null); }}>{folder.name}</button></React.Fragment>
+                      <React.Fragment key={folder.id}><span>/</span><button type="button" className={selectedNoteFolderId === folder.id ? "active" : ""} onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setSelectedNoteFolderId(folder.id); setSelectedNoteId(null); }}>{folder.name}</button></React.Fragment>
                     ))}
-                    <button type="button" className="folder-unfiled-link" onClick={() => { setSelectedNoteFolderId(UNFILED_FOLDER_ID); setSelectedNoteId(null); }}>
+                    <button type="button" className="folder-unfiled-link" onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setSelectedNoteFolderId(UNFILED_FOLDER_ID); setSelectedNoteId(null); }}>
                       {t("unfiledCount").replace("{count}", String(notes.filter(note => !noteFolderState.assignments[note.id]).length))}
                     </button>
                   </div>
@@ -3192,7 +3137,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                     <div id="standalone-note-folder-options" className="folder-card-grid note-folder-card-grid">
                       {visibleNoteFolderCards.map(folder => (
                         <article key={folder.id} className="folder-card">
-                          <button type="button" className="folder-card-open" onClick={() => { setSelectedNoteFolderId(folder.id); setSelectedNoteId(null); }}>
+                          <button type="button" className="folder-card-open" onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setSelectedNoteFolderId(folder.id); setSelectedNoteId(null); }}>
                             <FolderOpen size={16}/><strong>{folder.name}</strong>
                             <small>{t("subfolderCount").replace("{notes}", String(notes.filter(note => noteFolderState.assignments[note.id] === folder.id).length)).replace("{folders}", String(noteFolderState.folders.filter(item => item.parentId === folder.id).length))}</small>
                           </button>
@@ -3294,8 +3239,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                     <div className="knowledge-note-citation-summary">
                       {t("noteCitesSummary").replace("{pdfs}", String(draftPDFCitationCount)).replace("{pins}", String(draftPinCitationCount))}
                     </div>
-                    <input className="knowledge-note-title-input" value={noteDraftTitle} onChange={event => setNoteDraftTitle(event.target.value)} onBlur={() => saveStandaloneNoteRef.current()} placeholder={t("noteTitle")}/>
-                    <RichTextEditor language={language} value={noteDraftContent} editable={true} onChange={setNoteDraftContent} onEditFinished={() => saveStandaloneNoteRef.current()}
+                    <input className="knowledge-note-title-input" value={noteDraftTitle} onChange={event => updateNoteDraftTitle(event.target.value)} onBlur={() => saveStandaloneNoteRef.current()} placeholder={t("noteTitle")}/>
+                    <RichTextEditor language={language} value={noteDraftContent} editable={true} onChange={updateNoteDraftContent} onEditFinished={() => saveStandaloneNoteRef.current()}
                       placeholder={t("developNote")} className="knowledge-standalone-editor"
                       pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} pdfOptions={pdfReferenceOptions}
                       onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference}
@@ -3406,6 +3351,27 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               </label>
             </div>
           </header>
+          <section className="library-section library-global-search-launcher" aria-label={t("searchYourKnowledge")}>
+            <div className="section-heading">
+              <div><h2>{t("searchYourKnowledge")}</h2><p>{t("searchKnowledgeDescription")}</p></div>
+            </div>
+            <div className="search-field" role="search">
+              <Search size={17}/>
+              <input type="search" readOnly value={globalSearchQuery}
+                onClick={() => setGlobalSearchOpen(true)}
+                onFocus={() => setGlobalSearchOpen(true)}
+                onKeyDown={event => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setGlobalSearchOpen(true);
+                  }
+                }}
+                placeholder={t("searchNotesAndAnnotations")}
+                aria-haspopup="dialog"
+                aria-label={t("globalSearchDialogLabel")}/>
+              <kbd>Ctrl+K</kbd>
+            </div>
+          </section>
           <section className="dashboard-hero" aria-label={t("shihabOverview")}>
             <div className="dashboard-hero-copy">
               <span className="dashboard-eyebrow">{t("yourStudyWorkspace")}</span>
@@ -3595,56 +3561,6 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                 </div>
               )
             }
-          </section>
-
-          <section className="library-section pin-search-section">
-            <div className="section-heading">
-              <div><h2>{t("searchYourKnowledge")}</h2><p>{t("searchKnowledgeDescription")}</p></div>
-            </div>
-            <div className="search-field">
-              <Search size={17}/>
-              <input value={noteQuery} onChange={event => setNoteQuery(event.target.value)} placeholder={t("searchNotesAndAnnotations")}/>
-              {noteQuery && <button type="button" onClick={() => setNoteQuery("")} aria-label={t("clearSearch")}><X size={15}/></button>}
-            </div>
-            {noteQuery.trim() && (
-              <div className="pin-search-results">
-                {pinResults.map(result => (
-                  <button key={result.fileId + ":" + result.pin.id} type="button" className="pin-result" onClick={() => openSearchResult(result.fileId, result.pin)}>
-                    <span className="pin-result-number">{result.pin.number}</span>
-                    <span className="pin-result-copy">
-                      <strong>{result.pin.noteTitle || t("pinTitle").replace("{number}", String(result.pin.number))}</strong>
-                      <small>{result.fileName} · page {result.pin.page}</small>
-                      {result.pin.noteContent && <span>{legacyHtmlToText(result.pin.noteContent).slice(0, 180)}</span>}
-                    </span>
-                  </button>
-                ))}
-                {markResults.map(result => (
-                  <button key={result.fileId + ":mark:" + result.mark.id} type="button" className="pin-result" onClick={() => openMarkSearchResult(result.fileId, result.mark)}>
-                    <span className="pin-result-number">✎</span>
-                    <span className="pin-result-copy">
-                      <strong>{result.mark.text || (result.mark.symbol ? result.mark.symbol + " " + t("annotationSuffix") : result.mark.type + " " + t("annotationSuffix"))}</strong>
-                      <small>{result.fileName} · {t("page")} {result.mark.page} · {t("pdfAnnotation")}</small>
-                    </span>
-                  </button>
-                ))}
-                {noteResults.map(note => (
-                  <button key={"standalone:" + note.id} type="button" className="pin-result" onClick={() => openStandaloneNote(note.id)}>
-                    <span className="pin-result-number"><BookOpen size={15}/></span>
-                    <span className="pin-result-copy">
-                      <strong>{note.title || t("untitledNote")}</strong>
-                      <small>{t("standaloneKnowledgeNote")}</small>
-                      <span>{legacyHtmlToText(note.content).slice(0, 160)}</span>
-                    </span>
-                  </button>
-                ))}
-                {knowledgeIndex.tags.filter(item => normalizeSearchText(item.tag).includes(normalizeSearchText(noteQuery))).map(item => (
-                  <button key={"tag:" + item.normalized} type="button" className="knowledge-tag-search-result" onClick={() => openKnowledgeTag(item.tag)}>
-                    <span><Hash size={14}/>{item.tag}</span><small>{t("occurrencesCount").replace("{count}", String(item.count)).replace("{plural}", item.count === 1 ? "" : "s")}</small>
-                  </button>
-                ))}
-                {!pinResults.length && !markResults.length && !noteResults.length && !knowledgeIndex.tags.some(item => normalizeSearchText(item.tag).includes(normalizeSearchText(noteQuery))) && <div className="empty-state compact">{t("noSearchMatches")}</div>}
-              </div>
-            )}
           </section>
 
           <footer className="library-footer">
