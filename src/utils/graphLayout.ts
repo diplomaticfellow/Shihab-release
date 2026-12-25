@@ -29,7 +29,10 @@ function forceSettle(
 ): Map<string, GraphPoint> {
   const active = nodes.map(node => node.id);
   if (active.length < 2 || iterations <= 0) return positions;
-  const velocities = new Map(active.map(id => [id, { x: 0, y: 0 }]));
+  // Fixed/saved nodes are collision anchors, not simulation participants.
+  const movable = active.filter(id => !fixed.has(id));
+  if (!movable.length) return positions;
+  const velocities = new Map(movable.map(id => [id, { x: 0, y: 0 }]));
   const nodeIds = new Set(active);
   const relevantEdges = edges.filter(edge => nodeIds.has(edge.source) && nodeIds.has(edge.target));
   const cellSize = 190;
@@ -43,8 +46,8 @@ function forceSettle(
       if (bucket) bucket.push(id);
       else buckets.set(key, [id]);
     }
-    const forces = new Map(active.map(id => [id, { x: 0, y: 0 }]));
-    for (const id of active) {
+    const forces = new Map(movable.map(id => [id, { x: 0, y: 0 }]));
+    for (const id of movable) {
       const point = positions.get(id)!;
       const cellX = Math.floor(point.x / cellSize);
       const cellY = Math.floor(point.y / cellSize);
@@ -56,7 +59,7 @@ function forceSettle(
           const others = buckets.get((cellX + dxCell) + ":" + (cellY + dyCell));
           if (!others) continue;
           for (const otherId of others) {
-            if (otherId <= id) continue;
+            if (otherId === id || (!fixed.has(otherId) && otherId <= id)) continue;
             const other = positions.get(otherId)!;
             let dx = point.x - other.x;
             let dy = point.y - other.y;
@@ -72,8 +75,11 @@ function forceSettle(
             const fy = dy * magnitude;
             force.x += fx;
             force.y += fy;
-            forces.get(otherId)!.x -= fx;
-            forces.get(otherId)!.y -= fy;
+            const otherForce = forces.get(otherId);
+            if (otherForce) {
+              otherForce.x -= fx;
+              otherForce.y -= fy;
+            }
           }
         }
       }
@@ -81,21 +87,25 @@ function forceSettle(
 
     for (const edge of relevantEdges) {
       const source = positions.get(edge.source), target = positions.get(edge.target);
-      if (!source || !target) continue;
+      const sourceForce = forces.get(edge.source), targetForce = forces.get(edge.target);
+      if ((!sourceForce && !targetForce) || !source || !target) continue;
       const dx = target.x - source.x, dy = target.y - source.y;
       const distance = Math.hypot(dx, dy) || 1;
       const pull = (distance - preferredLength(edge)) * .13;
       const fx = dx / distance * pull, fy = dy / distance * pull;
-      forces.get(edge.source)!.x += fx;
-      forces.get(edge.source)!.y += fy;
-      forces.get(edge.target)!.x -= fx;
-      forces.get(edge.target)!.y -= fy;
+      if (sourceForce) {
+        sourceForce.x += fx;
+        sourceForce.y += fy;
+      }
+      if (targetForce) {
+        targetForce.x -= fx;
+        targetForce.y -= fy;
+      }
     }
 
     const cooling = 1 - step / iterations;
     const maxStep = 5.8 * cooling + .4;
-    for (const id of active) {
-      if (fixed.has(id)) continue;
+    for (const id of movable) {
       const force = forces.get(id)!;
       const velocity = velocities.get(id)!;
       velocity.x = (velocity.x + force.x) * .58;
@@ -124,6 +134,10 @@ export function layoutKnowledgeGraph(
       fixed.add(id);
     }
   }
+
+  // Every node already has a valid persisted coordinate. Do not build the
+  // adjacency map or rerun the force simulation just to reopen the same graph.
+  if (positions.size === data.nodes.length) return positions;
 
   const linked = new Map<string, string[]>();
   for (const edge of data.edges) {

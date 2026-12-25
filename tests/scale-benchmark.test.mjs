@@ -8,5 +8,6 @@ test("benchmark is deterministic and does not access user storage or the network
     assert.ok(script.includes(token), "missing benchmark coverage: " + token);
   }
   assert.match(script, /generated in memory only/);
+  assert.ok(script.includes("persisted-graph-reopen"), "include the saved-position graph reopen path");
   assert.doesNotMatch(script, /invoke\(|indexedDB\.open|readNative|loadNative|googleapis|fetch\(/);
 });

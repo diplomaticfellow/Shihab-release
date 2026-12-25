@@ -88,6 +88,10 @@ function runTier(tier) {
     fixture.pdfFolders, fixture.noteFolders
   ));
   const layout = timed(() => layoutKnowledgeGraph(graph.value));
+  const persistedPositions = new Map(graph.value.nodes.map((node, index) => [
+    node.id, { x: (index % 240) * 72, y: Math.floor(index / 240) * 72 }
+  ]));
+  const reopenedLayout = timed(() => layoutKnowledgeGraph(graph.value, persistedPositions));
   const search = timed(() => searchLibrary(
     "topic", fixture.files, index.value.sources, index.value.tags,
     [...fixture.pdfFolders.folders.map(folder => ({ ...folder, scope: "pdf" })),
@@ -111,6 +115,7 @@ function runTier(tier) {
     ["knowledge-index", index.ms],
     ["graph-build", graph.ms],
     ["graph-layout", layout.ms],
+    ["persisted-graph-reopen", reopenedLayout.ms],
     ["global-search", search.ms],
     ["backlink-lookup", backlinks.ms],
     ["library-sort", sorting.ms]
@@ -130,7 +135,7 @@ function runTier(tier) {
     graphNodes: graph.value.nodes.length,
     graphEdges: graph.value.edges.length,
     timingsMs: {
-      index: index.ms, graphBuild: graph.ms, graphLayout: layout.ms,
+      index: index.ms, graphBuild: graph.ms, graphLayout: layout.ms, persistedGraphReopen: reopenedLayout.ms,
       globalSearch: search.ms, backlinks: backlinks.ms, sorting: sorting.ms
     },
     firstCpuBottleneck: stages[0][0] + " (" + stages[0][1] + " ms)",

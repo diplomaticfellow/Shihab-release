@@ -94,3 +94,48 @@ test("graph page and canvas retain bottom breathing room and remain scrollable a
   assert.match(canvas[1], /height:\s*clamp\(/);
   assert.match(canvas[1], /flex:\s*0\s+0\s+auto/);
 });
+
+
+test("reopening a fully positioned graph preserves every saved coordinate", () => {
+  const data = {
+    nodes: [
+      { id: "a", type: "note", label: "A" },
+      { id: "b", type: "note", label: "B" },
+      { id: "c", type: "tag", label: "#c" }
+    ],
+    edges: [
+      { id: "ab", source: "a", target: "b", type: "reference" },
+      { id: "bc", source: "b", target: "c", type: "tag" }
+    ]
+  };
+  const saved = new Map([
+    ["a", { x: 12, y: 34 }],
+    ["b", { x: 56, y: 78 }],
+    ["c", { x: 90, y: 12 }]
+  ]);
+  const reopened = layoutKnowledgeGraph(data, saved);
+  assert.deepEqual([...reopened.entries()], [...saved.entries()]);
+});
+
+test("adding a new node preserves saved anchors and gives the new node a finite position", () => {
+  const data = {
+    nodes: [
+      { id: "a", type: "note", label: "A" },
+      { id: "b", type: "note", label: "B" },
+      { id: "c", type: "tag", label: "#c" }
+    ],
+    edges: [
+      { id: "ab", source: "a", target: "b", type: "reference" },
+      { id: "bc", source: "b", target: "c", type: "tag" }
+    ]
+  };
+  const saved = new Map([
+    ["a", { x: 12, y: 34 }],
+    ["b", { x: 56, y: 78 }]
+  ]);
+  const result = layoutKnowledgeGraph(data, saved);
+  assert.deepEqual(result.get("a"), { x: 12, y: 34 });
+  assert.deepEqual(result.get("b"), { x: 56, y: 78 });
+  assert.ok(Number.isFinite(result.get("c")?.x));
+  assert.ok(Number.isFinite(result.get("c")?.y));
+});
