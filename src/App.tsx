@@ -346,7 +346,6 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   notesRef.current = notes;
   const saveStandaloneNoteRef = useRef<(preserveEditorState?: boolean) => void>(() => undefined);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
-  const pendingRemoteNotesRefreshRef = useRef(false);
   const [activeActionMenu, setActiveActionMenu] = useState<ActionMenuTarget | null>(null);
   const [actionMenuPosition, setActionMenuPosition] = useState<{ top: number; left: number } | null>(null);
   const actionMenuTriggerRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -365,6 +364,29 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   noteDraftTitleRef.current = noteDraftTitle;
   const noteDraftContentRef = useRef(noteDraftContent);
   noteDraftContentRef.current = noteDraftContent;
+  const applySyncedNotes = (syncedNotes: StudyNote[]) => {
+    const activeNoteId = selectedNoteIdRef.current;
+    const localActiveNote = activeNoteId
+      ? notesRef.current.find(note => note.id === activeNoteId)
+      : undefined;
+    if (activeNoteId && localActiveNote) {
+      const title = noteDraftTitleRef.current.trim() || t("untitledNote");
+      const content = noteDraftContentRef.current;
+      const changed = title !== localActiveNote.title || content !== localActiveNote.content;
+      const preservedActive = {
+        ...localActiveNote,
+        title,
+        content,
+        ...(changed ? { updatedAt: Date.now() } : {})
+      };
+      const merged = [...syncedNotes.filter(note => note.id !== activeNoteId), preservedActive];
+      notesRef.current = merged;
+      setNotes(merged);
+      return;
+    }
+    notesRef.current = syncedNotes;
+    setNotes(syncedNotes);
+  };
   const updateNoteDraftTitle = (value: string) => {
     noteDraftTitleRef.current = value;
     setNoteDraftTitle(value);
@@ -702,15 +724,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     setFiles(restored.files);
     setPinsByFile(restored.pins);
     setMarksByFile(restored.marks);
-    const syncedNotes = metadata.notes;
-    if (selectedNoteIdRef.current) {
-      // Never replace the collection while an editor is mounted. Even a
-      // seemingly clean draft can receive keystrokes before React commits.
-      pendingRemoteNotesRefreshRef.current = true;
-    } else {
-      notesRef.current = syncedNotes;
-      setNotes(syncedNotes);
-    }
+    applySyncedNotes(metadata.notes);
     setPdfFolderState(metadata.pdfFolders);
     setNoteFolderState(metadata.noteFolders);
     const metadataWarnings = [
@@ -910,24 +924,16 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       // Sync may finish while the user is in Knowledge. Refresh the persisted
       // collection without replacing the active draft; a later save then starts
       // from the complete, newly synchronized note list.
-      if (selectedNoteIdRef.current) {
-        // Keep the open editor's collection stable during background sync.
-        pendingRemoteNotesRefreshRef.current = true;
-      } else {
-        void loadNativeNotes().then(storedNotes => {
-          if (!active) return;
-          if (selectedNoteIdRef.current) {
-            pendingRemoteNotesRefreshRef.current = true;
-            return;
-          }
-          const refreshed = sanitizeStandaloneNotes(storedNotes);
-          notesRef.current = refreshed;
-          setNotes(refreshed);
-          pendingRemoteNotesRefreshRef.current = false;
-        }).catch(error => {
-          if (active) setDriveError(error instanceof Error ? error.message : String(error));
-        });
-      }
+      void loadNativeNotes().then(storedNotes => {
+        if (!active) return;
+        // Merge the current title/body refs over the remote snapshot and keep
+        // the active note in the collection. The controlled editor's value
+        // never changes because of a sync refresh, so it cannot be unmounted
+        // or have its caret reset by remote metadata updates.
+        applySyncedNotes(sanitizeStandaloneNotes(storedNotes));
+      }).catch(error => {
+        if (active) setDriveError(error instanceof Error ? error.message : String(error));
+      });
       void Promise.all([getNativeStorageSettings(), getNativeDriveSyncStatus()])
         .then(([storage, status]) => {
           if (!active) return;
@@ -955,28 +961,6 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       unlisten?.();
     };
   }, [backupBusy, choosingLibrary, driveBusy, mode, selectedNoteId, uploading]);
-
-  // Apply remote note-list changes only after the active editor has unmounted.
-  // Flush the final autosave, then re-check selection before committing.
-  useEffect(() => {
-    if (selectedNoteId || !pendingRemoteNotesRefreshRef.current) return;
-    let active = true;
-    void (async () => {
-      try {
-        if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(true);
-        await flushNativeLibraryWrites();
-        const storedNotes = await loadNativeNotes();
-        if (!active || selectedNoteIdRef.current) return;
-        const refreshed = sanitizeStandaloneNotes(storedNotes);
-        notesRef.current = refreshed;
-        setNotes(refreshed);
-        pendingRemoteNotesRefreshRef.current = false;
-      } catch (error) {
-        if (active) setDriveError(error instanceof Error ? error.message : String(error));
-      }
-    })();
-    return () => { active = false; };
-  }, [selectedNoteId]);
 
   useEffect(() => {
     if (!isNativeDesktop()) return;

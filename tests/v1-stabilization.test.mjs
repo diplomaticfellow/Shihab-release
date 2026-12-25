@@ -12,13 +12,18 @@ test("Knowledge workspace has only the three v1 tabs and no Revision dashboard r
   assert.equal((tabs.match(/role="tab"/g) || []).length, 3);
 });
 
-test("Drive sync defers remote Notes replacement while an editor is mounted", () => {
-  assert.match(app, /pendingRemoteNotesRefreshRef\.current = true;/);
-  assert.match(app, /if \(selectedNoteId \|\| !pendingRemoteNotesRefreshRef\.current\) return;/);
+test("Drive sync merges remote notes without changing or unmounting the active editor", () => {
+  assert.match(app, /const applySyncedNotes = \(syncedNotes: StudyNote\[\]\) =>/);
+  assert.match(app, /if \(activeNoteId && localActiveNote\)/);
+  assert.match(app, /const preservedActive = \{/);
+  assert.match(app, /syncedNotes\.filter\(note => note\.id !== activeNoteId\), preservedActive/);
   assert.match(app, /saveStandaloneNote = \(preserveEditorState = false\)/);
   assert.match(app, /saveStandaloneNoteRef\.current\(true\)/);
   assert.match(app, /noteDraftTitleRef\.current = value;[\s\S]*noteDraftContentRef\.current = value;/);
   assert.match(app, /const currentDraftContent = noteDraftContentRef\.current;/);
+  assert.doesNotMatch(app, /pendingRemoteNotesRefreshRef/);
+  const syncHandler = app.slice(app.indexOf('listen<NativeDriveSyncSummary>'), app.indexOf('.then(dispose =>', app.indexOf('listen<NativeDriveSyncSummary>')));
+  assert.doesNotMatch(syncHandler, /setNoteDraftTitle\(|setNoteDraftContent\(/);
 });
 
 test("Library knowledge search is positioned at the top and uses the shared search modal", () => {

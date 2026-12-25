@@ -109,7 +109,7 @@ Record pass/fail, reproduction steps, screenshots and relevant application logs 
 
 - [x] Knowledge network exposes only Tags & backlinks, Graph view and Notes; the Revision dashboard route and its navigation are removed.
 - [x] Global search launcher is at the top of Library and opens the shared search modal; Ctrl+K is ignored while an editable control has focus.
-- [x] Regression tests cover active-note draft refs, deferred Drive note refresh, tab/list overflow rules and the centered quick-access section.
+- [x] Regression tests cover synchronous active-note draft refs, remote-note merging without changing the active editor, tab/list overflow rules and the centered quick-access section.
 - [x] A deterministic in-memory scale benchmark runs in CI through `npm run benchmark:library`; it reports indexing, backlinks, graph build/layout, search, sort, graph counts, fixture size and process memory deltas.
 
 ### Required physical Windows / WebView2 checks (not replaced by CI)
