@@ -372,16 +372,25 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     if (activeNoteId && localActiveNote) {
       const title = noteDraftTitleRef.current.trim() || t("untitledNote");
       const content = noteDraftContentRef.current;
-      const changed = title !== localActiveNote.title || content !== localActiveNote.content;
+      const remoteActiveNote = syncedNotes.find(note => note.id === activeNoteId);
+      const mustPersistDraft = !remoteActiveNote ||
+        remoteActiveNote.title !== title || remoteActiveNote.content !== content;
       const preservedActive = {
         ...localActiveNote,
         title,
         content,
-        ...(changed ? { updatedAt: Date.now() } : {})
+        ...(mustPersistDraft ? { updatedAt: Date.now() } : {})
       };
       const merged = [...syncedNotes.filter(note => note.id !== activeNoteId), preservedActive];
       notesRef.current = merged;
       setNotes(merged);
+      if (isNativeDesktop() && mustPersistDraft) {
+        // Preserve the remote collection while persisting the live active
+        // draft. Its local-write event queues a follow-up Drive sync.
+        void saveNativeNotes(merged).catch(error => {
+          setUploadStatus(error instanceof Error ? error.message : t("standaloneNoteSaveFailed"));
+        });
+      }
       return;
     }
     notesRef.current = syncedNotes;

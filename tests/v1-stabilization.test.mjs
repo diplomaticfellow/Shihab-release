@@ -16,6 +16,7 @@ test("Drive sync merges remote notes without changing or unmounting the active e
   assert.match(app, /const applySyncedNotes = \(syncedNotes: StudyNote\[\]\) =>/);
   assert.match(app, /if \(activeNoteId && localActiveNote\)/);
   assert.match(app, /const preservedActive = \{/);
+  assert.match(app, /if \(isNativeDesktop\(\) && mustPersistDraft\)[\s\S]*saveNativeNotes\(merged\)/);
   assert.match(app, /syncedNotes\.filter\(note => note\.id !== activeNoteId\), preservedActive/);
   assert.match(app, /saveStandaloneNote = \(preserveEditorState = false\)/);
   assert.match(app, /saveStandaloneNoteRef\.current\(true\)/);
