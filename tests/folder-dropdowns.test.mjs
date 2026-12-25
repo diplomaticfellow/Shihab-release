@@ -16,13 +16,20 @@ test("PDF and standalone-note folder lists use the same default-collapsed inline
   assert.ok(app.includes("{noteFoldersExpanded && visibleNoteFolders.length > 0 && ("));
 });
 
-test("the notes list remains a separate scrollable sibling under bounded folder cards", async () => {
+test("Knowledge note and folder collections flow with the page instead of trapping cards in inner scroll boxes", async () => {
   const app = await read("src/App.tsx");
   const browser = app.indexOf('className="folder-browser note-folder-browser"');
   const noteList = app.indexOf('className="knowledge-note-list"', browser);
   assert.ok(browser >= 0 && noteList > browser);
   const css = await read("src/styles-polish.css");
-  assert.match(css, /\.knowledge-notes-sidebar \.knowledge-note-list\s*\{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/);
-  assert.match(css, /\.knowledge-notes-sidebar \.note-folder-card-grid\s*\{[^}]*max-height:[^;]+;[^}]*overflow-y:\s*auto;/);
+  const notesRule = css.slice(css.lastIndexOf(".knowledge-notes-sidebar .knowledge-note-list,"));
+  assert.match(notesRule, /overflow:\s*visible\s*!important/);
+  assert.match(notesRule, /max-height:\s*none\s*!important/);
+  const foldersRule = css.slice(css.lastIndexOf(".knowledge-notes-sidebar .note-folder-card-grid,"));
+  assert.match(foldersRule, /overflow:\s*visible\s*!important/);
+  assert.match(foldersRule, /max-height:\s*none\s*!important/);
+  assert.match(css, /\.knowledge-tabs \{[\s\S]*?overflow-y:\s*visible\s*!important;/);
+  assert.match(css, /\.knowledge-page \{[\s\S]*?scrollbar-gutter:\s*stable;/);
+  assert.match(css, /\.graph-tag-colour-settings\[open\],[\s\S]*?overflow:\s*visible\s*!important;/);
   assert.match(css, /\.folder-collapse-toggle\[aria-expanded="true"\] svg\s*\{[^}]*rotate\(180deg\)/);
 });

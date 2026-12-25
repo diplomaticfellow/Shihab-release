@@ -8,8 +8,14 @@ const polish = await readFile(new URL("../src/styles-polish.css", import.meta.ur
 test("Knowledge workspace has only the three v1 tabs and no Revision dashboard route", () => {
   assert.match(app, /useState<"tags" \| "graph" \| "notes">\("tags"\)/);
   assert.doesNotMatch(app, /knowledgeTab === "revision"|revisionDashboard|revisionTab/);
-  const tabs = app.slice(app.indexOf('className="knowledge-tabs"'), app.indexOf('{knowledgeTab === "tags"'));
+  const tabsStart = app.indexOf('<div className="knowledge-tabs"');
+  const tabsEnd = app.indexOf('          {knowledgeTab === "tags" ?', tabsStart);
+  assert.ok(tabsStart >= 0 && tabsEnd > tabsStart);
+  const tabs = app.slice(tabsStart, tabsEnd);
   assert.equal((tabs.match(/role="tab"/g) || []).length, 3);
+  const searchPosition = app.indexOf("library-global-search-launcher");
+  const heroPosition = app.indexOf('className="dashboard-hero"');
+  assert.ok(searchPosition > 0 && searchPosition < heroPosition);
 });
 
 test("Drive sync merges remote notes without changing or unmounting the active editor", () => {

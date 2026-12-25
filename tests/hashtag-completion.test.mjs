@@ -12,7 +12,8 @@ test("plain hashtags at the end of a live editor are not prematurely marked", as
 
 test("saving standalone and pin notes commits a complete trailing hashtag", async () => {
   const app = await read("src/App.tsx");
-  assert.match(app, /const nextContent = decoratePlainHashtags\(noteDraftContent, true\)/);
+  assert.match(app, /const currentDraftContent = noteDraftContentRef\.current/);
+  assert.match(app, /decoratePlainHashtags\(currentDraftContent, true\)/);
   assert.match(app, /noteContent: decoratePlainHashtags\(draftContent, true\)/);
 });
 
