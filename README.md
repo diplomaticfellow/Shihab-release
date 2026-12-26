@@ -1,69 +1,139 @@
-# Study Lab
+# Shihab
 
-A deliberately small PDF study workspace. Read rasterized PDFs, annotate page content, and attach one study note to each numbered pin. General PDF annotations and pin-linked notes are separate systems.
+**Shihab (شهاب)** is a local-first Windows study workspace for reading PDFs, marking important passages, writing structured notes, and connecting ideas across books.
 
-## The workflow
+The first release is a **Windows desktop application** built with Tauri 2, React, TypeScript and Rust. The browser-based Vite build is for development and testing; Shihab is not a web application.
 
-1. Upload a PDF. Each page is rendered by PDF.js and rebuilt into an image-only PDF before it enters the Library.
-2. Open a PDF in the continuous vertical reader. Scroll through pages naturally, use the zoom controls, or pinch on a supported desktop trackpad to zoom (50%–400%).
-3. Use the annotation toolbar for highlights, underlines, brackets, revision symbols, inline text, images and area markers. Select any annotation to move or resize it. Optional locks are available for text, image, highlight, bracket and area annotations.
-4. Select the **Text** tool and click the page to place text directly on the PDF. Type in place; double-click an existing text object to edit it. Formatting controls appear only while a text object is selected.
-5. Choose **Add numbered pin** and click a page location to create a numbered study-note pin. Study Lab assigns the next number and opens that pin's note editor.
-6. Format pin notes with headings, bold, italic, underline, strikethrough, highlighting, quotes, lists, undo and redo. Clicking the pin later opens the formatted note in read-only mode; choose **Edit note** to change it.
-7. Search the Library's **Search notes & annotations** field to find pin-note text, annotation text, and annotation labels. Printed words on PDF pages are not indexed.
+## Features
 
-## PDF rasterization
+- **PDF library:** Import PDFs, organise them into nested folders, and keep the original file unchanged. Shihab reads the original directly and creates a rasterized compatibility copy only when PDF.js cannot open it.
+- **Reading and annotation:** Read long documents in a continuous, virtualised reader. Add highlights, underlines, brackets, revision marks, text and image annotations.
+- **Numbered study pins:** Place numbered pins on pages and attach formatted notes to each one.
+- **Connected knowledge:** Create standalone notes, use `#tags`, link notes with `[[wikilinks]]`, reference numbered pins with `@`, browse backlinks, and explore the knowledge graph.
+- **Library navigation:** Find PDFs, folders, notes, pins, annotations and tags with global search (`Ctrl+K)); keep books in Favourites or Recently opened; sort and progressively browse large PDF, folder and note collections.
+- **Revision workspace:** Review numbered pins and marked passages across the library, filtered by memorisation, importance, reading and other revision marks.
+- **Custom PDF shortcuts:** Change tool key bindings from the reader's shortcut panel, detect conflicts and restore defaults.
+- **Search and backup:** Search source titles, note text, annotations and tags across the library. Printed PDF page text is not currently indexed. Export portable library backups and individual notes as Markdown.
+- **Automatic Drive sync:** When Drive storage or optional Drive backup is enabled, successful local edits are queued for background synchronization; offline edits remain local and retry when online.
+- **Reader zoom:** Adjust magnification with the PDF reader's dedicated minus and plus controls. Standard wheel and trackpad scrolling remains document navigation.
+- **English and Arabic:** Switch the interface language, including right-to-left Arabic layout.
+- **Local-first storage:** Keep the library in a folder you control. Local mode requires no Shihab account or sign-in.
 
-- Uploaded PDFs are rasterized in the browser before they are saved to the Library.
-- PDFs already bundled under `public/pdfs` are rasterized the first time they are opened, then the normalized copy is cached locally.
-- PDF.js renders each source page to a high-resolution image; PDF-lib rebuilds those images into an image-only PDF.
-- The original uploaded PDF is retained separately in IndexedDB. The normalized copy is the one shown in the reader.
-- Rasterization uses browser CPU/canvas. It does not require a GPU or OCR.
-- The normalized PDF preserves page appearance, not the source's text layer. Text selection, PDF word search, vector objects, hyperlinks, forms and embedded text are not retained. Search is intentionally limited to pin notes and PDF annotations.
+## Download
 
-Rasterization can fix embedded-font display inconsistencies only when PDF.js itself can render the source correctly. If PDF.js renders the input incorrectly, rasterization cannot recover information that was already rendered incorrectly.
+The first public distribution will be announced here once Windows installer signing or the Microsoft Store MSIX submission is ready. The current CI releases are unsigned test builds; do not treat them as public production installers.
 
-There is no document-wide page-count or file-size cap in the importer. To reduce peak memory use, pages are rasterized in small concurrent batches. Very large documents can still take time or fail when the browser runs out of memory or the browser's local IndexedDB storage quota is exhausted.
+Shihab is still undergoing release acceptance. A successful automated build is not a substitute for testing installation, upgrades, data persistence and PDF behaviour on real Windows machines.
 
-## PDF annotations
+## Storage and privacy
 
-PDF annotations are independent from numbered pins. They do not create notes and do not open the pin-note dialog.
+Shihab ships without sample PDFs or a preloaded library. A first-time installation opens onboarding and starts with an empty library. Existing local libraries are preserved across app updates.
 
-Available page annotations:
-- Highlights, underlines, brackets and area markers. An area marker is a dashed outline around a region; it does not crop or remove page content.
-- Revision symbols: must-revise tick, important square, read-passage arrow, optional arrow, graded stars and memorise marker.
-- Continuous page scrolling, zoom controls and desktop trackpad pinch zoom. Every annotation type can be moved and resized. Optional locks are available for highlights, brackets, area markers, text and images.
-- PDF text is edited inline on the page, with contextual controls for font size, bold, italic, underline, quote styling and alignment. Only numbered pins open the separate note dialog.
-- Pin-linked notes use rich text with headings, bold, italic, underline, strikethrough, highlight, quote blocks, lists, undo and redo.
-- The collapsible Revision guide groups pages by symbol. Tick pages are the bookmark list (highest-priority must-revise material); memorise, important, passage and optional marks have their own page filters.
-- **Delete all annotations** removes PDF annotations from the current document after confirmation. It deliberately keeps numbered pin notes, which are a separate feature.
-- Free-text annotations and inserted image annotations.
-- Annotation text and labels are included in search. PDF page words are not.
+Shihab offers two storage modes:
 
-Older annotations saved by the previous Study Lab version are migrated into the annotation layer when the PDF is opened. Legacy pins are migrated separately into the numbered-pin note system. Old browser data is not destructively erased during migration.
+- **Local library:** PDFs and study data stay in the folder selected by the user. No account is required.
+- **Google Drive:** An optional, user-authorised library for syncing between computers. It uses Google's installed-app OAuth flow with PKCE and the `drive.file` permission. Google sign-in is requested only when Drive is selected. Drive availability depends on the publisher configuring the OAuth Desktop client for the build.
 
-## Numbered pins and notes
+The desktop application does **not** send usage telemetry or heartbeats. Shihab does not request Gmail access and does not operate a server that stores users' PDF libraries. GitHub release download counts and repository traffic may be used as aggregate adoption indicators; they are not unique-user or active-installation counts.
 
-A pin stores its own identifier, page, normalized position, number, note title and note text. Pin numbering continues after the highest number used for that PDF, including numbers that were previously deleted. Clicking a pin opens its note in read-only mode; editing is a deliberate separate action.
+Read the [privacy policy](PRIVACY.md) for the complete data-flow description.
 
-Standalone notes, tags, graph links and the old notes sidebar are not part of the interface.
+## Run from source
 
-## Local storage
+### Requirements
 
-This version is browser-local:
-- Normalized PDFs and retained originals: IndexedDB.
-- Numbered pin notes and pin positions: browser localStorage.
-- PDF annotations and their positions/text: browser localStorage.
+For the Windows desktop application:
 
-There are no accounts, server uploads or cross-device sync. Browser data clearing can remove local PDFs, pin notes and annotations. Keep your own copies of the original PDFs. A production multi-user version would need authentication, a database for pin and annotation metadata, and private object storage for PDFs; that backend is not implemented here.
+- Windows 10 or 11
+- Node.js 24
+- Rust stable toolchain
+- Microsoft C++ Build Tools with the MSVC toolchain
+- Microsoft Edge WebView2 Runtime
 
-## Run locally
+### Install dependencies and run
 
-Requirements: Node.js 24 or later.
-
-```bash
-npm install
-npm run dev
+```powershell
+npm ci
+npm run desktop:dev
 ```
 
-Then open the Vite URL shown in the terminal.
+### Build Windows installers
+
+```powershell
+npm run desktop:build
+```
+
+The build produces the Windows executable and the configured NSIS and MSI installer bundles under `src-tauri/target/release/`.
+
+### Prepare a Microsoft Store MSIX package
+
+Install the Microsoft WinApp CLI on Windows:
+
+```powershell
+winget install Microsoft.winappcli --source winget
+```
+
+After reserving **Shihab Study** in Partner Center, the exact package identity is already configured in `scripts/package-msix.ps1`:
+
+- Package/Identity Name: `DanialJeelani.ShihabStudy`
+- Publisher: `CN=2E4691EB-5CAE-4E18-919E-1AB6C3333D44`
+- Publisher Display Name: `Danial Jeelani`
+
+The Store-submission command uses these exact values and refuses conflicting environment-variable overrides. You do not need to set them manually.
+
+For a locally installable development package signed with a self-signed development certificate, run:
+
+```powershell
+npm run desktop:msix
+```
+
+For an MSIX package intended for Microsoft Store submission (Microsoft signs it after certification), run:
+
+```powershell
+npm run desktop:msix:store
+```
+
+The generated package is placed under `artifacts/msix/` and uses the reserved Store name **Shihab Study** in its package manifest; the app itself remains branded **Shihab**. The development certificate is only for local testing; never distribute that package as a public release. See [Microsoft Store packaging](docs/microsoft-store.md) for the identity and submission requirements.
+
+### Run automated checks
+
+```powershell
+npm test
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+```
+
+For Google Drive publisher configuration, see [Google Drive setup](docs/google-drive-setup.md). For the physical-device test process, see the [Windows acceptance checklist](docs/windows-qa-checklist.md).
+
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `src/` | React interface, PDF reader, knowledge workspace and client-side storage logic |
+| `src-tauri/` | Rust backend, Tauri configuration, Windows integration and Google Drive sync |
+| `public/` | Application branding assets only; user PDFs are never bundled |
+| `scripts/` | Build-time PDF.js assets and Windows packaging helpers |
+| `tests/` | Automated frontend and utility regression tests |
+| `docs/` | Architecture, setup and release documentation |
+| `website/` | Separate static product website; not the desktop application |
+| `.github/workflows/` | CI, Windows release builds and aggregate download snapshots |
+
+## Project documentation
+
+- [Production architecture](docs/production-architecture.md)
+- [Google Drive setup](docs/google-drive-setup.md)
+- [Windows acceptance checklist](docs/windows-qa-checklist.md)
+- [Release checklist](docs/release-checklist.md)
+- [Usage analytics](docs/usage-analytics.md)
+- [Windows code signing](docs/code-signing.md)
+- [Microsoft Store MSIX packaging](docs/microsoft-store.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security reporting](SECURITY.md)
+
+## License
+
+A software licence has not yet been selected or published. Until a licence is added to this repository, no permission to reuse, modify or redistribute the source code should be assumed.
+
+
+## Library scale benchmark
+
+Run `npm run benchmark:library` for the disposable in-memory scale fixture. See [the benchmark notes](docs/v1-scale-benchmark.md).

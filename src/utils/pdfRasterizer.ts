@@ -1,10 +1,11 @@
 import { PDFDocument } from "pdf-lib";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import type { PDFDocumentProxy } from "pdfjs-dist/types/src/display/api";
+import { getLocalPDFJSAssetUrls } from "./pdfjsAssets";
 
 export type RasterizeProgress = (page:number,total:number)=>void;
 
-const TARGET_SCALE=2.8; // roughly 200 DPI for a 72-point PDF page
+const TARGET_SCALE=2.4; // roughly 173 DPI; crisp on-screen while reducing render work and storage size
 const MAX_PAGE_PIXELS=18_000_000;
 const MAX_PAGE_SIDE=3600;
 const RENDER_BATCH_SIZE=2;
@@ -38,13 +39,14 @@ async function renderPageToJpeg(
  canvas.height=Math.max(1,Math.ceil(viewport.height));
  const context=canvas.getContext("2d",{alpha:false});
  if(!context)throw new Error("Your browser could not create a canvas for PDF rendering.");
- context.fillStyle="#ffffff";
- context.fillRect(0,0,canvas.width,canvas.height);
  try{
   await page.render({canvas,canvasContext:context,viewport,background:"#ffffff"}).promise;
-  const jpeg=await canvasToJpeg(canvas,.92);
+  const jpeg=await canvasToJpeg(canvas,.88);
   const imageBytes=new Uint8Array(await jpeg.arrayBuffer());
   return {pageWidth:originalViewport.width,pageHeight:originalViewport.height,imageBytes};
+ }catch(cause){
+  const detail=cause instanceof Error?cause.message:String(cause);
+  throw new Error("Could not rasterize PDF page "+pageNumber+". "+detail);
  }finally{
   canvas.width=0;
   canvas.height=0;
@@ -65,22 +67,25 @@ function documentCanvas():HTMLCanvasElement {
  */
 export async function rasterizePdfForLibrary(
  file:File,
- onProgress?:RasterizeProgress
+ onProgress?:RasterizeProgress,
+ preloadedSourceBytes?:Uint8Array
 ):Promise<Blob>{
  if(typeof document==="undefined")throw new Error("PDF rasterization requires a browser.");
  if(!file.size)throw new Error("The selected PDF is empty.");
 
  const pdfjs=await import("pdfjs-dist/legacy/build/pdf.mjs");
  pdfjs.GlobalWorkerOptions.workerSrc=pdfWorkerUrl;
- const cdnBase="https://cdn.jsdelivr.net/npm/pdfjs-dist@"+pdfjs.version+"/";
- const sourceBytes=new Uint8Array(await file.arrayBuffer());
+ const sourceBytes=preloadedSourceBytes ?? new Uint8Array(await file.arrayBuffer());
+ if(sourceBytes.byteLength!==file.size){
+  throw new Error("The selected PDF could not be read completely. Select the file again and retry.");
+ }
  const loadingTask=pdfjs.getDocument({
   data:sourceBytes,
-  cMapUrl:cdnBase+"cmaps/",
+  ...getLocalPDFJSAssetUrls(),
   cMapPacked:true,
-  standardFontDataUrl:cdnBase+"standard_fonts/",
   useWorkerFetch:true,
-  useSystemFonts:true
+  useSystemFonts:true,
+  useWasm:true
  });
 
  let source:Awaited<typeof loadingTask.promise>|undefined;
@@ -88,7 +93,7 @@ export async function rasterizePdfForLibrary(
   source=await loadingTask.promise;
   const output=await PDFDocument.create();
   output.setTitle(file.name.replace(/\.pdf$/i,""));
-  output.setProducer("Study Lab document rasterizer");
+  output.setProducer("Shihab PDF preparation");
 
   for(let firstPage=1;firstPage<=source.numPages;firstPage+=RENDER_BATCH_SIZE){
    const lastPage=Math.min(source.numPages,firstPage+RENDER_BATCH_SIZE-1);

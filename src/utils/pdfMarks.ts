@@ -17,6 +17,7 @@ export interface PDFMark {
   stars?: number;
   size?: number;
   fontSize?: number;
+  textColor?: string;
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
@@ -24,6 +25,7 @@ export interface PDFMark {
   textAlign?: "left" | "center" | "right";
   locked?: boolean;
   text?: string;
+  textHtml?: string;
   src?: string;
   alt?: string;
   createdAt: number;
@@ -63,7 +65,7 @@ export function migratePDFMarks(value: unknown): PDFMark[] {
     const page = Math.max(1, Math.floor(Number(mark.page) || 1));
     const id = typeof mark.id === "string" && mark.id ? mark.id : crypto.randomUUID();
     const now = Date.now();
-    return [{
+    const migrated: Record<string, unknown> = {
       ...mark,
       id,
       page,
@@ -71,7 +73,14 @@ export function migratePDFMarks(value: unknown): PDFMark[] {
       color: typeof mark.color === "string" ? mark.color : "#7aa2f7",
       createdAt: Number(mark.createdAt) || now,
       updatedAt: Number(mark.updatedAt) || now
-    } as PDFMark];
+    };
+    if (mark.type === "underline") {
+      const x1 = clampMarkPoint(Number(mark.x1 ?? .1));
+      const x2 = clampMarkPoint(Number(mark.x2 ?? .2));
+      const y = clampMarkPoint(Number(mark.y1 ?? mark.y2 ?? .5));
+      Object.assign(migrated, { x1, x2, y1: y, y2: y });
+    }
+    return [migrated as unknown as PDFMark];
   });
 }
 

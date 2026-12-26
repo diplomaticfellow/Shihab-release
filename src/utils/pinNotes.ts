@@ -38,6 +38,11 @@ export function nextPinNumber(pins: readonly Pick<StudyPin, "number">[]): number
   return pins.reduce((highest, pin) => Math.max(highest, Number.isFinite(pin.number) ? pin.number : 0), 0) + 1;
 }
 
+/** Order a document's numbered pins for the revision guide's reading list. */
+export function sortPinsForRevisionGuide(pins: readonly StudyPin[]): StudyPin[] {
+  return [...pins].sort((a, b) => a.page - b.page || a.number - b.number);
+}
+
 export function searchPinNotes(
   files: readonly { id: string; name: string }[],
   pinsByFile: Readonly<Record<string, readonly StudyPin[]>>,

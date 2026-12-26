@@ -13,6 +13,17 @@ test("legacy PDF annotations migrate while legacy note pins stay in the pin syst
   assert.equal(migrated[1]?.text, "شرح");
 });
 
+test("legacy diagonal underlines migrate to a zero-degree horizontal baseline", () => {
+  const [underline] = migratePDFMarks([
+    { id: "u1", type: "underline", page: 2, x1: .8, y1: .31, x2: .2, y2: .47, color: "#7aa2f7" }
+  ]);
+  assert.ok(underline);
+  assert.equal(underline.x1, .8);
+  assert.equal(underline.x2, .2);
+  assert.equal(underline.y1, .31);
+  assert.equal(underline.y2, .31);
+});
+
 test("PDF annotation search finds text and symbolic labels but not page contents or filenames", () => {
   const files = [{ id: "a", name: "Arabic grammar.pdf" }, { id: "b", name: "Aqeedah.pdf" }];
   const marks = {
