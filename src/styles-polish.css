@@ -2431,7 +2431,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .library-quick-access-group > div > button bdi,
 .document-card-open strong bdi {
   unicode-bidi: isolate;
-  direction: auto;
   text-align: start;
 }
 .document-card-open strong bdi {
