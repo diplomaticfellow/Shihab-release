@@ -1447,6 +1447,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     return sortLibraryNotes(matching, noteSortMode);
   }, [notes, knowledgeQuery, noteFolderState.assignments, selectedNoteFolderId, noteSortMode]);
   const visibleNotes = filteredStandaloneNotes.slice(0, noteVisibleLimit);
+  const lastOpenedPdf = recentPdfIds.map(id => files.find(file => file.id === id)).find((file): file is PDFEntry => Boolean(file));
   useEffect(() => { setPdfVisibleLimit(120); }, [documentQuery, selectedPdfFolderId, pdfSortMode, files.length]);
   useEffect(() => { setNoteVisibleLimit(60); }, [knowledgeQuery, selectedNoteFolderId, noteSortMode, notes.length]);
 
@@ -2971,6 +2972,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const activeMenuNote = activeActionMenu?.kind === "note"
     ? notes.find(note => note.id === activeActionMenu.id) ?? null
     : null;
+  const searchShortcutLabel = typeof navigator !== "undefined" && /(Mac|iPhone|iPad)/i.test(navigator.platform) ? "⌘K" : "Ctrl+K";
 
   return (
     <main className="app-shell" dir={getTextDirection(language)}>
@@ -3005,7 +3007,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         </div>
       )}
       {mode === "knowledge" && (
-        <section className={knowledgeTab === "graph" ? "knowledge-page knowledge-page-graph" : "knowledge-page"}>
+        <section className={knowledgeTab === "notes" ? "knowledge-page knowledge-page-notes" : knowledgeTab === "graph" ? "knowledge-page knowledge-page-graph" : "knowledge-page"}>
           <header className="knowledge-header">
             <button type="button" className="knowledge-back-button" onClick={() => { saveStandaloneNoteRef.current(); setMode("library"); setSelectedTag(null); }}>
               <ArrowLeft size={16}/> {t("library")}
@@ -3016,7 +3018,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               <p>{t("knowledgeDescription")}</p>
             </div>
             <div className="knowledge-header-actions">
-              <button type="button" className="global-search-button" onClick={() => setGlobalSearchOpen(true)} title={t("globalSearch") + " · Ctrl+K"}><Search size={15}/><span>{t("globalSearch")}</span></button>
+              <button type="button" className="global-search-button" onClick={() => setGlobalSearchOpen(true)} title={t("globalSearch") + " · " + searchShortcutLabel}><Search size={15}/><span>{t("globalSearch")}</span></button>
               <LanguageSwitcher language={language} onChange={setLanguage}/>
               {isNativeDesktop() && <button type="button" className="settings-button" onClick={() => void openSettings()} title={t("settingsButton")} aria-label={t("settingsButton")}><Settings size={16}/></button>}
             </div>
@@ -3315,7 +3317,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               </div>
             </div>
             <div className="library-header-actions">
-              <button type="button" className="global-search-button" onClick={() => setGlobalSearchOpen(true)} title={t("globalSearch") + " · Ctrl+K"}><Search size={15}/><span>{t("globalSearch")}</span></button>
+              <button type="button" className="global-search-button" onClick={() => setGlobalSearchOpen(true)} title={t("globalSearch") + " · " + searchShortcutLabel}><Search size={15}/><span>{t("globalSearch")}</span></button>
               <LanguageSwitcher language={language} onChange={setLanguage}/>
               {isNativeDesktop() && (
                 <div className={driveSyncRunning ? "drive-sync-slot is-active" : "drive-sync-slot is-inactive"} aria-hidden={!driveSyncRunning}>
@@ -3331,17 +3333,19 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                 </div>
               )}
               {isNativeDesktop() && <button type="button" className="settings-button" onClick={() => void openSettings()} title={t("settingsButton")} aria-label={t("settingsButton")}><Settings size={16}/></button>}
-              <label className="upload-button">
-                <Upload size={16}/><span>{uploading ? t("importing") : t("uploadPdfs")}</span>
-                <input type="file" accept="application/pdf,.pdf" multiple hidden disabled={!ready || uploading} onChange={event => void uploadPDFs(event)}/>
-              </label>
-              <button type="button" className="backup-action-button" title={t("backupExportTitle")} onClick={() => void exportLibraryBackup()} disabled={!ready || backupBusy || uploading}>
-                <Download size={15}/><span>{backupBusy ? t("working") : t("exportBackup")}</span>
-              </button>
-              <label className="backup-action-button backup-import-button" title={t("backupImportTitle")} aria-disabled={!ready || backupBusy || uploading}>
-                <FolderOpen size={15}/><span>{t("importBackup")}</span>
-                <input type="file" accept=".studybackup,.zip,application/zip" hidden disabled={!ready || backupBusy || uploading} onChange={event => void importLibraryBackup(event)}/>
-              </label>
+              <div className="library-header-file-actions" aria-label={t("backupExportTitle")}>
+                <label className="upload-button">
+                  <Upload size={16}/><span>{uploading ? t("importing") : t("uploadPdfs")}</span>
+                  <input type="file" accept="application/pdf,.pdf" multiple hidden disabled={!ready || uploading} onChange={event => void uploadPDFs(event)}/>
+                </label>
+                <button type="button" className="backup-action-button" title={t("backupExportTitle")} onClick={() => void exportLibraryBackup()} disabled={!ready || backupBusy || uploading}>
+                  <Download size={15}/><span>{backupBusy ? t("working") : t("exportBackup")}</span>
+                </button>
+                <label className="backup-action-button backup-import-button" title={t("backupImportTitle")} aria-disabled={!ready || backupBusy || uploading}>
+                  <FolderOpen size={15}/><span>{t("importBackup")}</span>
+                  <input type="file" accept=".studybackup,.zip,application/zip" hidden disabled={!ready || backupBusy || uploading} onChange={event => void importLibraryBackup(event)}/>
+                </label>
+              </div>
             </div>
           </header>
           <section className="library-section library-global-search-launcher" aria-label={t("searchYourKnowledge")}>
@@ -3360,9 +3364,10 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                   }
                 }}
                 placeholder={t("searchNotesAndAnnotations")}
+                dir={getTextDirection(language)}
                 aria-haspopup="dialog"
                 aria-label={t("globalSearchDialogLabel")}/>
-              <kbd>Ctrl+K</kbd>
+              <kbd>{searchShortcutLabel}</kbd>
             </div>
           </section>
           <section className="dashboard-hero" aria-label={t("shihabOverview")}>
@@ -3371,8 +3376,15 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               <h2>{t("heroTitle")}<br/><span>{t("heroSecondLine")}</span></h2>
               <p>{t("heroDescription")}</p>
               <div className="dashboard-hero-foot">
-                <span className="dashboard-local-indicator"><i/> {t("privateByDesign")}</span>
                 <span>{t("storedInLibrary")}</span>
+                {lastOpenedPdf && (
+                  <button type="button" className="dashboard-resume-button" onClick={() => openDocument(lastOpenedPdf)} title={lastOpenedPdf.name}>
+                    <BookOpen size={14}/>
+                    <span>{t("resumeLastPdf")}</span>
+                    <bdi dir="auto">{lastOpenedPdf.name}</bdi>
+                    <ArrowRight size={14}/>
+                  </button>
+                )}
               </div>
             </div>
             <div className="dashboard-hero-visual" aria-hidden="true">
@@ -3423,10 +3435,10 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             {(favouritePdfIds.length > 0 || recentPdfIds.length > 0) && (
               <div className="library-quick-access">
                 {favouritePdfIds.length > 0 && (
-                  <div className="library-quick-access-group"><strong><Star size={13}/> {t("favourites")}</strong><div>{favouritePdfIds.map(id => files.find(file => file.id === id)).filter((file): file is PDFEntry => Boolean(file)).map(file => <button key={file.id} type="button" onClick={() => openDocument(file)}>{file.name}</button>)}</div></div>
+                  <div className="library-quick-access-group"><strong><Star size={13}/> {t("favourites")}</strong><div>{favouritePdfIds.map(id => files.find(file => file.id === id)).filter((file): file is PDFEntry => Boolean(file)).map(file => <button key={file.id} type="button" onClick={() => openDocument(file)}><bdi dir="auto">{file.name}</bdi></button>)}</div></div>
                 )}
                 {recentPdfIds.length > 0 && (
-                  <div className="library-quick-access-group"><strong><FileText size={13}/> {t("recentlyOpened")}</strong><div>{recentPdfIds.map(id => files.find(file => file.id === id)).filter((file): file is PDFEntry => Boolean(file)).slice(0, 8).map(file => <button key={file.id} type="button" onClick={() => openDocument(file)}>{file.name}</button>)}</div></div>
+                  <div className="library-quick-access-group"><strong><FileText size={13}/> {t("recentlyOpened")}</strong><div>{recentPdfIds.map(id => files.find(file => file.id === id)).filter((file): file is PDFEntry => Boolean(file)).slice(0, 8).map(file => <button key={file.id} type="button" onClick={() => openDocument(file)}><bdi dir="auto">{file.name}</bdi></button>)}</div></div>
                 )}
               </div>
             )}
@@ -3491,7 +3503,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             <div className="library-search-controls">
               <div className="search-field document-search">
                 <Search size={17}/>
-                <input value={documentQuery} onChange={event => setDocumentQuery(event.target.value)} placeholder={t("findPdf")}/>
+                <input value={documentQuery} onChange={event => setDocumentQuery(event.target.value)} placeholder={t("findPdf")} dir="auto"/>
               </div>
               <select className="library-sort-select" aria-label={t("sortPdfs")} value={pdfSortMode} onChange={event => setPdfSortMode(event.target.value as PDFSortMode)}>
                 <option value="added">{t("sortAddedNewest")}</option>
@@ -3508,7 +3520,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                     <article key={file.id} className="document-card">
                       <button type="button" className="document-card-open" onClick={() => openDocument(file)} aria-label={t("openFile").replace("{name}", file.name)} title={file.name}>
                         <span className="document-icon"><FileText size={20}/></span>
-                        <strong>{file.name}</strong>
+                        <strong><bdi dir="auto">{file.name}</bdi></strong>
                         <span>{t("pinAndAnnotationCounts").replace("{pins}", String((pinsByFile[file.id] ?? []).length)).replace("{marks}", String((marksByFile[file.id] ?? []).length))}</span>
                       </button>
                       <button type="button" className={favouritePdfIds.includes(file.id) ? "document-card-favourite active" : "document-card-favourite"}
