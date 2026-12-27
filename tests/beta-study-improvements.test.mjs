@@ -10,6 +10,7 @@ const [reader,editor,marks,css,polish,native,shortcuts,registry,options,pdfExpor
 test("five annotation swatches remain, with spectrum and HEX picker",()=>{
  assert.match(reader,/const COLORS = \["#7aa2f7", "#bb9af7", "#9ece6a", "#e0af68", "#f7768e"\]/);
  assert.match(reader,/COLORS\.map\(color => <button/);assert.match(reader,/<input type="color"/);assert.match(reader,/hexDraft/);
+ assert.match(reader,/type: "text", page: pageNumber, color: activeColor, textColor: activeColor/);
 });
 test("night view filters only PDF canvas",()=>{
  assert.match(polish,/\.reader-shell\.night-view \.reader-canvas \{ filter: invert\(1\) hue-rotate\(180deg\); \}/);

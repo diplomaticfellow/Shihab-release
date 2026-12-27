@@ -489,7 +489,7 @@ function PageSurface({
       onAddMark({ type: "underline", page: pageNumber, color: activeColor, x1: start.x, y1: baselineY, x2: end.x, y2: baselineY });
     } else if (activeTool === "text") {
       const id = onAddMark({
-        type: "text", page: pageNumber, color: activeColor,
+        type: "text", page: pageNumber, color: activeColor, textColor: activeColor,
         x: Math.min(end.x, .72), y: Math.min(end.y, .9), w: .26, h: .09,
         fontSize: 16, text: ""
       });
