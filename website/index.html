@@ -1,125 +1,363 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0d0d0d">
-  <meta name="description" content="Shihab is a private Windows desktop workspace for reading, annotating and connecting PDF study materials.">
+  <meta name="theme-color" content="#09090b">
+  <meta name="description" content="Shihab is a local-first Windows study workspace for reading PDFs, annotating books, and connecting what you learn.">
   <link rel="canonical" href="https://shihab-study.pages.dev/">
   <meta property="og:url" content="https://shihab-study.pages.dev/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Shihab — Study with clarity">
-  <meta property="og:description" content="A focused desktop workspace for your books, annotations and connected knowledge.">
-  <meta property="og:image" content="/assets/shihab-logo.png">
-  <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Shihab — Study with clarity">
-  <meta name="twitter:description" content="A private Windows desktop workspace for focused study.">
-  <title>Shihab — Study with clarity</title>
+  <meta property="og:title" content="Shihab — A workspace for serious study">
+  <meta property="og:description" content="Read with focus. Annotate with context. Connect what you learn.">
+  <meta property="og:image" content="/assets/study-atmosphere.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Shihab — A workspace for serious study">
+  <meta name="twitter:description" content="A local-first Windows workspace for reading, annotation and connected knowledge.">
+  <title>Shihab — A workspace for serious study</title>
   <link rel="icon" type="image/png" href="/assets/shihab-logo.png">
+  <link rel="apple-touch-icon" href="/assets/shihab-logo.png">
+  <link rel="preload" as="image" href="/assets/study-atmosphere.webp" fetchpriority="high">
   <link rel="stylesheet" href="/styles.css">
+  <script src="/site.js" defer></script>
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="/" aria-label="Shihab home">
+  <a class="skip-link" href="#main" data-en="Skip to content" data-ar="تجاوز إلى المحتوى">Skip to content</a>
+
+  <header class="site-topbar">
+    <a class="brand" href="#top" aria-label="Shihab home">
       <img src="/assets/shihab-logo.png" alt="">
-      <span>Shihab</span>
+      <span>SHIHAB</span>
     </a>
-    <nav aria-label="Main navigation">
-      <a href="#features">Features</a>
-      <a href="#privacy">Privacy</a>
-      <a href="/privacy.html">Privacy policy</a>
-      <a class="nav-repo" href="https://github.com/diplomaticfellow/Shihab-release">GitHub <span aria-hidden="true">↗</span></a>
-    </nav>
+    <span class="topbar-caption" data-en="A SCHOLARLY STUDY WORKSPACE" data-ar="مساحة للدراسة العلمية">A SCHOLARLY STUDY WORKSPACE</span>
+    <div class="topbar-actions">
+      <span class="local-indicator"><i></i><span data-en="LOCAL-FIRST" data-ar="محلي أولاً">LOCAL-FIRST</span></span>
+      <button class="language-button" type="button" data-lang-toggle aria-label="Switch to Arabic">العربية</button>
+    </div>
   </header>
 
-  <main>
-    <section class="hero">
-      <div class="hero-copy">
-        <p class="eyebrow"><span class="pulse"></span> A PRIVATE DESKTOP STUDY WORKSPACE</p>
-        <h1>Read deeply.<br><em>Connect what you learn.</em></h1>
-        <p class="hero-description">A focused place for your books, annotations and connected knowledge. Your library lives in a folder you control.</p>
-        <div class="hero-actions">
-          <a class="button button-primary" href="https://github.com/diplomaticfellow/Shihab-release/releases">Release status <span aria-hidden="true">↗</span></a>
-          <a class="button button-secondary" href="https://github.com/diplomaticfellow/Shihab-release">Explore the project <span aria-hidden="true">↗</span></a>
-        </div>
-        <p class="release-note">The first Windows release is in preparation. Downloads will appear here after installer trust and release testing are complete.</p>
-      </div>
-      <div class="hero-art" aria-label="Shihab PDF reading workspace concept">
-        <div class="art-glow"></div>
-        <div class="orbit orbit-a"></div>
-        <div class="orbit orbit-b"></div>
-        <div class="book-window">
-          <div class="window-top"><span></span><span></span><span></span><b>SHIHAB · LIBRARY</b></div>
-          <div class="window-content">
-            <div class="window-sidebar">
-              <div class="sidebar-line active"></div><div class="sidebar-line"></div><div class="sidebar-line short"></div>
-              <div class="sidebar-separator"></div><div class="sidebar-folder">▸ Aqeedah</div><div class="sidebar-folder indented">▸ Foundations</div><div class="sidebar-folder indented">▸ Matn</div>
-            </div>
-            <div class="window-main">
-              <div class="mini-heading">YOUR LIBRARY <span>3 BOOKS</span></div>
-              <div class="mini-book-row"><div class="mini-cover cover-one">ك</div><div><strong>Kashf al-Shubuhat</strong><small>PDF · 46 pages</small></div><i></i></div>
-              <div class="mini-book-row"><div class="mini-cover cover-two">أ</div><div><strong>Al-Usul ath-Thalathah</strong><small>PDF · 18 pages</small></div><i></i></div>
-              <div class="mini-book-row"><div class="mini-cover cover-three">ت</div><div><strong>Kitab at-Tawheed</strong><small>PDF · 212 pages</small></div><i></i></div>
-              <div class="mini-footer"><span>● LOCAL LIBRARY</span><span>PRIVATE BY DESIGN</span></div>
-            </div>
+  <main id="main">
+    <section class="hero-shell" id="top" aria-labelledby="hero-heading">
+      <div class="hero-window">
+        <div class="window-rail">
+          <div class="rail-tabs" aria-label="Site sections">
+            <a class="rail-tab rail-tab-active" href="#top">shihab.app</a>
+            <a class="rail-tab" href="#features" data-en="features" data-ar="الميزات">features</a>
+            <a class="rail-tab" href="#workflow" data-en="workflow" data-ar="مسار العمل">workflow</a>
+            <a class="rail-tab" href="#knowledge" data-en="knowledge" data-ar="المعرفة">knowledge</a>
+            <a class="rail-tab" href="#download" data-en="download" data-ar="التنزيل">download</a>
           </div>
+          <span class="rail-state"><i></i><span data-en="READY · LOCAL LIBRARY" data-ar="جاهز · مكتبة محلية">READY · LOCAL LIBRARY</span></span>
         </div>
-        <div class="floating-note note-top"><span class="note-mark">01</span><span><b>Numbered pins</b><small>Keep notes beside the text</small></span></div>
-        <div class="floating-note note-bottom"><span class="note-link">#</span><span><b>Connected knowledge</b><small>Tags, links and backlinks</small></span></div>
+
+        <div class="bento-grid">
+          <div class="hero-backdrop" aria-hidden="true"></div>
+
+          <article class="tile tile-intro">
+            <span class="tile-kicker" data-en="A PLACE FOR THE WORK" data-ar="مساحة للعلم">A PLACE FOR THE WORK</span>
+            <p data-en="READ WITH FOCUS. CONNECT WHAT YOU LEARN." data-ar="اقرأ بتركيز. واربط ما تتعلّمه.">READ WITH FOCUS.<br>CONNECT WHAT YOU LEARN.</p>
+            <small data-en="Local-first scholarly workspace." data-ar="مساحة علمية محلية أولاً.">Local-first scholarly workspace.</small>
+          </article>
+
+          <article class="tile tile-index">
+            <span class="tile-kicker">01 / THE METHOD</span>
+            <p><span data-en="Read." data-ar="اقرأ.">Read.</span><br><span data-en="Mark." data-ar="دوّن.">Mark.</span><br><span data-en="Connect." data-ar="اربط.">Connect.</span></p>
+          </article>
+
+          <div class="tile tile-open tile-open-a" aria-hidden="true"></div>
+          <div class="tile tile-open tile-open-b" aria-hidden="true"></div>
+          <div class="tile tile-open tile-open-c" aria-hidden="true"></div>
+          <div class="tile tile-open tile-open-d" aria-hidden="true"></div>
+          <div class="tile tile-open tile-open-e" aria-hidden="true"></div>
+          <div class="tile tile-open tile-open-f" aria-hidden="true"></div>
+          <div class="tile tile-open tile-open-g" aria-hidden="true"></div>
+          <div class="tile tile-open tile-open-h" aria-hidden="true"></div>
+
+          <article class="tile tile-wordmark">
+            <img src="/assets/shihab-logo.png" alt="" class="tile-logo">
+            <div>
+              <strong>Shihab</strong>
+              <span data-en="Local-first." data-ar="محلي أولاً.">Local-first.</span>
+              <span data-en="Bilingual." data-ar="ثنائي اللغة.">Bilingual.</span>
+              <span data-en="Connected." data-ar="مترابط.">Connected.</span>
+            </div>
+            <span class="arabic-mark" aria-hidden="true">ش</span>
+          </article>
+
+          <div class="tile tile-letter letter-s" aria-hidden="true">S</div>
+          <div class="tile tile-letter letter-h1" aria-hidden="true">H</div>
+          <div class="tile tile-letter letter-i" aria-hidden="true">I</div>
+          <div class="tile tile-letter letter-h2" aria-hidden="true">H</div>
+          <div class="tile tile-letter letter-a" aria-hidden="true">A</div>
+          <div class="tile tile-letter letter-b" aria-hidden="true">B</div>
+
+          <article class="tile tile-terminal">
+            <div class="terminal-heading"><span class="terminal-dot"></span><span data-en="SHIHAB / WORKSPACE" data-ar="شهاب / مساحة العمل">SHIHAB / WORKSPACE</span><span class="terminal-state">●</span></div>
+            <pre><code>library.mode   = "local"
+pdf.original   = "preserved"
+pins           = "numbered"
+notes          = "linked"
+search         = "Ctrl+K"
+pdf.export     = "with appendix"
+drive.sync     = "optional"</code></pre>
+          </article>
+
+          <div class="tile tile-open tile-open-i" aria-hidden="true"></div>
+          <div class="tile tile-open tile-open-j" aria-hidden="true"></div>
+
+          <article class="tile tile-ownership">
+            <span class="tile-kicker" data-en="YOUR WORK, YOUR CONTROL" data-ar="علمك، وتحت تحكمك">YOUR WORK, YOUR CONTROL</span>
+            <p data-en="No account for local study. No forced cloud library." data-ar="لا حساب للدراسة المحلية. ولا مكتبة سحابية مفروضة.">No account for local study.<br>No forced cloud library.</p>
+          </article>
+
+          <aside class="console-panel">
+            <div class="console-title"><span data-en="Console.log" data-ar="سجل النظام">Console.log</span><span>—</span></div>
+            <span class="console-label" data-en="CAPABILITIES" data-ar="القدرات">CAPABILITIES</span>
+            <div class="console-line"><b>⌘ K</b><span data-en="Global search" data-ar="بحث شامل">Global search</span></div>
+            <div class="console-line"><b>PDF</b><span data-en="Pins + appendix" data-ar="علامات + ملحق">Pins + appendix</span></div>
+            <div class="console-line"><b>↗</b><span data-en="Backlinks + graph" data-ar="روابط عكسية + رسم بياني">Backlinks + graph</span></div>
+            <div class="console-line"><b>OFF</b><span data-en="Offline library" data-ar="مكتبة دون اتصال">Offline library</span></div>
+            <div class="console-rule"></div>
+            <span class="console-label" data-en="STORAGE" data-ar="التخزين">STORAGE</span>
+            <p class="console-code">LOCAL / DEFAULT</p>
+            <p class="console-code muted">GOOGLE DRIVE / OPTIONAL</p>
+            <div class="console-bottom"><span>EN</span><span>AR</span><span>RTL</span></div>
+          </aside>
+        </div>
+
+        <nav class="bottom-dock" aria-label="Quick navigation">
+          <a class="dock-brand" href="#top">
+            <img src="/assets/shihab-logo.png" alt="">
+            <span>Shihab</span>
+          </a>
+          <div class="dock-links">
+            <a href="#features" data-en="Features" data-ar="الميزات">Features</a>
+            <a href="#workflow" data-en="Workflow" data-ar="مسار العمل">Workflow</a>
+            <a href="#knowledge" data-en="Knowledge" data-ar="المعرفة">Knowledge</a>
+            <a href="#privacy" data-en="Privacy" data-ar="الخصوصية">Privacy</a>
+          </div>
+          <a class="dock-cta" href="https://github.com/diplomaticfellow/Shihab-release/releases"><span data-en="Get Shihab" data-ar="احصل على شهاب">Get Shihab</span><span aria-hidden="true">↗</span></a>
+        </nav>
       </div>
+
+      <div class="hero-footline">
+        <span>01 — 04</span>
+        <p data-en="A focused environment for reading, annotation and connected study." data-ar="بيئة مركّزة للقراءة والتعليق وربط المعارف.">A focused environment for reading, annotation and connected study.</p>
+        <span class="hero-footline-end">شهاب · 2026</span>
+      </div>
+      <h1 class="visually-hidden" id="hero-heading">Shihab — Read with focus. Connect what you learn.</h1>
     </section>
 
-    <section class="trust-strip" id="privacy">
-      <div><span class="trust-icon">◈</span><span><b>Your files stay yours</b><small>Stored in your chosen library folder</small></span></div>
-      <div><span class="trust-icon">⌁</span><span><b>No account for local use</b><small>Open the app and work locally</small></span></div>
-      <div><span class="trust-icon">▤</span><span><b>Originals are preserved</b><small>Reading copies are kept separately</small></span></div>
+    <section class="preview-section section-wrap" id="preview">
+      <div class="section-intro">
+        <p class="eyebrow" data-en="THE WORKSPACE" data-ar="مساحة العمل">THE WORKSPACE</p>
+        <h2 data-en="The book stays central. Your thinking stays connected." data-ar="يبقى الكتاب في المركز، وتبقى أفكارك مترابطة.">The book stays central.<br><em>Your thinking stays connected.</em></h2>
+        <p data-en="A visual study of the working layout: a personal library, a focused PDF reader, and notes attached to the source. This is an illustrative composition, not a captured application screenshot." data-ar="تصوّر بصري لتخطيط العمل: مكتبة شخصية، وقارئ PDF مركّز، وملاحظات مرتبطة بالمصدر. هذا رسم توضيحي وليس لقطة شاشة من التطبيق.">A visual study of the working layout: a personal library, a focused PDF reader, and notes attached to the source. This is an illustrative composition, not a captured application screenshot.</p>
+      </div>
+
+      <figure class="workspace-frame">
+        <div class="workspace-titlebar">
+          <div class="window-controls"><i></i><i></i><i></i></div>
+          <span>SHIHAB / READING WORKSPACE</span>
+          <span class="workspace-title-right" data-en="LOCAL LIBRARY" data-ar="مكتبة محلية">LOCAL LIBRARY</span>
+        </div>
+        <div class="workspace-ui">
+          <aside class="workspace-sidebar">
+            <div class="workspace-sidebar-brand"><img src="/assets/shihab-logo.png" alt=""><b>Shihab</b></div>
+            <span class="ui-label" data-en="LIBRARY" data-ar="المكتبة">LIBRARY</span>
+            <div class="ui-nav-item active"><span>▤</span><span data-en="Books" data-ar="الكتب">Books</span></div>
+            <div class="ui-nav-item"><span>▧</span><span data-en="Folders" data-ar="المجلدات">Folders</span></div>
+            <div class="ui-nav-item"><span>✎</span><span data-en="Notes" data-ar="الملاحظات">Notes</span></div>
+            <div class="ui-nav-item"><span>⌘</span><span data-en="Knowledge" data-ar="المعرفة">Knowledge</span></div>
+            <div class="ui-sidebar-rule"></div>
+            <span class="ui-label" data-en="COLLECTIONS" data-ar="المجموعات">COLLECTIONS</span>
+            <div class="ui-folder">▸ <span data-en="Unfiled" data-ar="غير مصنّف">Unfiled</span></div>
+            <div class="ui-folder">▾ <span data-en="Study materials" data-ar="مواد الدراسة">Study materials</span></div>
+            <div class="ui-folder ui-indent">▸ <span data-en="Foundations" data-ar="المتون الأساسية">Foundations</span></div>
+          </aside>
+
+          <div class="workspace-reader">
+            <div class="reader-toolbar">
+              <span data-en="Selected PDF" data-ar="ملف PDF محدد">Selected PDF</span>
+              <div><span>−</span><b>100%</b><span>+</span><i></i><span>⋯</span></div>
+            </div>
+            <div class="reader-page">
+              <div class="page-meta">PAGE 012 / PDF READER</div>
+              <div class="document-heading"></div>
+              <div class="document-rule"></div>
+              <div class="document-lines">
+                <i></i><i></i><i class="short"></i><i></i><i></i><i class="medium"></i>
+              </div>
+              <div class="document-mark"></div>
+              <div class="document-lines lower">
+                <i></i><i class="medium"></i><i></i><i class="short"></i>
+              </div>
+              <span class="page-pin">01</span>
+            </div>
+            <div class="reader-bottom"><span>12 / 48</span><span data-en="Original document preserved" data-ar="المستند الأصلي محفوظ">Original document preserved</span></div>
+          </div>
+
+          <aside class="workspace-notes">
+            <div class="notes-head"><span data-en="STUDY NOTES" data-ar="ملاحظات الدراسة">STUDY NOTES</span><span>＋</span></div>
+            <div class="note-entry">
+              <span class="note-number">01</span>
+              <div><b data-en="Page-linked note" data-ar="ملاحظة مرتبطة بالصفحة">Page-linked note</b><p data-en="A note stays attached to its numbered pin in the source PDF." data-ar="تبقى الملاحظة مرتبطة بعلامتها المرقّمة في ملف PDF الأصلي.">A note stays attached to its numbered pin in the source PDF.</p></div>
+            </div>
+            <div class="notes-divider"></div>
+            <span class="ui-label" data-en="LINKED IDEAS" data-ar="أفكار مترابطة">LINKED IDEAS</span>
+            <div class="tag-list"><span>#tag</span><span>[[note link]]</span></div>
+            <div class="notes-search"><b>⌘ K</b><span data-en="Search your library" data-ar="ابحث في مكتبتك">Search your library</span></div>
+          </aside>
+        </div>
+        <figcaption><span data-en="INTERFACE STUDY" data-ar="تصوّر الواجهة">INTERFACE STUDY</span><span data-en="Illustrative layout based on the documented Shihab feature set." data-ar="تخطيط توضيحي مبني على ميزات شهاب الموثّقة.">Illustrative layout based on the documented Shihab feature set.</span></figcaption>
+      </figure>
     </section>
 
-    <section class="features section" id="features">
+    <section class="features-section section-wrap" id="features">
       <div class="section-heading">
-        <p class="eyebrow">A CALMER WAY TO STUDY</p>
-        <h2>Your books are the centre.<br><em>Your knowledge grows around them.</em></h2>
-        <p>Shihab brings reading, annotation and personal knowledge organisation into one desktop workspace.</p>
+        <div>
+          <p class="eyebrow" data-en="BUILT AROUND THE ACTUAL WORK" data-ar="مبني حول العمل العلمي">BUILT AROUND THE ACTUAL WORK</p>
+          <h2 data-en="A complete study loop." data-ar="دورة دراسة متكاملة.">A complete study loop.</h2>
+        </div>
+        <p data-en="From the page in front of you to the ideas you want to retain, Shihab keeps the material and your notes in one coherent workspace." data-ar="من الصفحة التي تقرؤها إلى الأفكار التي تريد حفظها، يجمع شهاب المادة وملاحظاتك في مساحة عمل واحدة.">From the page in front of you to the ideas you want to retain, Shihab keeps the material and your notes in one coherent workspace.</p>
       </div>
+
       <div class="feature-grid">
-        <article class="feature-card feature-large">
-          <div class="feature-visual pages-visual"><div class="page page-back"></div><div class="page page-front"><span></span><span></span><span></span><span></span><i>١</i></div><div class="zoom-chip">＋ &nbsp; 125%</div></div>
-          <div class="feature-copy"><span class="feature-number">01 / READING</span><h3>Stay with the text.</h3><p>Read long PDFs in a continuous, virtualized reader. Adjust magnification with the reader's dedicated zoom controls without changing the application window.</p></div>
-        </article>
         <article class="feature-card">
-          <div class="feature-visual folder-visual"><div class="folder-tile">▰ <b>Aqeedah</b><small>8 books</small></div><div class="folder-child">↳ Foundations</div><div class="folder-child">↳ Advanced</div><div class="folder-tile secondary">▰ <b>Hadith</b><small>12 books</small></div></div>
-          <div class="feature-copy"><span class="feature-number">02 / ORGANISATION</span><h3>Build a library that makes sense.</h3><p>Create nested folders for PDFs and separate folders for standalone notes. Move items without moving or rewriting the underlying files.</p></div>
+          <span class="feature-index">01 / READ</span>
+          <div class="feature-glyph glyph-page">▤</div>
+          <h3 data-en="Read long PDFs." data-ar="اقرأ ملفات PDF الطويلة.">Read long PDFs.</h3>
+          <p data-en="A continuous, virtualised reader designed for substantial books and documents. Your original PDF remains intact." data-ar="قارئ متصل ومحسّن للكتب والوثائق الكبيرة، مع الحفاظ على ملف PDF الأصلي دون تغيير.">A continuous, virtualised reader designed for substantial books and documents. Your original PDF remains intact.</p>
         </article>
+
         <article class="feature-card">
-          <div class="feature-visual pin-visual"><div class="pin-page"><span class="pin-line"></span><span class="pin-line"></span><span class="pin-line short"></span><span class="pin-dot">1</span><span class="pin-line"></span><span class="pin-line short"></span></div><div class="pin-note"><b>01 · Principle</b><small>Attach a note to this exact place in the book.</small></div></div>
-          <div class="feature-copy"><span class="feature-number">03 / ANNOTATION</span><h3>Keep your thinking close.</h3><p>Use page annotations, numbered pins and formatted notes to capture what matters without losing the source context.</p></div>
+          <span class="feature-index">02 / ANNOTATE</span>
+          <div class="feature-glyph glyph-pin">01</div>
+          <h3 data-en="Pins with context." data-ar="علامات مرقّمة مع سياقها.">Pins with context.</h3>
+          <p data-en="Place numbered notes on a page, preserve the source location, and export an annotated PDF with an appendix and internal back-links." data-ar="ضع ملاحظات مرقّمة على الصفحة، واحتفظ بموضع المصدر، وصدّر ملف PDF مشروحاً مع ملحق وروابط داخلية للعودة.">Place numbered notes on a page, preserve the source location, and export an annotated PDF with an appendix and internal back-links.</p>
         </article>
-        <article class="feature-card feature-large">
-          <div class="feature-visual graph-visual"><svg viewBox="0 0 420 180" role="img" aria-label="Connected ideas graph"><g class="graph-lines"><path d="M75 90L160 45L245 90L340 42M160 45L175 142L245 90L340 145M75 90L175 142"/></g><circle cx="75" cy="90" r="18"/><circle cx="160" cy="45" r="14"/><circle cx="245" cy="90" r="22"/><circle cx="340" cy="42" r="13"/><circle cx="175" cy="142" r="12"/><circle cx="340" cy="145" r="15"/></svg><div class="graph-label label-a">#Tawheed</div><div class="graph-label label-b">Book 01</div></div>
-          <div class="feature-copy"><span class="feature-number">04 / KNOWLEDGE</span><h3>Connect ideas across books.</h3><p>Standalone notes, hashtags, backlinks, linked pins and a knowledge graph help you build relationships across your study material.</p></div>
+
+        <article class="feature-card">
+          <span class="feature-index">03 / ORGANISE</span>
+          <div class="feature-glyph glyph-folders">▰</div>
+          <h3 data-en="Folders and notes." data-ar="المجلدات والملاحظات.">Folders and notes.</h3>
+          <p data-en="Use nested PDF folders and separate folders for standalone notes. Keep your reading material organised without forcing a new workflow." data-ar="استخدم مجلدات متداخلة لملفات PDF ومجلدات منفصلة للملاحظات المستقلة، مع تنظيم موادك دون فرض طريقة عمل جديدة.">Use nested PDF folders and separate folders for standalone notes. Keep your reading material organised without forcing a new workflow.</p>
+        </article>
+
+        <article class="feature-card">
+          <span class="feature-index">04 / SEARCH</span>
+          <div class="feature-glyph glyph-search">⌘K</div>
+          <h3 data-en="Find it with Ctrl+K." data-ar="اعثر عليه عبر Ctrl+K.">Find it with Ctrl+K.</h3>
+          <p data-en="Search PDF filenames, notes, numbered pin notes, annotations and tags from one global search." data-ar="ابحث في أسماء ملفات PDF والملاحظات والعلامات المرقّمة والتعليقات والوسوم من بحث شامل واحد.">Search PDF filenames, notes, numbered pin notes, annotations and tags from one global search.</p>
+        </article>
+
+        <article class="feature-card">
+          <span class="feature-index">05 / CONNECT</span>
+          <div class="feature-glyph glyph-graph">⌁</div>
+          <h3 data-en="A personal knowledge graph." data-ar="رسم بياني لمعارفك.">A personal knowledge graph.</h3>
+          <p data-en="Connect standalone notes with tags, [[wikilinks]] and backlinks. Explore relationships in the interactive graph." data-ar="اربط الملاحظات المستقلة بالوسوم وروابط [[الملاحظات]] والروابط العكسية، واستكشف العلاقات في الرسم البياني التفاعلي.">Connect standalone notes with tags, [[wikilinks]] and backlinks. Explore relationships in the interactive graph.</p>
+        </article>
+
+        <article class="feature-card">
+          <span class="feature-index">06 / KEEP</span>
+          <div class="feature-glyph glyph-storage">⌂</div>
+          <h3 data-en="Local by default." data-ar="محلي افتراضياً.">Local by default.</h3>
+          <p data-en="Your library lives in a folder you choose. Local study needs no Shihab account or internet connection; Google Drive is optional." data-ar="توجد مكتبتك في مجلد تختاره. لا تحتاج الدراسة المحلية إلى حساب شهاب أو اتصال بالإنترنت؛ وGoogle Drive اختياري.">Your library lives in a folder you choose. Local study needs no Shihab account or internet connection; Google Drive is optional.</p>
         </article>
       </div>
     </section>
 
-    <section class="privacy-section section">
+    <section class="workflow-section section-wrap" id="workflow">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow" data-en="A QUIETER WORKFLOW" data-ar="مسار عمل أكثر هدوءاً">A QUIETER WORKFLOW</p>
+          <h2 data-en="From reading to understanding." data-ar="من القراءة إلى الفهم.">From reading to understanding.</h2>
+        </div>
+        <p data-en="The structure stays simple: keep the source, capture what matters, then connect the ideas." data-ar="يبقى المسار بسيطاً: احتفظ بالمصدر، وسجّل المهم، ثم اربط الأفكار.">The structure stays simple: keep the source, capture what matters, then connect the ideas.</p>
+      </div>
+      <div class="workflow-grid">
+        <article class="workflow-step">
+          <span class="step-number">01</span>
+          <div><h3 data-en="Bring your books." data-ar="أضف كتبك.">Bring your books.</h3><p data-en="Import PDFs into a library folder you control. Organise them into nested folders as your collection grows." data-ar="استورد ملفات PDF إلى مجلد مكتبة تتحكم به، ونظّمها في مجلدات متداخلة مع نمو مجموعتك.">Import PDFs into a library folder you control. Organise them into nested folders as your collection grows.</p></div>
+        </article>
+        <article class="workflow-step">
+          <span class="step-number">02</span>
+          <div><h3 data-en="Mark what matters." data-ar="دوّن ما يهم.">Mark what matters.</h3><p data-en="Highlight, underline, bracket and add numbered pins with formatted notes attached to the exact page." data-ar="ظلّل، وضع خطوطاً، وأضف علامات مرقّمة مع ملاحظات منسّقة مرتبطة بالصفحة نفسها.">Highlight, underline, bracket and add numbered pins with formatted notes attached to the exact page.</p></div>
+        </article>
+        <article class="workflow-step">
+          <span class="step-number">03</span>
+          <div><h3 data-en="Connect what you learn." data-ar="اربط ما تتعلّمه.">Connect what you learn.</h3><p data-en="Create standalone notes, use tags and wikilinks, follow backlinks, and explore the knowledge graph." data-ar="أنشئ ملاحظات مستقلة، واستخدم الوسوم وروابط الملاحظات، وتابع الروابط العكسية واستكشف رسم المعرفة.">Create standalone notes, use tags and wikilinks, follow backlinks, and explore the knowledge graph.</p></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="knowledge-section section-wrap" id="knowledge">
+      <div class="knowledge-copy">
+        <p class="eyebrow" data-en="KNOWLEDGE, NOT JUST HIGHLIGHTS" data-ar="معرفة، لا مجرّد تظليل">KNOWLEDGE, NOT JUST HIGHLIGHTS</p>
+        <h2 data-en="Let your notes speak to each other." data-ar="اجعل ملاحظاتك مترابطة.">Let your notes<br><em>speak to each other.</em></h2>
+        <p data-en="A book is a source. A pin keeps a thought attached to that source. A note can then link to another note, collect tags and appear in your wider knowledge graph." data-ar="الكتاب مصدر، والعلامة تربط الفكرة بذلك المصدر. ثم يمكن للملاحظة أن ترتبط بملاحظة أخرى، وتحمل وسوماً، وتظهر في شبكة معارفك الأوسع.">A book is a source. A pin keeps a thought attached to that source. A note can then link to another note, collect tags and appear in your wider knowledge graph.</p>
+        <div class="knowledge-tags"><span>#tags</span><span>[[wikilinks]]</span><span>backlinks</span><span>graph view</span></div>
+      </div>
+      <div class="graph-figure">
+        <svg viewBox="0 0 560 340" role="img" aria-label="Illustrative network of connected study notes">
+          <g class="graph-edges">
+            <path d="M95 166 L200 76 L325 112 L445 58 M200 76 L235 245 L325 112 L450 232 M95 166 L235 245 L385 285 M325 112 L385 285 M445 58 L450 232"/>
+          </g>
+          <g class="graph-nodes">
+            <circle cx="95" cy="166" r="24"/><circle cx="200" cy="76" r="17"/><circle cx="325" cy="112" r="28"/><circle cx="445" cy="58" r="15"/><circle cx="235" cy="245" r="18"/><circle cx="450" cy="232" r="22"/><circle cx="385" cy="285" r="12"/>
+          </g>
+          <g class="graph-node-labels">
+            <text x="95" y="211">SOURCE</text><text x="200" y="43">NOTE</text><text x="325" y="161">CONCEPT</text><text x="445" y="31">TAG</text><text x="235" y="281">BACKLINK</text><text x="450" y="272">NOTE</text>
+          </g>
+        </svg>
+        <span class="graph-caption" data-en="A personal network · not a social feed" data-ar="شبكة معرفية شخصية · وليست موجزاً اجتماعياً">A personal network · not a social feed</span>
+      </div>
+    </section>
+
+    <section class="privacy-section section-wrap" id="privacy">
       <div class="privacy-copy">
-        <p class="eyebrow">PRIVATE BY DESIGN</p>
-        <h2>Your library.<br><em>Your control.</em></h2>
-        <p>In local mode, PDFs and study data stay in a folder you choose. Shihab does not need an account to read, annotate or organise a local library.</p>
-        <ul><li>No Shihab-hosted document library</li><li>No mandatory analytics or reading-activity tracking</li><li>Portable backups you can keep yourself</li><li>Original PDFs remain unchanged</li></ul>
-        <a class="text-link" href="/privacy.html">Read the privacy policy <span aria-hidden="true">→</span></a>
+        <p class="eyebrow" data-en="PRIVATE BY DESIGN" data-ar="الخصوصية في التصميم">PRIVATE BY DESIGN</p>
+        <h2><span data-en="Your library." data-ar="مكتبتك.">Your library.</span><br><em data-en="Your control." data-ar="وتحت تحكمك.">Your control.</em></h2>
+        <p data-en="In local mode, PDFs and study data stay in a folder you choose. Shihab does not require an account for local use and does not send your library to a Shihab-hosted document service." data-ar="في الوضع المحلي، تبقى ملفات PDF وبيانات الدراسة في مجلد تختاره. لا يتطلب شهاب حساباً للاستخدام المحلي، ولا يرسل مكتبتك إلى خدمة مستندات مستضافة من شهاب.">In local mode, PDFs and study data stay in a folder you choose. Shihab does not require an account for local use and does not send your library to a Shihab-hosted document service.</p>
+        <ul>
+          <li data-en="No Shihab-hosted document library" data-ar="لا توجد مكتبة مستندات مستضافة من شهاب">No Shihab-hosted document library</li>
+          <li data-en="No mandatory telemetry or reading-activity tracking" data-ar="لا قياس إلزامي للاستخدام ولا تتبّع لنشاط القراءة">No mandatory telemetry or reading-activity tracking</li>
+          <li data-en="Portable backups you can keep yourself" data-ar="نسخ احتياطية محمولة تحتفظ بها بنفسك">Portable backups you can keep yourself</li>
+          <li data-en="Optional Google Drive sync, only when you choose it" data-ar="مزامنة اختيارية مع Google Drive عند اختيارك فقط">Optional Google Drive sync, only when you choose it</li>
+        </ul>
+        <a class="text-link" href="/privacy.html"><span data-en="Read the privacy policy" data-ar="اقرأ سياسة الخصوصية">Read the privacy policy</span><span aria-hidden="true">↗</span></a>
       </div>
-      <div class="privacy-card"><div class="privacy-card-symbol">◇</div><p>LOCAL LIBRARY</p><h3>On your computer.<br>In your control.</h3><div class="privacy-card-rule"></div><div class="privacy-card-foot"><span>ACCOUNT</span><b>NOT REQUIRED</b></div><div class="privacy-card-foot"><span>STORAGE</span><b>YOUR FOLDER</b></div><div class="privacy-card-foot"><span>PDF CONTENT</span><b>NOT UPLOADED</b></div></div>
+      <div class="privacy-panel">
+        <div class="privacy-seal"><span>ش</span></div>
+        <span class="privacy-panel-label" data-en="LOCAL LIBRARY" data-ar="مكتبة محلية">LOCAL LIBRARY</span>
+        <h3><span data-en="On your computer." data-ar="على جهازك.">On your computer.</span><br><span data-en="In your control." data-ar="وتحت تحكمك.">In your control.</span></h3>
+        <div class="privacy-row"><span data-en="LOCAL ACCOUNT" data-ar="حساب محلي">LOCAL ACCOUNT</span><b data-en="NOT REQUIRED" data-ar="غير مطلوب">NOT REQUIRED</b></div>
+        <div class="privacy-row"><span data-en="STORAGE" data-ar="التخزين">STORAGE</span><b data-en="YOUR FOLDER" data-ar="مجلدك">YOUR FOLDER</b></div>
+        <div class="privacy-row"><span data-en="DRIVE SYNC" data-ar="مزامنة Drive">DRIVE SYNC</span><b data-en="OPTIONAL" data-ar="اختياري">OPTIONAL</b></div>
+      </div>
     </section>
 
-    <section class="final-cta section">
-      <p class="eyebrow">SHIHAB · شهاب</p>
-      <h2>Make room for<br><em>deeper study.</em></h2>
-      <p>Follow the project and find the Windows release when it is ready.</p>
-      <a class="button button-primary" href="https://github.com/diplomaticfellow/Shihab-release/releases">View GitHub releases <span aria-hidden="true">↗</span></a>
+    <section class="download-section section-wrap" id="download">
+      <div class="download-mark">ش</div>
+      <p class="eyebrow" data-en="SHIHAB · WINDOWS DESKTOP" data-ar="شهاب · تطبيق سطح مكتب لويندوز">SHIHAB · WINDOWS DESKTOP</p>
+      <h2><span data-en="Make room for" data-ar="افسح مجالاً">Make room for</span><br><em data-en="deeper study." data-ar="لدراسة أعمق.">deeper study.</em></h2>
+      <p data-en="The public Windows installer has not been published yet. Follow the release page for a verified build; the project source and issue tracker remain open." data-ar="لم يُنشر مُثبّت Windows العام بعد. تابع صفحة الإصدارات للحصول على نسخة موثّقة؛ كما أن مصدر المشروع ومتتبع المشكلات متاحان.">The public Windows installer has not been published yet. Follow the release page for a verified build; the project source and issue tracker remain open.</p>
+      <div class="download-actions">
+        <a class="button button-primary" href="https://github.com/diplomaticfellow/Shihab-release/releases"><span data-en="View release status" data-ar="عرض حالة الإصدار">View release status</span><span aria-hidden="true">↗</span></a>
+        <a class="button button-secondary" href="https://github.com/diplomaticfellow/Shihab-release"><span data-en="Explore the project" data-ar="استكشف المشروع">Explore the project</span><span aria-hidden="true">↗</span></a>
+      </div>
+      <span class="download-note" data-en="No unsigned CI test package is presented as a public download." data-ar="لن نعرض حزمة اختبار غير موقّعة على أنها تنزيل عام.">No unsigned CI test package is presented as a public download.</span>
     </section>
   </main>
 
-  <footer class="site-footer"><a class="brand" href="/"><img src="/assets/shihab-logo.png" alt=""><span>Shihab</span></a><span>Built for focused study.</span><div><a href="/privacy.html">Privacy</a><a href="https://github.com/diplomaticfellow/Shihab-release/issues">Support &amp; feedback</a><a href="https://github.com/diplomaticfellow/Shihab-release">GitHub</a></div></footer>
+  <footer class="site-footer">
+    <a class="brand" href="#top"><img src="/assets/shihab-logo.png" alt=""><span>SHIHAB</span></a>
+    <span class="footer-note" data-en="Built for focused study." data-ar="صُنع للدراسة المركّزة.">Built for focused study.</span>
+    <nav aria-label="Footer links">
+      <a href="/privacy.html" data-en="Privacy" data-ar="الخصوصية">Privacy</a>
+      <a href="https://github.com/diplomaticfellow/Shihab-release/issues" data-en="Support & feedback" data-ar="الدعم والملاحظات">Support &amp; feedback</a>
+      <a href="https://github.com/diplomaticfellow/Shihab-release" data-en="GitHub" data-ar="GitHub">GitHub</a>
+    </nav>
+  </footer>
 </body>
 </html>
