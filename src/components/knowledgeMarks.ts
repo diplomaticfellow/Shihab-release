@@ -1,5 +1,5 @@
 import { Mark, mergeAttributes } from "@tiptap/core";
-import { resolveFontFamilyStack } from "../utils/fontOptions";
+import { resolveFontFamilyStack } from "../utils/fontOptions.ts";
 
 export const FontFamilyMark = Mark.create({
   name: "studyFontFamily",

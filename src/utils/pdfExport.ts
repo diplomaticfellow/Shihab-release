@@ -1,4 +1,4 @@
-import { resolveFontFamilyStack } from "./fontOptions";
+import { resolveFontFamilyStack } from "./fontOptions.ts";
 import { PDFDocument, PDFName, rgb, StandardFonts, type PDFPage, type RGB } from "pdf-lib";
 import type { PDFAnnotation, PDFSymbolAnnotation } from "../components/pdfTypes";
 import type { StudyPin } from "./pinNotes";
