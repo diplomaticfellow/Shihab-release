@@ -8,7 +8,7 @@ This directory contains Shihab's static product website. It is separate from the
 - \`privacy.html\` — website and application privacy statement.
 - \`404.html\` — branded not-found page.
 - \`robots.txt\` — crawler policy.
-- \`styles.css\` — responsive obsidian, neutral and crimson design system.
+- \`styles.css\` — responsive, editorial obsidian and neutral design system with restrained crimson accents.
 - \`site.js\` — small English/Arabic language toggle; no analytics or network requests.
 - \`assets/shihab-logo.png\` — existing Shihab app mark.
 - \`assets/study-atmosphere.webp\` — dark scholarly book illustration used in the hero.
@@ -22,7 +22,7 @@ This directory contains Shihab's static product website. It is separate from the
 - Repository source: \`diplomaticfellow/Shihab-release\`, \`main\` branch
 - Output directory: \`website\`
 
-The website is informational only. It does not provide a hosted application or user-library storage. The workspace panel is an illustrative layout based on the documented feature set, not an application screenshot.
+The website is informational only. It does not provide a hosted application or user-library storage. The hero contains an illustrative workspace composition based on the documented feature set, not an application screenshot.
 
 ## Deployment
 

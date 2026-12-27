@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
-import path from "node:path";
 
 const websiteRoot = new URL("../website/", import.meta.url);
 const readSite = (file) => readFileSync(new URL(file, websiteRoot), "utf8");
@@ -30,17 +29,33 @@ test("static website internal navigation and referenced assets resolve", () => {
 test("website assets and security headers are present", () => {
   assert.ok(existsSync(new URL("assets/shihab-logo.png", websiteRoot)));
   assert.ok(existsSync(new URL("styles.css", websiteRoot)));
+  assert.ok(existsSync(new URL("site.js", websiteRoot)));
   const headers = readSite("_headers");
   assert.match(headers, /Content-Security-Policy/);
   assert.match(headers, /X-Content-Type-Options:\s*nosniff/);
   assert.match(headers, /X-Frame-Options:\s*DENY/);
 });
 
-test("website copy refers only to the Shihab repository and describes release status honestly", () => {
+test("homepage follows the clear editorial product layout", () => {
+  const html = readSite("index.html");
+  const css = readSite("styles.css");
+  assert.match(html, /A better place/);
+  assert.match(html, /class="header-nav"/);
+  assert.match(html, /id="features"/);
+  assert.match(html, /id="workflow"/);
+  assert.match(html, /id="knowledge"/);
+  assert.match(html, /id="privacy"/);
+  assert.match(html, /id="download"/);
+  assert.doesNotMatch(html, /bento-grid|tile-terminal|hero-shell/);
+  assert.doesNotMatch(html, /study-atmosphere\.webp/);
+  assert.doesNotMatch(css, /@import\s+url/);
+});
+
+test("website copy points to the Shihab repository and describes release status honestly", () => {
   const content = ["index.html", "privacy.html", "404.html", "README.md", "DEPLOYMENT.md"]
     .map(readSite)
     .join("\n");
   assert.doesNotMatch(content, /diplomaticfellow\/pdf-study-lab/);
   assert.match(content, /https:\/\/github\.com\/diplomaticfellow\/Shihab-release\/releases/);
-  assert.match(readSite("index.html"), /first Windows release is in preparation/);
+  assert.match(readSite("index.html"), /Public Windows installer: not released yet/);
 });
