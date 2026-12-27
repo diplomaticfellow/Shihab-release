@@ -5,9 +5,11 @@ import Highlight from "@tiptap/extension-highlight";
 import Underline from "@tiptap/extension-underline";
 import {
   Bold, Italic, Underline as UnderlineIcon, Strikethrough, Heading1, Heading2, Heading3, Pilcrow,
-  Quote, List, ListOrdered, Highlighter, Undo2, Redo2, Link2, Hash
+  Quote, List, ListOrdered, Highlighter, Undo2, Redo2, Link2, Hash, Type
 } from "lucide-react";
-import { NoteReferenceMark, PinReferenceMark, PDFReferenceMark, StudyTagMark, decoratePlainHashtags, plainTextToRichHtml } from "./knowledgeMarks";
+import { NoteReferenceMark, PinReferenceMark, PDFReferenceMark, StudyTagMark, FontFamilyMark, TextColorMark, decoratePlainHashtags, plainTextToRichHtml } from "./knowledgeMarks";
+import { FONT_FAMILY_OPTIONS } from "../utils/fontOptions";
+import { importCustomFontFile, loadRegisteredCustomFonts, type RegisteredCustomFont } from "../utils/fontRegistry";
 import { normalizeTag, type PDFReferenceOption, type PinReferenceOption, type TagSummary } from "../utils/knowledge";
 import type { NoteReferenceOption } from "../utils/standaloneNotes";
 import { findEditorMention } from "../utils/editorMentions";
@@ -68,6 +70,9 @@ export function RichTextEditor({
   const chooseReferenceRef = useRef<((option: AutocompleteOption, kind: MentionKind) => void) | null>(null);
   const [mention, setMention] = useState<MentionState | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
+  const [customFonts, setCustomFonts] = useState<RegisteredCustomFont[]>([]);
+  const [fontImportError, setFontImportError] = useState("");
+  const fontInputRef = useRef<HTMLInputElement | null>(null);
 
   const setActiveMention = useCallback((next: MentionState | null) => {
     mentionRef.current = next;
@@ -179,7 +184,9 @@ export function RichTextEditor({
       StudyTagMark,
       PinReferenceMark,
       NoteReferenceMark,
-      PDFReferenceMark
+      PDFReferenceMark,
+      FontFamilyMark,
+      TextColorMark
     ],
     content: normalizeRichText(value),
     editable,
@@ -264,6 +271,12 @@ export function RichTextEditor({
   useEffect(() => { editorRef.current = editor; }, [editor]);
 
   useEffect(() => {
+    let active = true;
+    void loadRegisteredCustomFonts().then(fonts => { if (active) setCustomFonts(fonts); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
     if (!editor) return;
     if (editor.isEditable !== editable) editor.setEditable(editable);
     if (!editable) setActiveMention(null);
@@ -290,6 +303,40 @@ export function RichTextEditor({
         <ToolbarButton title={t("heading1")} active={editor.isActive("heading", { level: 1 })} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}><Heading1 size={16}/></ToolbarButton>
         <ToolbarButton title={t("heading2")} active={editor.isActive("heading", { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}><Heading2 size={16}/></ToolbarButton>
         <ToolbarButton title={t("heading3")} active={editor.isActive("heading", { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}><Heading3 size={16}/></ToolbarButton>
+        <select className="rich-editor-font-select" aria-label={t("fontFamily")} title={t("fontFamily")}
+          value={editor.getAttributes("studyFontFamily").fontFamily || ""}
+          onMouseDown={event => event.preventDefault()}
+          onChange={event => {
+            const family = event.target.value;
+            if (family) editor.chain().focus().setMark("studyFontFamily", { fontFamily: family }).run();
+            else editor.chain().focus().unsetMark("studyFontFamily").run();
+          }}>
+          <option value="">{t("defaultFont")}</option>
+          <optgroup label={t("englishFonts")}>{FONT_FAMILY_OPTIONS.filter(option=>option.group==="english").map(option =>
+            <option key={option.value} value={option.value}>{option.labelEn}</option>)}</optgroup>
+          <optgroup label={t("arabicFonts")}>{FONT_FAMILY_OPTIONS.filter(option=>option.group==="arabic").map(option =>
+            <option key={option.value} value={option.value}>{option.labelAr}</option>)}</optgroup>
+          {!!customFonts.length && <optgroup label={t("importedFonts")}>{customFonts.map(font =>
+            <option key={font.id} value={font.family}>{font.name}</option>)}</optgroup>}
+        </select>
+        <input ref={fontInputRef} className="rich-editor-font-input" type="file" accept=".ttf,.otf,.woff2,font/ttf,font/otf,font/woff2"
+          tabIndex={-1} aria-hidden="true" onChange={async event => {
+            const input=event.currentTarget, file=input.files?.[0];
+            if (!file) return;
+            setFontImportError("");
+            try {
+              const imported=await importCustomFontFile(file);
+              setCustomFonts(await loadRegisteredCustomFonts(true));
+              editor.chain().focus().setMark("studyFontFamily", { fontFamily: imported.family }).run();
+            } catch { setFontImportError(t("fontImportError")); }
+            finally { input.value=""; }
+          }}/>
+        <ToolbarButton title={t("importFont")} onClick={() => fontInputRef.current?.click()}><Type size={15}/></ToolbarButton>
+        <label className="rich-editor-text-color" title={t("textColour")}><span>{t("textColour")}</span>
+          <input type="color" aria-label={t("textColour")} defaultValue="#f4f4f5"
+            onMouseDown={event => event.preventDefault()}
+            onChange={event => editor.chain().focus().setMark("studyTextColor", { color: event.target.value }).run()}/>
+        </label>
         <span className="rich-editor-divider"/>
         <ToolbarButton title={t("bold")} active={editor.isActive("bold")} onClick={() => editor.chain().focus().toggleBold().run()}><Bold size={15}/></ToolbarButton>
         <ToolbarButton title={t("italic")} active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic size={15}/></ToolbarButton>
@@ -304,6 +351,7 @@ export function RichTextEditor({
         <ToolbarButton title={t("undo")} onClick={() => editor.chain().focus().undo().run()}><Undo2 size={15}/></ToolbarButton>
         <ToolbarButton title={t("redo")} onClick={() => editor.chain().focus().redo().run()}><Redo2 size={15}/></ToolbarButton>
       </div>}
+      {fontImportError && <span className="rich-editor-font-error" role="alert">{fontImportError}</span>}
       <EditorContent editor={editor} className="rich-editor-content-host"/>
       {editable && mention && <div className={"pin-reference-suggestions" + (mention.kind === "tag" ? " tag-reference-suggestions" : "")}
         role="listbox" aria-label={mention.kind === "pin" ? t("linkNumberedPin") : mention.kind === "note" ? t("linkReferences") : t("chooseExistingTag")}>

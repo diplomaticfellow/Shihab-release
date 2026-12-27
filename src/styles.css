@@ -3218,3 +3218,12 @@ button:disabled { cursor: not-allowed; opacity: .42; }
   text-underline-offset: 3px; cursor: pointer;
 }
 .knowledge-pdf-reference:hover { color: var(--bright); text-decoration-style: solid; }
+
+
+/* Local fonts with Arabic mark positioning and English text support. */
+@font-face { font-family: "Shihab Amiri"; src: url("/fonts/Amiri-Regular.ttf") format("truetype"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Shihab Amiri"; src: url("/fonts/Amiri-Bold.ttf") format("truetype"); font-style: normal; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Shihab Noto Naskh Arabic"; src: url("/fonts/NotoNaskhArabic-Variable.ttf") format("truetype"); font-style: normal; font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Shihab Noto Sans Arabic"; src: url("/fonts/NotoSansArabic-Variable.ttf") format("truetype"); font-style: normal; font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Shihab Lora"; src: url("/fonts/Lora-Variable.ttf") format("truetype"); font-style: normal; font-weight: 100 900; font-display: swap; }
+.rich-editor-content,.reader-mark-text-visual { font-feature-settings: "kern", "liga", "mark", "mkmk"; }

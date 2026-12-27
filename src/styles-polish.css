@@ -2559,3 +2559,82 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   flex: 0 0 auto;
   overflow: visible;
 }
+
+
+/* Night view: invert the PDF.js raster only; don't filter mark or pin overlays. */
+.reader-shell.night-view .reader-page-frame { background: #17191f; box-shadow: 0 8px 32px rgba(0,0,0,.6); }
+.reader-shell.night-view .reader-canvas { filter: invert(1) hue-rotate(180deg); }
+.reader-shell.night-view .reader-page-placeholder { background: #17191f; }
+
+/* Give the revision results list half the sidebar height and its own scroll. */
+.revision-sidebar { min-height: 0; }
+.revision-sidebar-upper,.revision-sidebar-results { display:flex; min-height:0; flex:1 1 50%; flex-direction:column; }
+.revision-sidebar-upper { overflow-y:auto; padding-bottom:8px; scrollbar-gutter:stable; }
+.revision-sidebar-results { overflow:hidden; border-top:1px solid var(--border); }
+.revision-sidebar-results .revision-page-list {
+ width:100%; min-width:0; min-height:0; flex:1 1 auto; overflow-y:auto;
+ padding:10px 10px 16px; gap:7px; scrollbar-gutter:stable;
+}
+.revision-sidebar-results .revision-page {
+ box-sizing:border-box; min-height:38px; height:auto; padding:7px 10px;
+ line-height:1.45; white-space:normal; overflow-wrap:anywhere;
+}
+.revision-sidebar-results .revision-page > span { min-width:0; overflow-wrap:anywhere; }
+.revision-sidebar-results .revision-page > small { flex:0 0 auto; white-space:nowrap; }
+.revision-description,.revision-bookmark-note { flex:0 0 auto; margin-inline:12px; font-size:11px; line-height:1.65; }
+.revision-bookmark-note { padding:9px 10px; }
+
+/* Native full-spectrum picker dropdown with optional exact HEX entry. */
+.annotation-color-picker { position:relative; flex:0 0 auto; }
+.annotation-color-picker > summary {
+ display:inline-flex; width:34px; height:31px; align-items:center; justify-content:center; gap:5px;
+ border:1px solid var(--shihab-border-strong,var(--border)); border-radius:7px;
+ background:var(--shihab-panel,#141417); color:var(--shihab-text,#f4f4f5); cursor:pointer; list-style:none;
+}
+.annotation-color-picker > summary::-webkit-details-marker { display:none; }
+.annotation-color-current { width:12px; height:12px; border:1px solid rgba(255,255,255,.55); border-radius:50%; }
+.annotation-color-popover {
+ position:absolute; z-index:60; inset-inline-end:0; top:calc(100% + 7px);
+ display:grid; min-width:210px; gap:11px; padding:12px; border:1px solid var(--shihab-border-strong,var(--border));
+ border-radius:10px; background:#141417; box-shadow:0 14px 36px rgba(0,0,0,.48);
+}
+.annotation-color-popover label { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--shihab-text-secondary,#a1a1aa); font-size:12px; }
+.annotation-color-popover input[type="color"],.rich-editor-text-color input {
+ width:44px; height:31px; padding:2px; border:1px solid var(--shihab-border-strong,var(--border));
+ border-radius:6px; background:transparent; cursor:pointer;
+}
+.annotation-color-popover input[type="text"] {
+ width:92px; min-height:30px; padding:0 7px; border:1px solid var(--shihab-border-strong,var(--border));
+ border-radius:6px; background:#0c0c0e; color:var(--shihab-text,#f4f4f5); font:12px ui-monospace,monospace;
+}
+.annotation-color-hint { color:var(--shihab-text-muted,#777780); font-size:10px; text-align:end; }
+.rich-editor-font-select,.pdf-text-font-select {
+ max-width:190px; min-width:115px; min-height:31px; padding:0 7px;
+ border:1px solid var(--shihab-border-strong,var(--border)); border-radius:6px;
+ background:#141417; color:var(--shihab-text,#f4f4f5); font-size:12px;
+}
+.rich-editor-font-input { display:none !important; }
+.rich-editor-font-error { flex:1 1 100%; color:#f08b91; font-size:11px; line-height:1.5; }
+.rich-editor-text-color { display:inline-flex; align-items:center; gap:5px; color:var(--shihab-text-secondary,#a1a1aa); font-size:11px; }
+.rich-editor-content [data-shihab-font-family] { font-feature-settings:"kern","liga","mark","mkmk"; }
+
+/* Tags and wiki links stay legible in the selected ink rather than forced gray. */
+.rich-editor-content :is(.study-tag-token,.knowledge-pin-reference,.knowledge-note-reference,.knowledge-pdf-reference),
+.reader-mark-text-visual :is(.study-tag-token,.knowledge-pin-reference,.knowledge-note-reference,.knowledge-pdf-reference) {
+ color:inherit !important; text-decoration-color:currentColor;
+}
+.rich-editor-content :is(.study-tag-token,.knowledge-pin-reference,.knowledge-note-reference,.knowledge-pdf-reference):hover,
+.reader-mark-text-visual :is(.study-tag-token,.knowledge-pin-reference,.knowledge-note-reference,.knowledge-pdf-reference):hover {
+ color:inherit !important; border-color:currentColor;
+}
+.reader-mark-text-visual .rich-editor-content { color:inherit !important; }
+@media (max-width:680px) {
+ .revision-sidebar { width:min(45vw,205px); min-width:145px; }
+ .revision-sidebar-upper,.revision-sidebar-results { flex-basis:50%; }
+ .revision-sidebar-results .revision-page { align-items:flex-start; }
+ .rich-editor-font-select,.pdf-text-font-select { max-width:150px; min-width:100px; }
+}
+@media (max-height:650px) {
+ .revision-description,.revision-bookmark-note { font-size:10px; }
+ .revision-sidebar-results .revision-page-list { padding-block:7px 10px; }
+}

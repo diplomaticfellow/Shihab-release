@@ -3,7 +3,7 @@ import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist/types/src/displa
 import {
   ArrowLeft, MapPin, Minus, Plus, MousePointer, Highlighter, Underline, Brackets, Grip,
   Square, Check, ArrowRight, Star, Type, ImagePlus, Crop, Trash2, X, Save,
-  Download, PanelLeft, Lock, Unlock, Bold, Italic, Quote, AlignLeft, AlignCenter, AlignRight, Keyboard, Palette, Undo2, Redo2, Network
+  Download, PanelLeft, Lock, Unlock, Bold, Italic, Quote, AlignLeft, AlignCenter, AlignRight, Keyboard, Palette, Undo2, Redo2, Network, Moon
 } from "lucide-react";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { sortPinsForRevisionGuide, type StudyPin } from "../utils/pinNotes";
@@ -18,6 +18,8 @@ import { clampMarkPoint } from "../utils/pdfMarks";
 import { getLocalPDFJSAssetUrls } from "../utils/pdfjsAssets";
 import { readPDFRangeSourceBlob, type PDFRangeSource } from "../utils/pdfRangeSource";
 import { RichTextEditor } from "./RichTextEditor";
+import { FONT_FAMILY_OPTIONS, resolveFontFamilyStack } from "../utils/fontOptions";
+import { loadRegisteredCustomFonts, type RegisteredCustomFont } from "../utils/fontRegistry";
 import { AppDialog, type AppDialogConfig } from "./AppDialog";
 import { plainTextToRichHtml, richHtmlToPlainText } from "./knowledgeMarks";
 import type { KnowledgeBacklink, PDFReferenceOption, PinReferenceOption, TagSummary } from "../utils/knowledge";
@@ -104,6 +106,27 @@ const MARK_TOOLS: { id: MarkTool; label: string; icon: React.ReactNode }[] = [
 const COLORS = ["#7aa2f7", "#bb9af7", "#9ece6a", "#e0af68", "#f7768e"] as const;
 const TEXT_COLORS = ["#171310", "#3b3b3b", "#d8323c", "#9a6712", "#245aa8", "#28734d", "#6740a5", "#ffffff"] as const;
 const DEFAULT_TEXT_COLOR = "#171310";
+const NIGHT_VIEW_STORAGE_KEY = "shihab:pdf-night-view:v1";
+
+function AnnotationColorPicker({ color, onChange, label, spectrumLabel, hexLabel }: {
+  color: string; onChange: (value: string) => void; label: string; spectrumLabel: string; hexLabel: string;
+}) {
+  const [hexDraft, setHexDraft] = useState(color);
+  useEffect(() => setHexDraft(color), [color]);
+  const validHex = /^#[0-9a-f]{6}$/i.test(hexDraft);
+  return <details className="annotation-color-picker">
+    <summary title={label} aria-label={label}><span className="annotation-color-current" style={{ background: color }}/><Palette size={15}/></summary>
+    <div className="annotation-color-popover">
+      <label><span>{spectrumLabel}</span><input type="color" value={/^#[0-9a-f]{6}$/i.test(color) ? color : "#7aa2f7"}
+        aria-label={spectrumLabel} onChange={event => { setHexDraft(event.target.value); onChange(event.target.value); }}/></label>
+      <label><span>{hexLabel}</span><input type="text" value={hexDraft} maxLength={7} spellCheck={false} inputMode="text"
+        aria-label={hexLabel} onChange={event => { const next=event.target.value; setHexDraft(next); if (/^#[0-9a-f]{6}$/i.test(next)) onChange(next.toLowerCase()); }}
+        onBlur={() => { if (!/^#[0-9a-f]{6}$/i.test(hexDraft)) setHexDraft(color); }}
+        onKeyDown={event => { if (event.key==="Enter") (event.currentTarget as HTMLInputElement).blur(); }}/></label>
+      {!validHex && <small className="annotation-color-hint">#RRGGBB</small>}
+    </div>
+  </details>;
+}
 const REVISION_FILTERS: { id: Exclude<RevisionFilter, "pins">; label: string; description: string; glyph: string }[] = [
   { id: "tick", label: "Bookmarks", description: MARK_MEANINGS.tick.label || "Highest priority; do not skip.", glyph: "✓" },
   { id: "memorise", label: "Memorise", description: MARK_MEANINGS.memorise.label || "Memorise exact wording.", glyph: "M" },
@@ -558,7 +581,9 @@ function PageSurface({
             visual = <div className={"reader-mark-text-visual" + (mark.quote ? " quoted" : "")}
               dir="auto"
               style={{
-                color: mark.textColor || DEFAULT_TEXT_COLOR, background: "transparent", fontSize: (mark.fontSize ?? 16) + "px",
+                color: mark.textColor || DEFAULT_TEXT_COLOR,
+                fontFamily: resolveFontFamilyStack(mark.fontFamily, /[\u0600-\u06FF]/.test(mark.text || "")),
+                background: "transparent", fontSize: (mark.fontSize ?? 16) + "px",
                 fontWeight: mark.bold ? 700 : 400, fontStyle: mark.italic ? "italic" : "normal",
                 textDecoration: mark.underline ? "underline" : "none",
                 textAlign: mark.textAlign || "left"
@@ -648,6 +673,11 @@ export function PDFReader({
   const [shortcutBindings, setShortcutBindings] = useState<ReaderShortcutMap>(() => loadReaderShortcuts());
   const [recordingShortcutAction, setRecordingShortcutAction] = useState<MarkTool | null>(null);
   const [shortcutValidationMessage, setShortcutValidationMessage] = useState("");
+  const [customFonts, setCustomFonts] = useState<RegisteredCustomFont[]>([]);
+  const [nightView, setNightView] = useState(() => {
+    try { return typeof window !== "undefined" && window.localStorage.getItem(NIGHT_VIEW_STORAGE_KEY) === "true"; }
+    catch { return false; }
+  });
   const editHistoryRef = useRef(createPDFEditHistory<StudyPin, PDFMark>());
   const [historyAvailability, setHistoryAvailability] = useState({ canUndo: false, canRedo: false });
   const refreshHistoryAvailability = useCallback(() => {
@@ -669,6 +699,14 @@ export function PDFReader({
     refreshHistoryAvailability();
   }, [onRestoreDocumentState, refreshHistoryAvailability]);
   const [appDialog, setAppDialog] = useState<AppDialogConfig | null>(null);
+  useEffect(() => {
+    let active = true;
+    void loadRegisteredCustomFonts().then(fonts => { if (active) setCustomFonts(fonts); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    try { window.localStorage.setItem(NIGHT_VIEW_STORAGE_KEY, String(nightView)); } catch { /* optional preference */ }
+  }, [nightView]);
   const updatePageSize = useCallback((targetPage: number, size: { width: number; height: number }) => {
     setPageSizes(current => {
       const index = targetPage - 1;
@@ -1006,9 +1044,9 @@ export function PDFReader({
   const selectedMark = marks.find(mark => mark.id === selectedMarkId) ?? null;
   const chooseAnnotationColor = (color: string) => {
     setActiveColor(color);
-    if (selectedMark && selectedMark.type !== "text" && selectedMark.type !== "image" && selectedMark.color !== color) {
-      onUpdateMark(selectedMark.id, { color });
-    }
+    if (!selectedMark || selectedMark.type === "image") return;
+    if (selectedMark.type === "text") onUpdateMark(selectedMark.id, { color, textColor: color });
+    else if (selectedMark.color !== color) onUpdateMark(selectedMark.id, { color });
   };
 
   const revisionPages = useMemo(() => {
@@ -1086,7 +1124,7 @@ export function PDFReader({
   };
 
   return (
-    <section className="reader-shell">
+    <section className={"reader-shell" + (nightView ? " night-view" : "")}>
       <header className="reader-toolbar">
         <button className="reader-back" type="button" onClick={onBack} title={t("readerBackToLibrary")}><ArrowLeft size={17}/><span>{t("library")}</span></button>
         <div className="reader-title" title={title}>{title}</div>
@@ -1096,6 +1134,9 @@ export function PDFReader({
           <button type="button" onClick={() => adjustZoom(-.1)} disabled={zoom <= .5} title={t("zoomOut")}><Minus size={16}/></button>
           <span className="reader-zoom">{Math.round(zoom * 100)}%</span>
           <button type="button" onClick={() => adjustZoom(.1)} disabled={zoom >= 4} title={t("zoomIn")}><Plus size={16}/></button>
+          <button type="button" className={nightView ? "reader-history-button active" : "reader-history-button"}
+            aria-label={t("togglePdfNightView")} aria-pressed={nightView}
+            onClick={() => setNightView(value => !value)} title={nightView ? t("pdfDayView") : t("pdfNightView")}><Moon size={16}/></button>
           <button type="button" onClick={() => void exportMarks()} disabled={exporting || loading || (!marks.length && !pins.length)} title={t("exportAnnotatedPdf")}><Download size={15}/></button>
           <button type="button" className="reader-history-button" onClick={undoEdit} disabled={!historyAvailability.canUndo}
             title={t("undo") + " (Ctrl+Z)"} aria-label={t("undo")}><Undo2 size={16}/></button>
@@ -1157,6 +1198,17 @@ export function PDFReader({
                 onChange={event => onUpdateMark(selectedMark.id, { fontSize: Number(event.target.value) })}>
                 {[10, 12, 14, 16, 18, 22, 26, 32, 40].map(size => <option key={size} value={size}>{size}px</option>)}
               </select>
+              <select className="pdf-text-font-select" aria-label={t("fontFamily")} value={selectedMark.fontFamily || "auto"}
+                onMouseDown={event => event.stopPropagation()} onChange={event => onUpdateMark(selectedMark.id, { fontFamily: event.target.value })}>
+                <option value="auto">{t("defaultFont")}</option>
+                <option value="sans">Sans serif</option><option value="serif">Serif</option><option value="arabic">Arabic default</option>
+                <optgroup label={t("englishFonts")}>{FONT_FAMILY_OPTIONS.filter(option => option.group==="english").map(option =>
+                  <option key={option.value} value={option.value}>{option.labelEn}</option>)}</optgroup>
+                <optgroup label={t("arabicFonts")}>{FONT_FAMILY_OPTIONS.filter(option => option.group==="arabic").map(option =>
+                  <option key={option.value} value={option.value}>{option.labelAr}</option>)}</optgroup>
+                {!!customFonts.length && <optgroup label={t("importedFonts")}>{customFonts.map(font =>
+                  <option key={font.id} value={font.family}>{font.name}</option>)}</optgroup>}
+              </select>
               <button type="button" aria-label={t("bold")} title={t("bold")} aria-pressed={!!selectedMark.bold}
                 className={selectedMark.bold ? "active" : ""} onMouseDown={event => event.preventDefault()}
                 onClick={() => onUpdateMark(selectedMark.id, { bold: !selectedMark.bold })}><Bold size={15}/></button>
@@ -1195,6 +1247,8 @@ export function PDFReader({
           {COLORS.map(color => <button key={color} type="button" aria-label={"Choose " + color + " annotation colour"}
             className={activeColor === color ? "annotation-color active" : "annotation-color"}
             style={{ background: color }} onClick={() => chooseAnnotationColor(color)}/>)}
+          <AnnotationColorPicker color={activeColor} onChange={chooseAnnotationColor}
+            label={t("customAnnotationColour")} spectrumLabel={t("spectrum")} hexLabel={t("hexColour")}/>
         </div>
       </div>
 
@@ -1230,6 +1284,7 @@ export function PDFReader({
             <div className="revision-sidebar-header"><div><strong>{t("revisionGuide")}</strong><small>{t("chooseMarkForPages")}</small></div>
               <button type="button" onClick={() => setShowRevisionGuide(false)} title={t("closeRevisionGuide")}><X size={15}/></button>
             </div>
+            <div className="revision-sidebar-upper">
             <div className="revision-filter-list">
               {REVISION_FILTERS.map(item => {
                 const count = marks.filter(mark => mark.type === "symbol" && mark.symbol === item.id).length;
@@ -1245,6 +1300,8 @@ export function PDFReader({
             </div>
             <p className="revision-description">{revisionFilter === "pins" ? t("revisionPinsDescription") : t(({ tick: "revisionBookmarkDescription", memorise: "revisionMemoriseDescription", square: "revisionImportantDescription", arrow: "revisionPassageDescription", "optional-arrow": "revisionOptionalDescription", star: "revisionStarsDescription" } as const)[revisionFilter])}</p>
             {revisionFilter === "tick" && <p className="revision-bookmark-note">{t("bookmarkExplanation")}</p>}
+            </div>
+            <div className="revision-sidebar-results">
             <div className="revision-page-list">
               {revisionFilter === "pins" ? (
                 revisionPins.length ? revisionPins.map(pin => (
@@ -1260,6 +1317,7 @@ export function PDFReader({
                 </button>
               )) : <div className="revision-empty">{t("noPagesWithMark")}</div>}
             </div>
+          </div>
           </aside>
         )}
 

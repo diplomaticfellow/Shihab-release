@@ -47,7 +47,7 @@ export interface PDFTextAnnotation extends PDFAnnotationMeta {
  w:number;
  h:number;
  fontSize?:number;
- fontFamily?:"auto"|"sans"|"serif"|"arabic";
+ fontFamily?:string;
  bold?:boolean;
  italic?:boolean;
  underline?:boolean;

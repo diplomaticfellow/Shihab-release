@@ -1,3 +1,4 @@
+import { resolveFontFamilyStack } from "./fontOptions";
 import { PDFDocument, PDFName, rgb, StandardFonts, type PDFPage, type RGB } from "pdf-lib";
 import type { PDFAnnotation, PDFSymbolAnnotation } from "../components/pdfTypes";
 import type { StudyPin } from "./pinNotes";
@@ -41,7 +42,7 @@ async function textBoxPngBytes(annotation:Extract<PDFAnnotation,{type:"text"}>,w
   const reference=/^\d+$/.test(annotation.referenceNumber??"")?annotation.referenceNumber!:"";
   const sourceCode=annotation.sourceCode??"";
   const top=padding+(timestamp?9:0)+(reference?14:0)+(sourceCode?9:0),contentWidth=Math.max(1,width-padding*2);
-  const fontFamily=annotation.fontFamily==="serif"?"Georgia, serif":annotation.fontFamily==="sans"?"Arial, sans-serif":annotation.fontFamily==="arabic"?'Amiri, "Noto Naskh Arabic", serif':hasArabic?'Amiri, "Noto Naskh Arabic", serif':'Arial, "Segoe UI", sans-serif';
+  const fontFamily=resolveFontFamilyStack(annotation.fontFamily,hasArabic);
   const fontSpec=(size:number)=>(annotation.italic?"italic ":"")+(annotation.bold?"700 ":"400 ")+size+"px "+fontFamily;
   if(document.fonts?.load){try{await document.fonts.load(fontSpec(fontSize))}catch{}}
   const measure=document.createElement("canvas").getContext("2d");if(!measure)return null;

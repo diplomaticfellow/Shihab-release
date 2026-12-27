@@ -1,4 +1,40 @@
 import { Mark, mergeAttributes } from "@tiptap/core";
+import { resolveFontFamilyStack } from "../utils/fontOptions";
+
+export const FontFamilyMark = Mark.create({
+  name: "studyFontFamily",
+  inclusive: true,
+  addAttributes() { return { fontFamily: { default: null } }; },
+  parseHTML() {
+    return [{ tag: "span[data-shihab-font-family]", getAttrs: node => ({
+      fontFamily: (node as HTMLElement).dataset.shihabFontFamily || null
+    }) }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    const { fontFamily, ...rest } = HTMLAttributes;
+    if (!fontFamily) return ["span", mergeAttributes(rest), 0];
+    return ["span", mergeAttributes(rest, {
+      "data-shihab-font-family": fontFamily,
+      style: "font-family: " + resolveFontFamilyStack(fontFamily) + ";"
+    }), 0];
+  }
+});
+
+export const TextColorMark = Mark.create({
+  name: "studyTextColor",
+  inclusive: true,
+  addAttributes() { return { color: { default: null } }; },
+  parseHTML() {
+    return [{ tag: "span[data-shihab-text-color]", getAttrs: node => ({
+      color: (node as HTMLElement).dataset.shihabTextColor || null
+    }) }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    const { color, ...rest } = HTMLAttributes;
+    if (!/^#[0-9a-f]{6}$/i.test(String(color || ""))) return ["span", mergeAttributes(rest), 0];
+    return ["span", mergeAttributes(rest, { "data-shihab-text-color": color, style: "color: " + color + ";" }), 0];
+  }
+});
 
 export const StudyTagMark = Mark.create({
   name: "studyTag",

@@ -2,6 +2,7 @@ mod drive;
 mod drive_sync;
 mod readable_mirror;
 mod sync_engine;
+use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -16,6 +17,42 @@ use tauri::{ipc::{InvokeBody, Request, Response}, AppHandle, Emitter, Manager};
 
 static DRIVE_SYNC_LOCK: Mutex<()> = Mutex::new(());
 const MAX_STUDY_BACKUP_CHUNK_BYTES: usize = 8 * 1024 * 1024;
+const MAX_CUSTOM_FONT_BYTES: usize = 20 * 1024 * 1024;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CustomFontRecord { id:String, name:String, family:String, file_name:String, mime_type:String }
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CustomFontAsset { id:String, name:String, family:String, data_url:String }
+
+fn custom_font_directory(app:&AppHandle)->Result<PathBuf,String>{
+ let directory=app.path().app_data_dir().map_err(|error|error.to_string())?.join("custom-fonts");
+ fs::create_dir_all(&directory).map_err(|error|format!("Could not create the custom font folder: {error}"))?;
+ Ok(directory)
+}
+fn custom_font_manifest_path(app:&AppHandle)->Result<PathBuf,String>{Ok(custom_font_directory(app)?.join("fonts.json"))}
+fn safe_custom_font_id(id:&str)->bool{id.len()==32&&id.chars().all(|character|character.is_ascii_hexdigit())}
+fn read_custom_font_records(app:&AppHandle)->Result<Vec<CustomFontRecord>,String>{
+ let path=custom_font_manifest_path(app)?;
+ if !path.exists(){return Ok(Vec::new())}
+ let raw=fs::read_to_string(path).map_err(|error|format!("Could not read custom font registry: {error}"))?;
+ let records:Vec<CustomFontRecord>=serde_json::from_str(&raw).map_err(|error|format!("The custom font registry is invalid: {error}"))?;
+ Ok(records.into_iter().filter(|record|{
+  safe_custom_font_id(&record.id)
+   && ["ttf","otf","woff2"].iter().any(|ext|record.file_name==format!("{}.{}",record.id,ext))
+   && matches!(record.mime_type.as_str(),"font/ttf"|"font/otf"|"font/woff2")
+   && record.family==format!("ShihabCustom_{}",record.id)
+ }).collect())
+}
+fn custom_font_signature_matches(extension:&str,bytes:&[u8])->bool{
+ match extension{
+  "ttf"=>bytes.starts_with(&[0,1,0,0])||bytes.starts_with(b"true")||bytes.starts_with(b"typ1"),
+  "otf"=>bytes.starts_with(b"OTTO"),
+  "woff2"=>bytes.starts_with(b"wOF2"),
+  _=>false,
+ }
+}
 
 struct StudyBackupWriteSession {
     destination: PathBuf,
@@ -449,6 +486,46 @@ fn get_default_library_path(app: AppHandle) -> Result<String, String> {
         .map_err(|error| error.to_string())?
         .join("Library");
     Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn load_custom_fonts(app:AppHandle)->Result<Vec<CustomFontAsset>,String>{
+ let directory=custom_font_directory(&app)?;
+ let records=read_custom_font_records(&app)?;
+ let mut assets=Vec::with_capacity(records.len());
+ for record in records{
+  let Ok(bytes)=fs::read(directory.join(&record.file_name)) else{continue};
+  assets.push(CustomFontAsset{id:record.id,name:record.name,family:record.family,
+   data_url:format!("data:{};base64,{}",record.mime_type,BASE64_STANDARD.encode(bytes))});
+ }
+ Ok(assets)
+}
+
+#[tauri::command]
+fn import_custom_font(app:AppHandle,file_name:String,data_base64:String)->Result<CustomFontRecord,String>{
+ if data_base64.len()>28*1024*1024{return Err("The selected font is larger than the 20 MB import limit.".into())}
+ let extension=Path::new(&file_name).extension().and_then(|value|value.to_str()).unwrap_or("").to_ascii_lowercase();
+ if !matches!(extension.as_str(),"ttf"|"otf"|"woff2"){return Err("Choose a .ttf, .otf or .woff2 font file.".into())}
+ let bytes=BASE64_STANDARD.decode(data_base64).map_err(|_|"The selected font file could not be decoded.".to_string())?;
+ if bytes.is_empty()||bytes.len()>MAX_CUSTOM_FONT_BYTES||!custom_font_signature_matches(&extension,&bytes){
+  return Err("The selected file is not a valid supported font.".into())
+ }
+ let id=uuid::Uuid::new_v4().simple().to_string();
+ let family=format!("ShihabCustom_{}",id);
+ let name:String=Path::new(&file_name).file_stem().and_then(|value|value.to_str()).unwrap_or("Custom font")
+  .chars().filter(|character|character.is_alphanumeric()||*character==' '||*character=='-'||*character=='_').take(64).collect();
+ let safe_name=if name.trim().is_empty(){"Custom font".to_string()}else{name.trim().to_string()};
+ let stored_name=format!("{}.{}",id,extension);
+ let mime_type=match extension.as_str(){"ttf"=>"font/ttf","otf"=>"font/otf","woff2"=>"font/woff2",_=>unreachable!()}.to_string();
+ let record=CustomFontRecord{id,name:safe_name,family,file_name:stored_name.clone(),mime_type};
+ let directory=custom_font_directory(&app)?;
+ write_bytes_safely(&directory.join(&stored_name),&bytes)?;
+ let mut records=read_custom_font_records(&app)?;
+ records.push(record.clone());
+ if let Err(error)=write_json_safely(&custom_font_manifest_path(&app)?,&records){
+  let _=fs::remove_file(directory.join(&stored_name));return Err(error)
+ }
+ Ok(record)
 }
 
 #[tauri::command]
@@ -1521,6 +1598,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_library_root,
             get_default_library_path,
+            load_custom_fonts,
+            import_custom_font,
             get_storage_settings,
             set_drive_readable_scope,
             set_drive_sync_paused,
@@ -1571,6 +1650,15 @@ mod tests {
     use super::*;
     use tempfile::tempdir;
 
+
+    #[test]
+    fn custom_font_signature_checks_reject_non_font_files() {
+        assert!(custom_font_signature_matches("ttf", &[0, 1, 0, 0, 0]));
+        assert!(custom_font_signature_matches("otf", b"OTTO\0\0"));
+        assert!(custom_font_signature_matches("woff2", b"wOF2\0\0"));
+        assert!(!custom_font_signature_matches("ttf", b"%PDF-1.7"));
+        assert!(!custom_font_signature_matches("exe", b"MZ"));
+    }
 
     #[test]
     fn storage_preferences_default_to_local_without_a_drive_cache() {
