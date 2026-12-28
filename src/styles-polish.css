@@ -2935,3 +2935,54 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   border-block-end: 1px solid var(--border-default);
 }
 .brand-copy p { margin-block-start: 2px; }
+
+
+/* Desktop Notes layout: a fixed 300–320px index rail and one editor canvas. */
+.knowledge-page.knowledge-page-notes > .knowledge-notes-layout {
+  display: grid !important;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 0;
+  max-height: none;
+  flex: 1 1 0;
+  grid-template-columns: minmax(300px, 320px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 16px;
+  margin-block: 12px 0;
+  padding: 0;
+  overflow: hidden;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100% !important;
+  overflow: hidden !important;
+}
+.knowledge-page.knowledge-page-notes > .knowledge-notes-layout > .knowledge-note-editor {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+@media (max-width: 1080px) {
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(150px, .78fr) minmax(0, 1.22fr);
+    gap: 12px;
+  }
+  .knowledge-page.knowledge-page-notes .knowledge-notes-sidebar {
+    max-width: 100%;
+  }
+}
+@media (max-width: 620px) {
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout {
+    grid-template-rows: minmax(136px, .72fr) minmax(0, 1.28fr);
+    gap: 9px;
+  }
+}
