@@ -60,6 +60,7 @@
   },
   "bundle": {
     "active": true,
+    "resources": ["resources/native/**"],
     "targets": [
       "nsis",
       "msi"

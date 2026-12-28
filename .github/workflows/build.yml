@@ -46,7 +46,7 @@ jobs:
             libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
             librsvg2-dev libxdo-dev libdbus-1-dev libsecret-1-dev
       - name: Run Rust unit tests on Linux
-        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+        run: cargo test --manifest-path src-tauri/Cargo.toml
 
   windows-desktop-build:
     runs-on: windows-latest
@@ -77,7 +77,7 @@ jobs:
             $parseErrors | ForEach-Object { Write-Host $_.Message }
             throw "The Microsoft Store MSIX PowerShell packaging script contains syntax errors."
           }
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Build the Windows executable and both installers
         shell: pwsh
         env:

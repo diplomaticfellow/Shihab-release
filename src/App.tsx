@@ -15,11 +15,11 @@ import { migratePDFMarks, type PDFMark, type PDFMarkSymbol } from "./utils/pdfMa
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPDFReferenceOptions, createPinReferenceOptions, extractPDFReferenceTargets, extractPinReferenceIds, findNoteBacklinks, findPDFBacklinks, isKnowledgeFolderNode, normalizeTag, type KnowledgeBacklink, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
-import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, exportNativeOriginalPdf, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection, renameNativeDocument, isNativeReadingCopyCurrent } from "./utils/nativeLibrary";
+import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, exportNativeOriginalPdf, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection, renameNativeDocument, isNativeReadingCopyCurrent, startNativePdfIndexing, type NativeKnowledgeIndexEntry, replaceNativeKnowledgeSearchIndex, searchNativeLibraryIndex } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 import { LOCAL_LIBRARY_CHANGED_EVENT } from "./utils/libraryChangeEvents";
 import { isEditableKeyboardTarget } from "./utils/keyboardTargets.ts";
-import { searchLibrary, type GlobalSearchFolder, type GlobalSearchResult } from "./utils/globalSearch.ts";
+import { searchLibrary, mapNativeIndexedSearchResult, type GlobalSearchFolder, type GlobalSearchResult } from "./utils/globalSearch.ts";
 import { sortLibraryPDFs, sortLibraryNotes, type PDFSortMode, type NoteSortMode } from "./utils/libraryOrdering.ts";
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
@@ -427,6 +427,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
   const [globalSearchIndexQuery, setGlobalSearchIndexQuery] = useState("");
+  const [nativeSearchResults, setNativeSearchResults] = useState<GlobalSearchResult[]>([]);
+  const [nativeSearchRevision, setNativeSearchRevision] = useState(0);
+  const nativeIndexWriteRef = useRef<Promise<void>>(Promise.resolve());
   const [favouritePdfIds, setFavouritePdfIds] = useState<string[]>([]);
   const [recentPdfIds, setRecentPdfIds] = useState<string[]>([]);
   const [loadedLibraryPreferencesKey, setLoadedLibraryPreferencesKey] = useState<string | null>(null);
@@ -1560,14 +1563,111 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     return () => window.clearTimeout(timer);
   }, [globalSearchQuery]);
 
+  useEffect(() => {
+    if (!isNativeDesktop()) return;
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    let refreshTimer: number | undefined;
+    void listen("shihab-pdf-index-updated", () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = undefined;
+        if (active) setNativeSearchRevision(value => value + 1);
+      }, 400);
+    }).then(stopListening => {
+      if (active) unlisten = stopListening;
+      else stopListening();
+    }).catch(error => console.warn("Could not subscribe to PDF indexing updates.", error));
+    return () => {
+      active = false;
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
+      unlisten?.();
+    };
+  }, []);
+
   const globalSearchFolders = useMemo<GlobalSearchFolder[]>(() => [
     ...pdfFolderState.folders.map(folder => ({ id: folder.id, name: folder.name, scope: "pdf" as const })),
     ...noteFolderState.folders.map(folder => ({ id: folder.id, name: folder.name, scope: "note" as const }))
   ], [pdfFolderState.folders, noteFolderState.folders]);
-  const globalSearchResults = useMemo(
-    () => searchLibrary(globalSearchIndexQuery, files, knowledgeIndex.sources, knowledgeIndex.tags, globalSearchFolders),
-    [globalSearchIndexQuery, files, knowledgeIndex.sources, knowledgeIndex.tags, globalSearchFolders]
-  );
+
+  // The SQLite FTS index is derived local state. Never store it inside the library
+  // root: it is rebuildable and must not enter backup archives or Drive sync.
+  useEffect(() => {
+    if (!ready || !isNativeDesktop() || !libraryRoot) {
+      nativeIndexWriteRef.current = Promise.resolve();
+      setNativeSearchResults([]);
+      return;
+    }
+    const entries: NativeKnowledgeIndexEntry[] = [
+      ...files.map(file => ({
+        id: "pdf:" + file.id, kind: "pdf" as const, title: file.name, text: file.name, fileId: file.id
+      })),
+      ...knowledgeIndex.sources.map(source => ({
+        id: source.id,
+        kind: source.type as "note" | "pin" | "text",
+        title: source.title,
+        text: source.plainText || source.content,
+        ...(source.fileId ? { fileId: source.fileId } : {}),
+        ...(source.page > 0 ? { page: source.page } : {})
+      })),
+      ...knowledgeIndex.tags.map(tag => ({
+        id: "tag:" + tag.normalized, kind: "tag" as const,
+        title: "#" + tag.tag, text: "#" + tag.tag
+      })),
+      ...globalSearchFolders.map(folder => ({
+        id: "folder:" + folder.scope + ":" + folder.id, kind: "folder" as const,
+        title: folder.name, text: folder.name
+      }))
+    ];
+    const write = nativeIndexWriteRef.current.catch(() => undefined)
+      .then(() => replaceNativeKnowledgeSearchIndex(entries));
+    nativeIndexWriteRef.current = write;
+    void write.catch(error => console.warn("Could not refresh the local full-text index.", error));
+  }, [ready, libraryRoot, files, knowledgeIndex.sources, knowledgeIndex.tags, globalSearchFolders]);
+
+  // Queue the library's PDFs through one Rust worker. Existing page checkpoints
+  // are respected, so this does not rasterize already-indexed pages again.
+  useEffect(() => {
+    if (!ready || !isNativeDesktop() || !libraryRoot || !files.length) return;
+    let cancelled = false;
+    void (async () => {
+      for (const file of files) {
+        if (cancelled) break;
+        try { await startNativePdfIndexing(file.id, false); }
+        catch (error) { console.warn("Could not queue PDF text indexing for", file.name, error); }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [ready, libraryRoot, files]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!ready || !isNativeDesktop() || !libraryRoot || !globalSearchIndexQuery.trim()) {
+      setNativeSearchResults([]);
+      return;
+    }
+    void nativeIndexWriteRef.current.catch(() => undefined)
+      .then(() => searchNativeLibraryIndex(globalSearchIndexQuery, 40))
+      .then(rows => {
+        if (!cancelled) setNativeSearchResults(rows
+          .map(mapNativeIndexedSearchResult)
+          .filter((row): row is GlobalSearchResult => row !== null));
+      })
+      .catch(error => {
+        console.warn("Could not search the local full-text index.", error);
+        if (!cancelled) setNativeSearchResults([]);
+      });
+    return () => { cancelled = true; };
+  }, [ready, libraryRoot, globalSearchIndexQuery, files, knowledgeIndex.sources, knowledgeIndex.tags, globalSearchFolders, nativeSearchRevision]);
+
+  const globalSearchResults = useMemo(() => {
+    const merged = new Map<string, GlobalSearchResult>();
+    for (const result of searchLibrary(globalSearchIndexQuery, files, knowledgeIndex.sources, knowledgeIndex.tags, globalSearchFolders)) {
+      merged.set(result.id, result);
+    }
+    for (const result of nativeSearchResults) merged.set(result.id, result);
+    return [...merged.values()].slice(0, 40);
+  }, [globalSearchIndexQuery, files, knowledgeIndex.sources, knowledgeIndex.tags, globalSearchFolders, nativeSearchResults]);
   const libraryPreferencesKey = libraryRoot || (isNativeDesktop() ? null : "browser");
   useEffect(() => {
     setLoadedLibraryPreferencesKey(null);
@@ -2838,6 +2938,11 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     }
     if (result.kind === "note") { openStandaloneNote(result.noteId); return; }
     if (result.kind === "pin" && result.pinId) { openPinReference(result.pinId); return; }
+    if (result.kind === "page") {
+      const file = files.find(item => item.id === result.fileId);
+      if (file) openDocument(file, result.page);
+      return;
+    }
     if (result.kind === "text") {
       const file = files.find(item => item.id === result.fileId);
       if (file) openDocument(file, result.page, result.markId ?? null);
@@ -2998,6 +3103,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                   : result.kind === "note" ? t("standaloneNote")
                   : result.kind === "pin" ? sourceFileName + " · " + t("page") + " " + result.page + " · " + t("numberedPin")
                   : result.kind === "text" ? sourceFileName + " · " + t("page") + " " + result.page + " · " + t("globalSearchTextAnnotation")
+                  : result.kind === "page" ? sourceFileName + " · " + t("page") + " " + result.page + " · " + t("globalSearchPdfPage")
                   : t("taggedOccurrences").replace("{count}", String(count)).replace("(s)", count === 1 ? "" : "s");
                 return <button type="button" key={result.id} onClick={() => openGlobalSearchResult(result)}><span><strong>{result.title}</strong><small>{detail}</small></span><ArrowRight size={15}/></button>;
               }) : <p>{t("globalSearchNoResults")}</p>}
@@ -3585,6 +3691,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             key={selectedFile.id}
             language={language}
             title={selectedFile.name}
+            fileId={selectedFile.id}
             pdfSource={pdfSources[selectedFile.id]!}
             onPrepareReadingCopy={rasterizedFallbackFiles[selectedFile.id] ? undefined : prepareSelectedRasterizedFallback}
             pageNumber={pageNumber}

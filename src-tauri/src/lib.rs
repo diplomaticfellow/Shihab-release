@@ -1,6 +1,7 @@
 mod drive;
 mod drive_sync;
 mod readable_mirror;
+mod search_index;
 mod sync_engine;
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine};
 use serde::{Deserialize, Serialize};
@@ -196,14 +197,14 @@ fn read_root(app: &AppHandle) -> Result<Option<PathBuf>, String> {
     Ok(Some(root))
 }
 
-fn library_root(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn library_root(app: &AppHandle) -> Result<PathBuf, String> {
     read_root(app)?.ok_or_else(|| "No Shihab library folder has been selected yet.".to_string())
 }
 
 fn has_pdf_header(bytes: &[u8]) -> bool {
     bytes.len() >= 5 && bytes.windows(5).take(1024).any(|window| window == b"%PDF-")
 }
-fn safe_id(id: &str) -> Result<&str, String> {
+pub(crate) fn safe_id(id: &str) -> Result<&str, String> {
     if id.is_empty() || id.len() > 80 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Err("Invalid document identifier.".to_string());
     }
@@ -1639,7 +1640,12 @@ pub fn run() {
             begin_study_backup,
             write_study_backup_chunk,
             finish_study_backup,
-            cancel_study_backup
+            cancel_study_backup,
+            search_index::start_pdf_indexing,
+            search_index::cancel_pdf_indexing,
+            search_index::get_pdf_index_status,
+            search_index::replace_knowledge_search_index,
+            search_index::search_library_index
         ])
         .run(tauri::generate_context!())
         .expect("error while running Shihab");

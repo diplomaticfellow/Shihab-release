@@ -14,6 +14,8 @@ export interface GlobalSearchFolder {
 
 export type GlobalSearchResult =
   | { id: string; kind: "pdf"; title: string; detail: string; fileId: string }
+  | { id: string; kind: "page"; title: string; detail: string; fileId: string; page: number; snippet: string }
+  | { id: string; kind: "page"; title: string; detail: string; fileId: string; page: number; snippet: string }
   | { id: string; kind: "pin" | "text"; title: string; detail: string; fileId: string; page: number; pinId?: string; markId?: string }
   | { id: string; kind: "note"; title: string; detail: string; noteId: string }
   | { id: string; kind: "tag"; title: string; detail: string; tag: string }
@@ -101,4 +103,59 @@ export function searchLibrary(
     .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title))
     .slice(0, Math.max(1, Math.min(100, limit)))
     .map(({ score: _score, ...result }) => result);
+}
+
+
+export interface NativeIndexedSearchRow {
+  id: string;
+  kind: string;
+  title: string;
+  fileId: string | null;
+  page: number | null;
+  snippet: string;
+}
+
+export function mapNativeIndexedSearchResult(row: NativeIndexedSearchRow): GlobalSearchResult | null {
+  const fileId = row.fileId || "";
+  if (row.kind === "page" && fileId && row.page) {
+    const snippet = row.snippet.trim();
+    return {
+      id: row.id,
+      kind: "page",
+      title: snippet ? snippet.slice(0, 120) : row.title,
+      detail: row.title + " · Page " + row.page + " · PDF text",
+      fileId,
+      page: row.page,
+      snippet
+    };
+  }
+  if (row.kind === "pdf" && fileId) {
+    return { id: "pdf:" + fileId, kind: "pdf", title: row.title, detail: "PDF · Source document", fileId };
+  }
+  if (row.kind === "note") {
+    const noteId = row.id.replace(/^note:/, "");
+    return { id: "note:" + noteId, kind: "note", title: row.title, detail: "Standalone note", noteId };
+  }
+  if (row.kind === "pin" && fileId && row.page) {
+    const pinId = row.id.slice(row.id.lastIndexOf(":") + 1);
+    return { id: "pin:" + pinId, kind: "pin", title: row.title,
+      detail: row.title + " · Page " + row.page + " · Numbered pin", fileId, page: row.page, pinId };
+  }
+  if (row.kind === "text" && fileId && row.page) {
+    const markId = row.id.slice(row.id.lastIndexOf(":") + 1);
+    return { id: "text:" + markId, kind: "text", title: row.title,
+      detail: row.title + " · Page " + row.page + " · PDF annotation", fileId, page: row.page, markId };
+  }
+  if (row.kind === "tag") {
+    const tag = row.title.replace(/^#/, "");
+    return { id: "tag:" + row.id.replace(/^tag:/, ""), kind: "tag", title: row.title, detail: "Tag", tag };
+  }
+  if (row.kind === "folder") {
+    const match = row.id.match(/^folder:(pdf|note):(.+)$/);
+    if (!match) return null;
+    return { id: row.id, kind: "folder", title: row.title,
+      detail: match[1] === "pdf" ? "PDF folder" : "Notes folder",
+      folderId: match[2]!, scope: match[1] as "pdf" | "note" };
+  }
+  return null;
 }

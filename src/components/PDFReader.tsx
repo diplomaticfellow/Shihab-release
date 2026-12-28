@@ -20,6 +20,7 @@ import { readPDFRangeSourceBlob, type PDFRangeSource } from "../utils/pdfRangeSo
 import { RichTextEditor } from "./RichTextEditor";
 import { FONT_FAMILY_OPTIONS, resolveFontFamilyStack } from "../utils/fontOptions";
 import { loadRegisteredCustomFonts, type RegisteredCustomFont } from "../utils/fontRegistry";
+import { isNativeDesktop, getNativePdfIndexStatus, startNativePdfIndexing, cancelNativePdfIndexing, type NativePdfIndexStatus } from "../utils/nativeLibrary";
 import { AppDialog, type AppDialogConfig } from "./AppDialog";
 import { plainTextToRichHtml, richHtmlToPlainText } from "./knowledgeMarks";
 import type { KnowledgeBacklink, PDFReferenceOption, PinReferenceOption, TagSummary } from "../utils/knowledge";
@@ -52,6 +53,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 interface Props {
   language: AppLanguage;
   title: string;
+  fileId: string;
   pdfSource: PDFRangeSource;
   onPrepareReadingCopy?: () => Promise<void>;
   pageNumber: number;
@@ -644,7 +646,7 @@ function PageSurface({
 }
 
 export function PDFReader({
-  language, title, pdfSource, onPrepareReadingCopy, pageNumber, initialMarkId = null, onPageChange, pins, isAddingPin, onToggleAddPin, onPlacePin, onUpdatePin, onOpenPin, onRestoreDocumentState,
+  language, title, fileId, pdfSource, onPrepareReadingCopy, pageNumber, initialMarkId = null, onPageChange, pins, isAddingPin, onToggleAddPin, onPlacePin, onUpdatePin, onOpenPin, onRestoreDocumentState,
   marks, onAddMark, onUpdateMark, onDeleteMark, onDeleteAllMarks, onBack, backlinks = [], onOpenBacklink,
   pinOptions = [], noteOptions = [], pdfOptions = [], tagOptions = [], onOpenTag, onNavigatePinReference, onNavigateNote, onNavigatePDFReference
 }: Props) {
@@ -661,6 +663,9 @@ export function PDFReader({
   const previousZoom = useRef(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [pdfIndexStatus, setPdfIndexStatus] = useState<NativePdfIndexStatus | null>(null);
+  const [pdfIndexActionBusy, setPdfIndexActionBusy] = useState(false);
+  const [pdfIndexRefreshToken, setPdfIndexRefreshToken] = useState(0);
   const [activeTool, setActiveTool] = useState<MarkTool>("select");
   const [activeColor, setActiveColor] = useState<string>(COLORS[0]);
   const [starCount, setStarCount] = useState(1);
@@ -704,6 +709,66 @@ export function PDFReader({
     void loadRegisteredCustomFonts().then(fonts => { if (active) setCustomFonts(fonts); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!isNativeDesktop() || !fileId) {
+      setPdfIndexStatus(null);
+      return;
+    }
+    let active = true;
+    let timer: number | undefined;
+    const startedAt = Date.now();
+    const refresh = async () => {
+      try {
+        const status = await getNativePdfIndexStatus(fileId);
+        if (!active) return;
+        setPdfIndexStatus(status);
+        const activeJob = status.status === "indexing" || status.status === "ocr_in_progress";
+        const awaitingQueue = status.status === "not_indexed" && Date.now() - startedAt < 120000;
+        if (activeJob || awaitingQueue) timer = window.setTimeout(refresh, 1400);
+      } catch (cause) {
+        if (active) setPdfIndexStatus({
+          status: "failed", totalPages: 0, indexedPages: 0, needsOcrPages: 0,
+          completedPages: 0, error: cause instanceof Error ? cause.message : String(cause)
+        });
+      }
+    };
+    void refresh();
+    return () => {
+      active = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [fileId, pdfIndexRefreshToken]);
+
+  const retryPdfOcr = async () => {
+    setPdfIndexActionBusy(true);
+    try {
+      setPdfIndexStatus(await startNativePdfIndexing(fileId, true));
+      setPdfIndexRefreshToken(value => value + 1);
+    }
+    catch (cause) {
+      setPdfIndexStatus(current => current ? { ...current, status: "failed",
+        error: cause instanceof Error ? cause.message : String(cause) } : current);
+    } finally { setPdfIndexActionBusy(false); }
+  };
+
+  const resumePdfIndex = async () => {
+    setPdfIndexActionBusy(true);
+    try {
+      setPdfIndexStatus(await startNativePdfIndexing(fileId, false));
+      setPdfIndexRefreshToken(value => value + 1);
+    } catch (cause) {
+      setPdfIndexStatus(current => current ? { ...current, error: cause instanceof Error ? cause.message : String(cause) } : current);
+    } finally { setPdfIndexActionBusy(false); }
+  };
+
+  const cancelPdfIndex = async () => {
+    setPdfIndexActionBusy(true);
+    try { setPdfIndexStatus(await cancelNativePdfIndexing(fileId)); }
+    catch (cause) {
+      setPdfIndexStatus(current => current ? { ...current, error: cause instanceof Error ? cause.message : String(cause) } : current);
+    } finally { setPdfIndexActionBusy(false); }
+  };
   useEffect(() => {
     try { window.localStorage.setItem(NIGHT_VIEW_STORAGE_KEY, String(nightView)); } catch { /* optional preference */ }
   }, [nightView]);
@@ -1128,6 +1193,28 @@ export function PDFReader({
       <header className="reader-toolbar">
         <button className="reader-back" type="button" onClick={onBack} title={t("readerBackToLibrary")}><ArrowLeft size={17}/><span>{t("library")}</span></button>
         <div className="reader-title" title={title}>{title}</div>
+        {pdfIndexStatus && pdfIndexStatus.status !== "not_indexed" && (
+          <div className={"reader-index-status " + pdfIndexStatus.status} role="status" aria-live="polite">
+            <span>
+              {pdfIndexStatus.status === "indexed" ? t("pdfIndexIndexed")
+                : pdfIndexStatus.status === "needs_ocr" ? t("pdfIndexNeedsOcr")
+                : pdfIndexStatus.status === "ocr_in_progress" ? t("pdfIndexOcrRunning")
+                : pdfIndexStatus.status === "failed" ? t("pdfIndexFailed")
+                : pdfIndexStatus.status === "cancelled" ? t("pdfIndexCancelled")
+                : t("pdfIndexing")}
+              {pdfIndexStatus.totalPages > 0 ? " · " + pdfIndexStatus.completedPages + "/" + pdfIndexStatus.totalPages : ""}
+            </span>
+            {(["needs_ocr", "failed"].includes(pdfIndexStatus.status)) && (
+              <button type="button" onClick={() => void retryPdfOcr()} disabled={pdfIndexActionBusy}>{t("pdfIndexRetryOcr")}</button>
+            )}
+            {pdfIndexStatus.status === "cancelled" && (
+              <button type="button" onClick={() => void resumePdfIndex()} disabled={pdfIndexActionBusy}>{t("pdfIndexResume")}</button>
+            )}
+            {(["indexing", "ocr_in_progress"].includes(pdfIndexStatus.status)) && (
+              <button type="button" onClick={() => void cancelPdfIndex()} disabled={pdfIndexActionBusy}>{t("pdfIndexCancel")}</button>
+            )}
+          </div>
+        )}
         <div className="reader-controls">
           <span className="reader-page-count">{t("page")} {pageNumber} / {pageSizes.length || "—"}</span>
           <span className="reader-control-divider"/>
