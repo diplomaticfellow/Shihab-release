@@ -1,6 +1,6 @@
 # Native PDF runtime
 
-The Windows build script scripts/prepare-search-engines.ps1 downloads,
+The Windows build script scripts/prepare-pdf-runtime.ps1 downloads,
 checksum-verifies and stages the PDFium runtime into this directory before
 Tauri packaging.
 

@@ -78,10 +78,10 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
       - run: npm ci
-      - name: Validate Microsoft Store MSIX packaging script syntax and native engine staging
+      - name: Validate Microsoft Store MSIX packaging script syntax and PDF runtime staging
         shell: pwsh
         run: |
-          foreach ($scriptPath in @("scripts/package-msix.ps1", "scripts/prepare-search-engines.ps1")) {
+          foreach ($scriptPath in @("scripts/package-msix.ps1", "scripts/prepare-pdf-runtime.ps1")) {
             $tokens = $null
             $parseErrors = $null
             [System.Management.Automation.Language.Parser]::ParseFile(

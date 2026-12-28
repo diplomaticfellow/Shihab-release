@@ -224,7 +224,8 @@ fn update_job_page(app:&AppHandle,root:&Path,id:&str,page:u32,total:u32)->Result
 }
 fn clear_document_index(db:&Connection,id:&str)->Result<(),String>{
     db.execute("DELETE FROM pdf_text_pages WHERE document_id=?1",[id]).map_err(|e|e.to_string())?;
-    db.execute("DELETE FROM search_entries WHERE file_id=?1",[id]).map_err(|e|e.to_string())?;
+    let app_file_id = format!("native:{id}");
+    db.execute("DELETE FROM search_entries WHERE file_id=?1 OR file_id=?2",rusqlite::params![id,app_file_id]).map_err(|e|e.to_string())?;
     Ok(())
 }
 
@@ -347,7 +348,8 @@ fn enqueue_pdf_text_job(app:&AppHandle,root:&Path,id:&str)->Result<(),String>{
         },
         _=>{
             tx.execute("DELETE FROM pdf_text_pages WHERE document_id=?1",[id]).map_err(|e|e.to_string())?;
-            tx.execute("DELETE FROM search_entries WHERE kind='page' AND file_id=?1",[id]).map_err(|e|e.to_string())?;
+            let app_file_id = format!("native:{id}");
+            tx.execute("DELETE FROM search_entries WHERE kind='page' AND (file_id=?1 OR file_id=?2)",params![id,app_file_id]).map_err(|e|e.to_string())?;
             tx.execute("INSERT INTO pdf_text_jobs(document_id,status,source_size,source_modified_ns,total_pages,next_page,completed_pages,error,updated_at)
                 VALUES(?1,'queued',?2,?3,0,0,0,NULL,?4)
                 ON CONFLICT(document_id) DO UPDATE SET status='queued',source_size=excluded.source_size,
@@ -385,7 +387,8 @@ pub async fn replace_knowledge_search_index(app:AppHandle,entries:Vec<KnowledgeI
                 tx.execute("UPDATE pdf_text_jobs SET status='cancelled',updated_at=?2 WHERE document_id=?1",
                     params![id,now_seconds()]).map_err(|e|e.to_string())?;
                 tx.execute("DELETE FROM pdf_text_pages WHERE document_id=?1",[&id]).map_err(|e|e.to_string())?;
-                tx.execute("DELETE FROM search_entries WHERE file_id=?1",[&id]).map_err(|e|e.to_string())?;
+                let app_file_id = format!("native:{id}");
+                tx.execute("DELETE FROM search_entries WHERE file_id=?1 OR file_id=?2",params![id,app_file_id]).map_err(|e|e.to_string())?;
             }
         }
         tx.execute("DELETE FROM search_entries WHERE kind!='page'",[]).map_err(|e|e.to_string())?;

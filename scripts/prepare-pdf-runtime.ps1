@@ -19,7 +19,6 @@ if ($ready) {
 New-Item -ItemType Directory -Force -Path $nativeRoot, $tempRoot | Out-Null
 Remove-Item -LiteralPath $pdfiumRoot -Recurse -Force -ErrorAction SilentlyContinue
 # Remove obsolete files from previous local builds.
-Remove-Item -LiteralPath (Join-Path $nativeRoot "search-engines.version") -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $pdfiumRoot | Out-Null
 
 function Assert-Sha256([string]$Path, [string]$Expected, [string]$Name) {

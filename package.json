@@ -12,15 +12,15 @@
     "predev": "npm run bundle:guard && npm run pdfjs:assets",
     "prebuild": "npm run bundle:guard && npm run pdfjs:assets",
     "tauri": "tauri",
-    "desktop:dev": "npm run prepare:search-engines && npm run icons:generate && tauri dev",
-    "prepare:search-engines": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-search-engines.ps1",
-    "desktop:build": "npm run prepare:search-engines && npm run icons:generate && tauri build",
+    "desktop:dev": "npm run prepare:pdf-runtime && npm run icons:generate && tauri dev",
+    "desktop:build": "npm run prepare:pdf-runtime && npm run icons:generate && tauri build",
     "desktop:msix": "npm run desktop:build -- --no-bundle && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-msix.ps1",
     "desktop:msix:store": "npm run desktop:build -- --no-bundle && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-msix.ps1 -StoreSubmission",
     "pdfjs:assets": "node scripts/copy-pdfjs-assets.mjs",
     "icons:generate": "tauri icon public/favicon/logo.png --output src-tauri/icons",
     "bundle:guard": "node scripts/assert-no-bundled-user-pdfs.mjs",
-    "test:responsive": "playwright test --config=playwright.config.mjs"
+    "test:responsive": "playwright test --config=playwright.config.mjs",
+    "prepare:pdf-runtime": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-pdf-runtime.ps1"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.0",
