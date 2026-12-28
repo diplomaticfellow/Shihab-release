@@ -10,6 +10,15 @@ export interface LibraryNoteForOrdering {
   updatedAt: number;
 }
 
+export function dedupeLibraryPDFs<T extends { id: string }>(files: readonly T[]): T[] {
+  const seen = new Set<string>();
+  return files.filter(file => {
+    if (!file.id || seen.has(file.id)) return false;
+    seen.add(file.id);
+    return true;
+  });
+}
+
 export type PDFSortMode = "added" | "name" | "recent";
 export type NoteSortMode = "updated" | "title";
 
