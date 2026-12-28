@@ -71,7 +71,7 @@ fn db_path(app: &AppHandle, root: &Path) -> Result<PathBuf, String> {
 }
 
 fn open_db(app: &AppHandle, root: &Path) -> Result<Connection, String> {
-    let mut connection = Connection::open(db_path(app, root).map_err(|e| e.to_string())?)
+    let connection = Connection::open(db_path(app, root).map_err(|e| e.to_string())?)
         .map_err(|error| format!("Could not open the local search index: {error}"))?;
     connection.busy_timeout(Duration::from_secs(5)).map_err(|e| e.to_string())?;
     connection.execute_batch(
@@ -451,7 +451,7 @@ fn update_job_page(
     page: u32,
     total_pages: u32,
 ) -> Result<(), String> {
-    let mut connection = open_db(app, root)?;
+    let connection = open_db(app, root)?;
     connection.execute(
         "UPDATE ocr_jobs SET next_page=?2, completed_pages=?2, total_pages=?3, updated_at=?4
          WHERE document_id=?1",
@@ -649,7 +649,7 @@ fn launch_worker(app: AppHandle, root: PathBuf) {
                 // Queue even the active root once: a job can be enqueued just
                 // after the worker observes an empty queue but before it exits.
                 // This extra wake-up closes that lost-wakeup race.
-                queue.pending.push((app.clone(), root));
+                queue.pending.push((app.clone(), root.clone()));
                 false
             } else {
                 queue.active_root = Some(root.clone());
@@ -818,11 +818,12 @@ pub async fn cancel_pdf_indexing(app: AppHandle, id: String) -> Result<PdfIndexS
     let root = crate::library_root(&app)?;
     let app_for_job = app.clone();
     let root_for_job = root.clone();
+    let id_for_job = id.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let connection = open_db(&app_for_job, &root_for_job)?;
         connection.execute(
             "UPDATE ocr_jobs SET status='cancelled',updated_at=?2 WHERE document_id=?1 AND status IN ('queued','running')",
-            params![id, now_seconds()],
+            params![id_for_job, now_seconds()],
         ).map_err(|e| e.to_string())?;
         Ok::<(),String>(())
     }).await.map_err(|e| e.to_string())??;
