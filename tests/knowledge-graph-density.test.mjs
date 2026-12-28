@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { collectLinkedGraphNodeIds, graphNodeLabelOpacity, shouldShowGraphNodeLabels } from "../src/utils/graphLayout.ts";
+import { collectLinkedGraphNodeIds, collectTopDegreeLabelIds, graphNodeLabelOpacity, shouldShowGraphNodeLabels } from "../src/utils/graphLayout.ts";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
 
@@ -13,7 +13,8 @@ test("non-folder labels stay hidden at fit/normal zoom and reveal only at close 
   assert.ok(graphNodeLabelOpacity(1.32, true) > 0);
   assert.equal(graphNodeLabelOpacity(1.8, true), 1);
   const graph = await read("src/components/KnowledgeGraph.tsx");
-  assert.ok(graph.includes("const nodeLabelAlpha = isKnowledgeFolderNode(node) ? 1 : nonFolderLabelAlpha"));
+  assert.ok(graph.includes("topDegreeLabelIds.has(node.id)"));
+  assert.ok(graph.includes("|| isHovered || isConnected"));
 });
 
 test("node label hysteresis keeps labels visible while zooming out, then hides them below the lower threshold", () => {
@@ -38,4 +39,16 @@ test("hide-unlinked filtering identifies only nodes participating in real edges"
   const nodes = [{ id: "book" }, { id: "pin" }, { id: "topic" }, { id: "isolated" }];
   const edges = [{ source: "book", target: "pin" }, { source: "pin", target: "topic" }, { source: "missing", target: "book" }];
   assert.deepEqual([...collectLinkedGraphNodeIds(nodes, edges)].sort(), ["book", "pin", "topic"]);
+});
+
+
+test("overview labels are limited to high-degree nodes and skip colliding labels", () => {
+  const degree = new Map([["hub-a", 8], ["hub-b", 6], ["hub-c", 4], ["hub-d", 2]]);
+  const positions = new Map([
+    ["hub-a", { x: 0, y: 0 }],
+    ["hub-b", { x: 60, y: 0 }],
+    ["hub-c", { x: 260, y: 0 }],
+    ["hub-d", { x: 520, y: 0 }]
+  ]);
+  assert.deepEqual([...collectTopDegreeLabelIds(degree, positions)], ["hub-a", "hub-c", "hub-d"]);
 });
