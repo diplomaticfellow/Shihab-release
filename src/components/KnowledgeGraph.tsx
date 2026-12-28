@@ -367,7 +367,13 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
         context.textAlign = "center";
         context.textBaseline = "top";
         context.fillStyle = isConnected ? "#FFFFFF" : "#F4F4F5";
-        context.fillText(shortLabel(node.label, 32), x, y + radius + 7 / camera.k, 176 / camera.k);
+        const showFullLabel = isHovered || isConnected || topDegreeLabelIds.has(node.id);
+        context.fillText(
+          showFullLabel ? node.label : shortLabel(node.label, 32),
+          x,
+          y + radius + 7 / camera.k,
+          (showFullLabel ? 216 : 176) / camera.k
+        );
         context.globalAlpha = isInFocus ? 1 : .10;
       }
       context.globalAlpha = 1;
