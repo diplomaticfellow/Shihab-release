@@ -63,6 +63,8 @@ test("OCR job persists page checkpoints, cancellation and retry state", () => {
   assert.match(source, /completed_pages INTEGER/);
   assert.match(source, /status='cancelled'/);
   assert.match(source, /cancelled-during-ocr/);
+  assert.match(source, /mark_interrupted_ocr_pages_for_retry/);
+  assert.match(source, /status='needs_ocr', reason='ocr-worker-failed'/);
   assert.match(source, /status='queued'/);
   assert.match(source, /already_indexed/);
   assert.match(source, /retry_needs_ocr/);

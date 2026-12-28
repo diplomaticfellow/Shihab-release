@@ -474,6 +474,15 @@ fn update_job_page(
     Ok(())
 }
 
+fn mark_interrupted_ocr_pages_for_retry(connection: &Connection, document_id: &str) -> Result<usize, String> {
+    connection.execute(
+        "UPDATE pdf_pages
+         SET status='needs_ocr', reason='ocr-worker-failed', updated_at=?2
+         WHERE document_id=?1 AND status='ocr_in_progress'",
+        params![document_id, now_seconds()],
+    ).map_err(|error| format!("Could not reset interrupted OCR pages: {error}"))
+}
+
 fn set_job_state(
     app: &AppHandle,
     root: &Path,
@@ -638,6 +647,15 @@ fn run_worker_loop(app: &AppHandle, root: &Path) {
         };
         let _ = set_job_state(app, root, &document_id, "running", None, None);
         if let Err(error) = run_one_job(app, root, &document_id) {
+            // If PDFium rendering or the Tesseract process fails after a page was
+            // marked active, do not leave that page stuck in OCR-in-progress.
+            if let Ok(connection) = open_db(app, root) {
+                if let Ok(changed) = mark_interrupted_ocr_pages_for_retry(&connection, &document_id) {
+                    if changed > 0 {
+                        let _ = app.emit("shihab-pdf-index-updated", (&document_id, 0_u32, "needs_ocr"));
+                    }
+                }
+            }
             let _ = set_job_state(app, root, &document_id, "failed", Some(&error), None);
         }
         let original = root.join("documents").join(&document_id).join("original.pdf");
@@ -962,6 +980,41 @@ mod tests {
         assert_eq!(extraction_failure("some Arabic text that contains enough letters", 3), Some("broken-or-missing-to-unicode-cmap"));
         assert_eq!(extraction_failure("ﻻ".repeat(30).as_str(), 0), Some("suspicious-arabic-word-density"));
         assert_eq!(extraction_failure("This is a readable English paragraph with enough ordinary words.", 0), None);
+    }
+
+    #[test]
+    fn interrupted_ocr_pages_are_reset_to_needs_ocr_after_worker_failure() {
+        let connection = Connection::open_in_memory().expect("open in-memory SQLite");
+        connection.execute_batch(
+            "CREATE TABLE pdf_pages(
+                document_id TEXT NOT NULL,
+                page INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                reason TEXT,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY(document_id, page)
+             );
+             INSERT INTO pdf_pages(document_id,page,status,reason,updated_at)
+             VALUES('book-1', 3, 'ocr_in_progress', 'empty-text-layer', 0),
+                   ('book-1', 4, 'indexed', NULL, 0),
+                   ('book-2', 1, 'ocr_in_progress', 'empty-text-layer', 0);"
+        ).expect("create test page states");
+
+        let changed = mark_interrupted_ocr_pages_for_retry(&connection, "book-1")
+            .expect("reset interrupted OCR page");
+        assert_eq!(changed, 1);
+        let status: String = connection.query_row(
+            "SELECT status FROM pdf_pages WHERE document_id='book-1' AND page=3",
+            [],
+            |row| row.get(0),
+        ).expect("read reset page status");
+        assert_eq!(status, "needs_ocr");
+        let other_status: String = connection.query_row(
+            "SELECT status FROM pdf_pages WHERE document_id='book-2' AND page=1",
+            [],
+            |row| row.get(0),
+        ).expect("read unrelated page status");
+        assert_eq!(other_status, "ocr_in_progress");
     }
 
     #[test]
