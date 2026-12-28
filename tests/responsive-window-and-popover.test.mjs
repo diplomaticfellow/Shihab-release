@@ -90,6 +90,13 @@ test("responsive guard stylesheet is loaded last and provides page/panel scrolli
   assert.doesNotMatch(css, /display:\s*none/);
 });
 
+test("compact reader toolbars retain descriptive labels instead of hiding them", () => {
+  const css = read("src/responsive-workspace.css");
+  assert.match(css, /\.reader-toolbar \.reader-back span\s*\{\s*display:\s*inline/s);
+  assert.match(css, /\.reader-controls \.revision-toggle span\s*\{\s*display:\s*inline/s);
+  assert.match(css, /\.reader-controls \.add-pin-button\s*\{[^}]*white-space:\s*normal/s);
+});
+
 test("Tauri permits compact desktop windows", () => {
   const config = JSON.parse(read("src-tauri/tauri.conf.json"));
   assert.equal(config.app.windows[0].minWidth, 520);
