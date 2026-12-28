@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Minus, Plus, RotateCcw, Search, X } from "lucide-react";
 import { findKnowledgeHoverNodeIds, isKnowledgeHoverEdgeVisible, isKnowledgeFolderNode, type KnowledgeGraphData, type KnowledgeNode, type KnowledgeNodeType } from "../utils/knowledge";
-import { calculateGraphViewportFit, collectGraphDragGroupIds, graphNodeLabelOpacity, layoutKnowledgeGraph, rebaseGraphCamera, relaxKnowledgeGraph, shouldShowGraphNodeLabels, translateGraphDragGroup, type GraphPoint } from "../utils/graphLayout";
+import { calculateGraphViewportFit, collectGraphDragGroupIds, collectLinkedGraphNodeIds, graphNodeLabelOpacity, layoutKnowledgeGraph, rebaseGraphCamera, relaxKnowledgeGraph, shouldShowGraphNodeLabels, translateGraphDragGroup, type GraphPoint } from "../utils/graphLayout";
 import { translate, type AppLanguage, type TranslationKey } from "../utils/preferences";
 
 export type GraphColours = Record<KnowledgeNodeType, string> & { tagOverrides?: Record<string, string> };
@@ -136,6 +136,7 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
     bookFolder: true, noteFolder: true, pdf: true, pin: true, text: true, note: true, tag: true
   });
   const [showPDFNoteEdges, setShowPDFNoteEdges] = useState(true);
+  const [hideUnlinkedNodes, setHideUnlinkedNodes] = useState(false);
   const [positionsVersion, setPositionsVersion] = useState(0);
 
   const layout = useMemo(() => layoutKnowledgeGraph(data, readPositions()), [data]);
@@ -145,13 +146,18 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
     setPositionsVersion(value => value + 1);
   }, [layout]);
 
+  const linkedNodeIds = useMemo(
+    () => collectLinkedGraphNodeIds(data.nodes, data.edges),
+    [data.nodes, data.edges]
+  );
   const visibleNodes = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
     return data.nodes.filter(node => {
       if (!visible[node.type]) return false;
+      if (hideUnlinkedNodes && !linkedNodeIds.has(node.id)) return false;
       return !normalized || (node.label + " " + (node.subtitle || "")).toLocaleLowerCase().includes(normalized);
     });
-  }, [data.nodes, visible, query]);
+  }, [data.nodes, visible, query, hideUnlinkedNodes, linkedNodeIds]);
   const visibleIds = useMemo(() => new Set(visibleNodes.map(node => node.id)), [visibleNodes]);
   useEffect(() => {
     if (hovered && !visibleIds.has(hovered.node.id)) setHovered(null);
@@ -653,6 +659,12 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
             <span className="graph-colour-dot" style={{ background: "#7294e8" }}/>
             {t("showPDFNoteEdges")}
             <small>{data.edges.filter(edge => edge.type === "pdf-reference").length}</small>
+          </label>
+          <label className="graph-toggle-row">
+            <input type="checkbox" checked={hideUnlinkedNodes} onChange={event => setHideUnlinkedNodes(event.target.checked)}/>
+            <span className="graph-colour-dot" style={{ background: "#A1A1AA" }}/>
+            {t("hideUnlinkedNodes")}
+            <small>{data.nodes.length - linkedNodeIds.size}</small>
           </label>
           {NODE_ORDER.map(type => (
             <label key={type} className="graph-toggle-row">
