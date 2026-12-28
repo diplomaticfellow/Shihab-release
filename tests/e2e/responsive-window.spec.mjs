@@ -96,7 +96,6 @@ for (const profile of viewportProfiles) {
       await expect(page.locator(".reader-controls .revision-toggle")).toBeVisible();
       await expect(page.locator(".reader-controls .add-pin-button")).toBeVisible();
       await expect(page.locator(".annotation-tool")).toHaveCount(9);
-      await expect(page.locator(".reader-index-error")).toBeVisible();
       await expectButtonsDoNotOverlap(page, ".reader-controls button");
       await expectNoClippedLayout(page, [".reader-shell", ".reader-toolbar", ".annotation-toolbar", ".reader-content"]);
 

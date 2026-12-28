@@ -1940,7 +1940,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 @media (max-width: 900px) {
   .knowledge-header {
     grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: auto auto auto;
+    grid-template-rows: auto auto;
   }
   .knowledge-header > .knowledge-back-button { grid-column: 1; grid-row: 1 / span 2; }
   .knowledge-header > .knowledge-heading-copy { grid-column: 2; grid-row: 1; }
@@ -2643,32 +2643,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 
 
-/* Native PDF extraction / Arabic OCR state. Keep this compact so the toolbar
-   does not push the reading controls off screen at narrower window widths. */
-.reader-index-status {
-  display:flex; align-items:center; justify-content:center; gap:7px;
-  flex:0 1 auto; min-width:0; max-width:230px; padding:5px 8px;
-  border:1px solid var(--shihab-border); border-radius:999px;
-  background:var(--shihab-panel); color:var(--shihab-text-secondary);
-  font-size:10px; line-height:1.25; white-space:nowrap;
-}
-.reader-index-status > span { overflow:hidden; text-overflow:ellipsis; }
-.reader-index-status.indexed { color:#9ece6a; border-color:rgba(158,206,106,.28); }
-.reader-index-status.needs_ocr,.reader-index-status.failed { color:#e0af68; border-color:rgba(224,175,104,.3); }
-.reader-index-status.ocr_in_progress,.reader-index-status.indexing { color:#7aa2f7; border-color:rgba(122,162,247,.3); }
-.reader-index-status button {
-  flex:0 0 auto; padding:2px 6px; border:0; border-inline-start:1px solid var(--shihab-border);
-  background:transparent; color:inherit; font:inherit; cursor:pointer;
-}
-.reader-index-status button:disabled { opacity:.55; cursor:default; }
-@media (max-width:900px) {
-  .reader-index-status { max-width:150px; font-size:9px; }
-}
-@media (max-width:720px) {
-  .reader-index-status { max-width:120px; }
-}
-
-
 /* Responsive behaviour is based on each resizable workspace pane, not the
    monitor width. Keep every action in the layout; controls wrap or scroll. */
 .library-page {
@@ -2868,29 +2842,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   flex: 0 1 auto;
   justify-content: flex-end;
 }
-.reader-index-status {
-  min-width: 0;
-  flex-wrap: wrap;
-  max-width: min(100%, 360px);
-  flex: 0 1 auto;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.reader-index-status > span {
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.reader-index-error {
-  min-width: 0;
-  max-width: 100%;
-  flex: 1 1 100%;
-  color: #E8B66D;
-  font-size: 11px;
-  line-height: 1.45;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 .annotation-toolbar {
   min-width: 0;
   max-width: 100%;
@@ -2944,12 +2895,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     flex: 1 1 100%;
     justify-content: flex-start;
   }
-  .reader-index-status {
-    max-width: 100%;
-    flex: 1 1 100%;
-    justify-content: flex-start;
   }
-}
 @container shihab-reader (max-width: 780px) {
   .reader-toolbar {
     align-items: flex-start;
@@ -2975,11 +2921,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   }
   .reader-controls .revision-toggle span {
     display: inline !important;
-  }
-  .reader-index-status {
-    max-width: 100%;
-    flex: 1 1 100%;
-    justify-content: flex-start;
   }
   .annotation-toolbar {
     flex-direction: column;
@@ -3106,8 +3047,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     overflow-wrap: anywhere;
   }
   .reader-toolbar > .reader-controls { order: 2; }
-  .reader-toolbar > .reader-index-status { order: 3; }
-}
+  .reader-toolbar > }
 
 
 /* The floating palette must obey its viewport max-size instead of its grid
@@ -3121,9 +3061,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 
 
-/* The native reader toolbar is a grid. Give every direct child an explicit
-   row so the OCR status can never auto-place over the controls or widen the
-   title track. The title remains adjacent to Back in every window size. */
+/* The native reader toolbar is a grid. Give its title and controls explicit rows. */
 .reader-toolbar {
   display: grid !important;
   width: 100%;
@@ -3149,17 +3087,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.reader-toolbar > .reader-index-status {
+.reader-toolbar > .reader-toolbar > .reader-controls {
   grid-column: 1 / -1;
   grid-row: 2;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  flex: none;
-}
-.reader-toolbar > .reader-controls {
-  grid-column: 1 / -1;
-  grid-row: 3;
   width: 100%;
   min-width: 0;
   max-width: 100%;
@@ -3181,8 +3111,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     max-width: 100%;
     font-size: 12px;
   }
-  .reader-toolbar > .reader-index-status { grid-row: 3; }
-  .reader-toolbar > .reader-controls { grid-row: 4; }
+  .reader-toolbar > .reader-toolbar > .reader-controls { grid-row: 4; }
 }
 
 

@@ -24,7 +24,10 @@ test("library and Notes respond to their own container width and preserve scroll
   assert.match(polish, /@container\s+shihab-library\s*\(max-width:\s*900px\)/);
   assert.match(polish, /\.library-header-file-actions\s*\{[^}]*overflow-x:\s*auto/s);
   assert.match(polish, /\.library-header-file-actions\s*\{[^}]*scrollbar-width:\s*thin/s);
-  assert.match(polish, /\.knowledge-page\.knowledge-page-notes\s*\{[^}]*overflow-y:\s*auto/s);
+  assert.match(polish, /\.knowledge-page\.knowledge-page-notes\s*\{[^}]*overflow:\s*hidden/s);
+  assert.match(polish, /\.knowledge-page\.knowledge-page-notes \.knowledge-note-list\s*\{[^}]*overflow-y:\s*auto/s);
+  assert.match(polish, /\.notes-editor-topbar\s*\{/);
+  assert.match(polish, /data-compact-view="list"/);
   assert.match(polish, /@container\s+shihab-knowledge\s*\(max-width:\s*720px\)/);
 });
 
@@ -32,7 +35,10 @@ test("PDF reader reflows controls and revision guide using its own window width"
   assert.match(polish, /\.reader-shell\s*\{[^}]*container-name:\s*shihab-reader/);
   assert.match(polish, /@container\s+shihab-reader\s*\(max-width:\s*780px\)/);
   assert.match(polish, /\.reader-content\s*\{[^}]*min-width:\s*0/);
-  assert.match(polish, /\.reader-index-error\s*\{/);
+  assert.match(reader, /handleTrackpadPinch/);
+  assert.match(reader, /annotation-list-sidebar/);
+  assert.match(reader, /pageMarks\.length > 0/);
+  assert.match(reader, /value=\{selectedMark\.textAlign \|\| "left"\}[\s\S]*?onChange=/);
 });
 
 test("standalone font selector opens natively and restores the editor selection before applying a font", () => {
@@ -54,14 +60,6 @@ test("annotation colour picker recalculates a fixed position inside the current 
   assert.match(reader, /document\.addEventListener\("scroll", positionPopover, true\)/);
   assert.match(reader, /window\.addEventListener\("resize", positionPopover\)/);
   assert.match(reader, /position:\s*"fixed"/);
-});
-
-test("OCR status includes the page-level cause and Tesseract's captured error output", () => {
-  assert.match(nativeIndex, /Stdio::from\(stderr_file\)/);
-  assert.match(nativeIndex, /Tesseract exited with code/);
-  assert.match(nativeIndex, /SELECT reason FROM pdf_pages/);
-  assert.match(nativeIndex, /Arabic OCR is unavailable because the bundled Tesseract engine/);
-  assert.match(reader, /pdfIndexStatus\.error && <small className="reader-index-error">/);
 });
 
 
