@@ -128,6 +128,18 @@ test("native distribution pins PDFium and Tesseract binaries and carries their n
 });
 
 
+test("custom Store MSIX includes the PDFium and Tesseract resource tree", () => {
+  const script = read("scripts/package-msix.ps1");
+  const workflow = read(".github/workflows/build.yml");
+  assert.match(script, /src-tauri\/resources\/native/);
+  assert.match(script, /Copy-Item -LiteralPath \$nativeResourceSource -Destination \$nativeResourceParent -Recurse -Force/);
+  assert.match(script, /tesseract\/tessdata\/ara\.traineddata/);
+  assert.match(script, /pdfium\/THIRD_PARTY_NOTICES\/PDFium-LICENSE/);
+  assert.match(workflow, /resources\/native\/pdfium\/pdfium\.dll/);
+  assert.match(workflow, /resources\/native\/tesseract\/tesseract\.exe/);
+  assert.match(workflow, /resources\/native\/tesseract\/tessdata\/ara\.traineddata/);
+});
+
 test("native worker serializes requests across active library roots and caches PDFium bindings", () => {
   const source = read("src-tauri/src/search_index.rs");
   assert.match(source, /static PDFIUM_INSTANCE: OnceLock/);
@@ -136,6 +148,8 @@ test("native worker serializes requests across active library roots and caches P
   assert.match(source, /queue\.pending\.push/);
   assert.match(source, /queue\.pending\.remove\(0\)/);
   assert.match(source, /Pdfium::bind_to_library/);
+  assert.match(source, /resources\.join\("resources"\)\.join\("native"\)\.join\("pdfium"\)/);
+  assert.match(source, /resources\.join\("resources"\)\.join\("native"\)\.join\("tesseract"\)/);
 });
 
 test("deleted PDFs are purged from the derived index and renamed PDFs update page-result titles", () => {

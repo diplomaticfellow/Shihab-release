@@ -255,6 +255,10 @@ fn pdfium_for_app(app: &AppHandle) -> Result<&'static Pdfium, String> {
     match PDFIUM_INSTANCE.get_or_init(|| {
         let mut directories = Vec::new();
         if let Ok(resources) = app.path().resource_dir() {
+            // Windows resource_dir() is the directory containing the executable.
+            // Tauri preserves the "resources/native" source path inside that directory.
+            directories.push(resources.join("resources").join("native").join("pdfium"));
+            directories.push(resources.join("resources").join("native"));
             directories.push(resources.join("native").join("pdfium"));
             directories.push(resources.join("native"));
         }
@@ -282,8 +286,18 @@ fn pdfium_for_app(app: &AppHandle) -> Result<&'static Pdfium, String> {
 fn locate_tesseract(app: &AppHandle) -> Option<(PathBuf, PathBuf)> {
     let mut roots = Vec::new();
     if let Ok(resources) = app.path().resource_dir() {
+        // Match Tauri's preserved resources/native bundle path on Windows,
+        // while retaining the alternate flat layout for development builds.
+        roots.push(resources.join("resources").join("native").join("tesseract"));
+        roots.push(resources.join("resources").join("native"));
         roots.push(resources.join("native").join("tesseract"));
         roots.push(resources.join("native"));
+    }
+    if let Ok(executable) = std::env::current_exe() {
+        if let Some(parent) = executable.parent() {
+            roots.push(parent.join("resources").join("native").join("tesseract"));
+            roots.push(parent.join("resources").join("native"));
+        }
     }
     if let Some(path) = std::env::var_os("SHIHAB_TESSERACT_PATH") {
         let executable = PathBuf::from(path);

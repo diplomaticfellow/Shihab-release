@@ -113,6 +113,30 @@ if (Test-Path $packageRoot) {
 New-Item -ItemType Directory -Path $distRoot -Force | Out-Null
 New-Item -ItemType Directory -Path $assetsRoot -Force | Out-Null
 Copy-Item (Join-Path $repoRoot "src-tauri/target/release/shihab.exe") (Join-Path $distRoot "shihab.exe")
+ 
+# The Store package is assembled separately from Tauri's NSIS/MSI bundles.
+# Preserve the exact resource layout expected by app.path().resource_dir() on Windows.
+$nativeResourceSource = Join-Path $repoRoot "src-tauri/resources/native"
+$nativeResourceParent = Join-Path $distRoot "resources"
+$requiredNativeFiles = @(
+    "pdfium/pdfium.dll",
+    "tesseract/tesseract.exe",
+    "tesseract/tessdata/ara.traineddata",
+    "tesseract/tessdata/eng.traineddata",
+    "pdfium/THIRD_PARTY_NOTICES/PDFium-LICENSE",
+    "pdfium/THIRD_PARTY_NOTICES/tesseract-LICENSE",
+    "pdfium/THIRD_PARTY_NOTICES/tessdata_fast-LICENSE",
+    "pdfium/THIRD_PARTY_NOTICES/tesseract-5.5.6.spdx.json"
+)
+foreach ($relativePath in $requiredNativeFiles) {
+    $requiredPath = Join-Path $nativeResourceSource $relativePath
+    if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
+        throw "Required native resource is missing: $requiredPath. Run npm run prepare:search-engines first."
+    }
+}
+New-Item -ItemType Directory -Path $nativeResourceParent -Force | Out-Null
+Copy-Item -LiteralPath $nativeResourceSource -Destination $nativeResourceParent -Recurse -Force
+
 
 Add-Type -AssemblyName System.Drawing
 $sourceLogo = [System.Drawing.Image]::FromFile($logoPath)

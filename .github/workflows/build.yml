@@ -128,6 +128,22 @@ jobs:
             finally {
               $reader.Dispose()
             }
+            $requiredNativeEntries = @(
+              "resources/native/pdfium/pdfium.dll",
+              "resources/native/tesseract/tesseract.exe",
+              "resources/native/tesseract/tessdata/ara.traineddata",
+              "resources/native/tesseract/tessdata/eng.traineddata",
+              "resources/native/pdfium/THIRD_PARTY_NOTICES/PDFium-LICENSE",
+              "resources/native/pdfium/THIRD_PARTY_NOTICES/tesseract-LICENSE",
+              "resources/native/pdfium/THIRD_PARTY_NOTICES/tessdata_fast-LICENSE",
+              "resources/native/pdfium/THIRD_PARTY_NOTICES/tesseract-5.5.6.spdx.json"
+            )
+            foreach ($entryPath in $requiredNativeEntries) {
+              $entry = $archive.GetEntry($entryPath)
+              if (-not $entry -or $entry.Length -le 0) {
+                throw "Store MSIX is missing native PDF/OCR resource: $entryPath"
+              }
+            }
           }
           finally {
             $archive.Dispose()
