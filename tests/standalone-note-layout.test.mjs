@@ -52,7 +52,7 @@ test("standalone note card contains the real editable surface and docks Save ben
 
   const focus = lastRule(".knowledge-note-editor-active .knowledge-standalone-editor .rich-editor-content:focus-visible {");
   assert.match(focus, /outline:\s*none\s*!important/);
-  assert.match(focus, /box-shadow:\s*inset/);
+  assert.match(focus, /box-shadow:\s*0 0 0 2px var\(--accent-primary-hover\),\s*0 0 0 4px var\(--accent-soft\)/);
 
   const selector = ".knowledge-note-editor-active .knowledge-note-editor-actions {";
   const actions = ruleBefore(selector, compactQueryStart);
@@ -77,8 +77,8 @@ test("snapped notes retain a bounded scroll surface and stack the Save row", () 
   assert.match(content, /height:\s*clamp\(120px/);
   assert.match(content, /overflow-y:\s*auto/);
   const actionsSelector = ".knowledge-note-editor-active .knowledge-note-editor-actions {";
-  const actionsStart = styles.indexOf(actionsSelector, compactQueryStart);
-  assert.notEqual(actionsStart, -1, "compact Save row override exists");
+  const actionsStart = styles.lastIndexOf(actionsSelector);
+  assert.ok(actionsStart > compactQueryStart, "compact Save row override exists after the desktop layout");
   const actions = styles.slice(actionsStart, styles.indexOf("}", actionsStart));
   assert.match(actions, /flex-direction:\s*column/);
   assert.match(styles, /\.knowledge-note-editor-active\s+\.knowledge-note-editor-actions\s*>\s*span\s*\{[^}]*overflow-wrap:\s*anywhere/s);
