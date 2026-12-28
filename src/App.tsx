@@ -20,7 +20,7 @@ import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeS
 import { LOCAL_LIBRARY_CHANGED_EVENT } from "./utils/libraryChangeEvents";
 import { isEditableKeyboardTarget } from "./utils/keyboardTargets.ts";
 import { searchLibrary, mapNativeIndexedSearchResult, type GlobalSearchFolder, type GlobalSearchResult } from "./utils/globalSearch.ts";
-import { sortLibraryPDFs, sortLibraryNotes, type PDFSortMode, type NoteSortMode } from "./utils/libraryOrdering.ts";
+import { dedupeLibraryPDFs, sortLibraryPDFs, sortLibraryNotes, type PDFSortMode, type NoteSortMode } from "./utils/libraryOrdering.ts";
 import { getTextDirection, loadPreferredLanguage, savePreferredLanguage, translate, type AppLanguage, type TranslationKey } from "./utils/preferences";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import { AppDialog, type AppDialogConfig } from "./components/AppDialog";
@@ -274,7 +274,10 @@ async function loadNativeLibraryMetadata(
 
 
 export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
-  const [files, setFiles] = useState<PDFEntry[]>([]);
+  const [files, setFilesState] = useState<PDFEntry[]>([]);
+  const setFiles = useCallback((update: React.SetStateAction<PDFEntry[]>) => {
+    setFilesState(current => dedupeLibraryPDFs(typeof update === "function" ? update(current) : update));
+  }, []);
   const [pinsByFile, setPinsByFile] = useState<Record<string, StudyPin[]>>({});
   const [marksByFile, setMarksByFile] = useState<Record<string, PDFMark[]>>({});
   const [pdfSources, setPdfSources] = useState<Record<string, PDFRangeSource>>({});
@@ -358,6 +361,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [selectedNoteFolderId, setSelectedNoteFolderId] = useState<string | null>(null);
   const [noteDraftTitle, setNoteDraftTitle] = useState("");
   const [noteDraftContent, setNoteDraftContent] = useState("");
+  const [noteSaveStatus, setNoteSaveStatus] = useState<"saved" | "unsaved" | "saving" | "error">("saved");
+  const noteDraftVersionRef = useRef(0);
   const selectedNoteIdRef = useRef<string | null>(null);
   selectedNoteIdRef.current = selectedNoteId;
   const noteDraftTitleRef = useRef(noteDraftTitle);
@@ -398,11 +403,15 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   };
   const updateNoteDraftTitle = (value: string) => {
     noteDraftTitleRef.current = value;
+    noteDraftVersionRef.current += 1;
     setNoteDraftTitle(value);
+    setNoteSaveStatus("unsaved");
   };
   const updateNoteDraftContent = (value: string) => {
     noteDraftContentRef.current = value;
+    noteDraftVersionRef.current += 1;
     setNoteDraftContent(value);
+    setNoteSaveStatus("unsaved");
   };
   const [knowledgeQuery, setKnowledgeQuery] = useState("");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
@@ -1318,20 +1327,23 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     persistNativeStudy(fileId, nextPins, nextMarks);
   };
 
-  const saveStandaloneNotes = (nextNotes: StudyNote[]) => {
+  const saveStandaloneNotes = (nextNotes: StudyNote[]): Promise<boolean> => {
     notesRef.current = nextNotes;
     setNotes(nextNotes);
     if (isNativeDesktop()) {
-      void saveNativeNotes(nextNotes).catch(error => {
+      return saveNativeNotes(nextNotes).then(() => true).catch(error => {
         console.error("Could not save standalone notes.", error);
         setUploadStatus(t("standaloneNoteSaveFailed"));
+        return false;
       });
-    } else {
-      try { localStorage.setItem(STANDALONE_NOTES_KEY, JSON.stringify(nextNotes)); }
-      catch (error) {
-        console.error("Could not save standalone notes.", error);
-        setUploadStatus(t("standaloneNoteStorageUnavailable"));
-      }
+    }
+    try {
+      localStorage.setItem(STANDALONE_NOTES_KEY, JSON.stringify(nextNotes));
+      return Promise.resolve(true);
+    } catch (error) {
+      console.error("Could not save standalone notes.", error);
+      setUploadStatus(t("standaloneNoteStorageUnavailable"));
+      return Promise.resolve(false);
     }
   };
 
@@ -1690,6 +1702,16 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     () => buildKnowledgeGraph(files, pinsByFile, marksByFile, knowledgeIndex, pdfFolderState, noteFolderState),
     [files, pinsByFile, marksByFile, knowledgeIndex, pdfFolderState, noteFolderState]
   );
+  const libraryCounts = useMemo(() => ({
+    sources: files.length,
+    pins: Object.values(pinsByFile).reduce((total, items) => total + items.length, 0),
+    annotations: Object.values(marksByFile).reduce((total, items) => total + items.length, 0),
+    topics: knowledgeIndex.tags.length,
+    tags: knowledgeIndex.tags.length,
+    notes: notes.length,
+    graphNodes: knowledgeGraph.nodes.length,
+    connections: knowledgeGraph.edges.length
+  }), [files, pinsByFile, marksByFile, knowledgeIndex, notes, knowledgeGraph]);
   const pinReferenceOptions = useMemo(
     () => createPinReferenceOptions(files, pinsByFile),
     [files, pinsByFile]
@@ -2534,6 +2556,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     setSelectedNoteId(note.id);
     setNoteDraftTitle(note.title);
     setNoteDraftContent(note.content);
+    noteDraftVersionRef.current += 1;
+    setNoteSaveStatus("saved");
     setSelectedTag(null);
     setKnowledgeTab("notes");
     setMode("knowledge");
@@ -2541,6 +2565,14 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
 
   const createStandaloneNote = () => {
     if (selectedNoteIdRef.current) saveStandaloneNoteRef.current();
+    const reusableBlankNote = notesRef.current.find(note =>
+      (!note.title.trim() || note.title === "Untitled note" || note.title === "ملاحظة بلا عنوان" || note.title === t("untitledNote")) &&
+      legacyHtmlToText(note.content).trim() === ""
+    );
+    if (reusableBlankNote) {
+      openStandaloneNote(reusableBlankNote.id);
+      return;
+    }
     const now = Date.now();
     const note: StudyNote = {
       id: uid(),
@@ -2559,6 +2591,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     setSelectedNoteId(note.id);
     setNoteDraftTitle(note.title);
     setNoteDraftContent(note.content);
+    noteDraftVersionRef.current += 1;
+    setNoteSaveStatus("saved");
     setSelectedTag(null);
     setKnowledgeTab("notes");
     setMode("knowledge");
@@ -2599,6 +2633,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     setSelectedNoteId(note.id);
     setNoteDraftTitle(note.title);
     setNoteDraftContent(note.content);
+    noteDraftVersionRef.current += 1;
+    setNoteSaveStatus("saved");
     setSelectedTag(null);
     setKnowledgeTab("notes");
     setShowNoteBacklinks(false);
@@ -2690,12 +2726,18 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     const currentDraftContent = noteDraftContentRef.current;
     const nextTitle = currentDraftTitle.trim() || t("untitledNote");
     const nextContent = decoratePlainHashtags(currentDraftContent, true);
-    if (currentNote.title === nextTitle && currentNote.content === nextContent) return;
+    const hasDraftChanges = currentNote.title !== nextTitle || currentNote.content !== nextContent;
+    if (!hasDraftChanges && noteSaveStatus !== "error") {
+      setNoteSaveStatus("saved");
+      return;
+    }
+    const saveVersion = noteDraftVersionRef.current;
+    setNoteSaveStatus("saving");
     const now = Date.now();
     const previousTitle = currentNote.title || t("untitledNote");
-    let next = currentNotes.map(note => note.id === activeNoteId
+    let next = hasDraftChanges ? currentNotes.map(note => note.id === activeNoteId
       ? { ...note, title: nextTitle, content: nextContent, updatedAt: now }
-      : note);
+      : note) : currentNotes;
 
     if (previousTitle !== nextTitle) {
       next = next.map(note => {
@@ -2722,7 +2764,9 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
       }
     }
 
-    saveStandaloneNotes(next);
+    void saveStandaloneNotes(next).then(saved => {
+      if (noteDraftVersionRef.current === saveVersion) setNoteSaveStatus(saved ? "saved" : "error");
+    });
     if (!preserveEditorState) {
       setNoteDraftTitle(nextTitle);
       const savedSelected = next.find(note => note.id === activeNoteId);
@@ -2748,6 +2792,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     setSelectedNoteId(null);
     setNoteDraftTitle("");
     setNoteDraftContent("");
+    noteDraftVersionRef.current += 1;
+    setNoteSaveStatus("saved");
   }, [mode, knowledgeTab]);
 
   // Notes are persisted while editing, not only when the explicit Save button
@@ -3129,22 +3175,22 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               {isNativeDesktop() && <button type="button" className="settings-button" onClick={() => void openSettings()} title={t("settingsButton")} aria-label={t("settingsButton")}><Settings size={16}/></button>}
             </div>
             <div className="knowledge-header-stats">
-              <div><strong>{knowledgeIndex.tags.length}</strong><span>{t("tags")}</span></div>
-              <div><strong>{knowledgeIndex.sources.length}</strong><span>{t("notesAndSnippets")}</span></div>
-              <div><strong>{knowledgeGraph.edges.length}</strong><span>{t("connections")}</span></div>
+              <div><strong>{libraryCounts.tags}</strong><span>{t("tags")}</span></div>
+              <div><strong>{libraryCounts.notes}</strong><span>{t("notes")}</span></div>
+              <div><strong>{libraryCounts.connections}</strong><span>{t("connections")}</span></div>
             </div>
           </header>
 
           <div className="knowledge-tabs" role="tablist" aria-label={t("knowledgeViews")}>
             <button type="button" role="tab" aria-selected={knowledgeTab === "tags"}
               className={knowledgeTab === "tags" ? "knowledge-tab active" : "knowledge-tab"}
-              onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setKnowledgeTab("tags"); }}><Tags size={15}/> {t("tagsAndBacklinks")}</button>
+              onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setKnowledgeTab("tags"); }}><Tags size={15}/> {t("tagsAndBacklinks")} <span>{libraryCounts.tags}</span></button>
             <button type="button" role="tab" aria-selected={knowledgeTab === "graph"}
               className={knowledgeTab === "graph" ? "knowledge-tab active" : "knowledge-tab"}
-              onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setKnowledgeTab("graph"); }}><Network size={15}/> {t("graphView")}</button>
+              onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setKnowledgeTab("graph"); }}><Network size={15}/> {t("graphView")} <span>{libraryCounts.graphNodes}</span></button>
             <button type="button" role="tab" aria-selected={knowledgeTab === "notes"}
               className={knowledgeTab === "notes" ? "knowledge-tab active" : "knowledge-tab"}
-              onClick={() => setKnowledgeTab("notes")}><BookOpen size={15}/> {t("notes")} <span>{notes.length}</span></button>
+              onClick={() => setKnowledgeTab("notes")}><BookOpen size={15}/> {t("notes")} <span>{libraryCounts.notes}</span></button>
           </div>
 
           {knowledgeTab === "tags" ? (
@@ -3284,7 +3330,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                         className={selectedNoteId === note.id ? "knowledge-note-list-item active" : "knowledge-note-list-item"}
                         onClick={() => openStandaloneNote(note.id)}>
                         <strong>{note.title || t("untitledNote")}</strong>
-                        <span>{legacyHtmlToText(note.content).slice(0, 110) || t("noContent")}</span>
+                        <span>{legacyHtmlToText(note.content).slice(0, 110) || t("emptyNote")}</span>
                         <small>{t("updated")} {new Date(note.updatedAt).toLocaleDateString(language === "ar" ? "ar" : "en")}</small>
                       </button>
                       <button
@@ -3340,14 +3386,17 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                     <div className="knowledge-note-citation-summary">
                       {t("noteCitesSummary").replace("{pdfs}", String(draftPDFCitationCount)).replace("{pins}", String(draftPinCitationCount))}
                     </div>
-                    <input className="knowledge-note-title-input" value={noteDraftTitle} onChange={event => updateNoteDraftTitle(event.target.value)} onBlur={() => saveStandaloneNoteRef.current()} placeholder={t("noteTitle")}/>
+                    <label className="note-field-label knowledge-note-title-label" htmlFor="standalone-note-title">{t("noteTitle")}</label>
+                    <input id="standalone-note-title" className="knowledge-note-title-input" value={noteDraftTitle} onChange={event => updateNoteDraftTitle(event.target.value)} onBlur={() => saveStandaloneNoteRef.current()} placeholder={t("noteTitle")}/>
                     <RichTextEditor language={language} value={noteDraftContent} editable={true} onChange={updateNoteDraftContent} onEditFinished={() => saveStandaloneNoteRef.current()}
                       placeholder={t("developNote")} className="knowledge-standalone-editor"
                       pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} pdfOptions={pdfReferenceOptions}
                       onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference}
                       onNavigateNote={openStandaloneNote} onNavigatePDFReference={openPDFReference} tagOptions={knowledgeIndex.tags}/>
                     <div className="knowledge-note-editor-actions">
-                      <span>{t("changesSavedOnSave")}</span>
+                      <span className={"note-save-status " + noteSaveStatus} role={noteSaveStatus === "error" ? "alert" : "status"} aria-live="polite">
+                        {t(noteSaveStatus === "saved" ? "noteSaveSaved" : noteSaveStatus === "unsaved" ? "noteSaveUnsaved" : noteSaveStatus === "saving" ? "noteSaveSaving" : "noteSaveFailed")}
+                      </span>
                       <button type="button" className="primary-button" onClick={() => saveStandaloneNote()}><Save size={14}/> {t("saveNote")}</button>
                     </div>
                   </>
@@ -3517,18 +3566,18 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             </div>
           </section>
           <section className="dashboard-metrics" aria-label={t("libraryOverview")}>
-            <div><strong>{files.length}</strong><span>{t("sources")}</span></div>
-            <div><strong>{Object.values(pinsByFile).reduce((total, items) => total + items.length, 0)}</strong><span>{t("numberedPins")}</span></div>
-            <div><strong>{Object.values(marksByFile).reduce((total, items) => total + items.length, 0)}</strong><span>{t("annotations")}</span></div>
-            <div><strong>{knowledgeIndex.tags.length}</strong><span>{t("topics")}</span></div>
+            <div><strong>{libraryCounts.sources}</strong><span>{t("sources")}</span></div>
+            <div><strong>{libraryCounts.pins}</strong><span>{t("numberedPins")}</span></div>
+            <div><strong>{libraryCounts.annotations}</strong><span>{t("annotations")}</span></div>
+            <div><strong>{libraryCounts.topics}</strong><span>{t("topics")}</span></div>
           </section>
 
           <nav className="workspace-nav" aria-label={t("workspace")}>
             <button type="button" className={mode === "library" ? "workspace-nav-item active" : "workspace-nav-item"} onClick={() => setMode("library")}>
-              <BookOpen size={15}/> {t("library")} <span>{files.length}</span>
+              <BookOpen size={15}/> {t("library")} <span>{libraryCounts.sources}</span>
             </button>
             <button type="button" className="workspace-nav-item" onClick={() => { setMode("knowledge"); setSelectedTag(null); }}>
-              <Network size={15}/> {t("knowledge")} <span>{t("tagsCount").replace("{count}", String(knowledgeIndex.tags.length))}</span>
+              <Network size={15}/> {t("knowledge")} <span>{t("tagsCount").replace("{count}", String(libraryCounts.tags))}</span>
             </button>
           </nav>
 
@@ -3536,7 +3585,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
 
           <section className="library-section">
             <div className="section-heading">
-              <div><h2>{t("yourPdfs")}</h2><p>{t("documentCount").replace("{count}", String(files.length)).replace("{plural}", files.length === 1 ? "" : "s")}</p></div>
+              <div><h2>{t("yourPdfs")}</h2><p>{t("documentCount").replace("{count}", String(libraryCounts.sources)).replace("{plural}", libraryCounts.sources === 1 ? "" : "s")}</p></div>
             </div>
             {(favouritePdfIds.length > 0 || recentPdfIds.length > 0) && (
               <div className="library-quick-access">
@@ -3627,7 +3676,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                       <button type="button" className="document-card-open" onClick={() => openDocument(file)} aria-label={t("openFile").replace("{name}", file.name)} title={file.name}>
                         <span className="document-icon"><FileText size={20}/></span>
                         <strong><bdi dir="auto">{file.name}</bdi></strong>
-                        <span>{t("pinAndAnnotationCounts").replace("{pins}", String((pinsByFile[file.id] ?? []).length)).replace("{marks}", String((marksByFile[file.id] ?? []).length))}</span>
+                        <span>{((pinsByFile[file.id] ?? []).length === 1 ? t("onePinCount") : t("manyPinCount")).replace("{count}", String((pinsByFile[file.id] ?? []).length))} · {((marksByFile[file.id] ?? []).length === 1 ? t("oneAnnotationCount") : t("manyAnnotationCount")).replace("{count}", String((marksByFile[file.id] ?? []).length))}</span>
                       </button>
                       <button type="button" className={favouritePdfIds.includes(file.id) ? "document-card-favourite active" : "document-card-favourite"}
                         aria-pressed={favouritePdfIds.includes(file.id)} aria-label={favouritePdfIds.includes(file.id) ? t("removeFavourite") : t("addFavourite")}
