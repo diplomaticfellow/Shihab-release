@@ -22,7 +22,7 @@ import { readPDFRangeSourceBlob, type PDFRangeSource } from "../utils/pdfRangeSo
 import { RichTextEditor } from "./RichTextEditor";
 import { FONT_FAMILY_OPTIONS, resolveFontFamilyStack } from "../utils/fontOptions";
 import { loadRegisteredCustomFonts, type RegisteredCustomFont } from "../utils/fontRegistry";
-import { isNativeDesktop, getNativePdfIndexStatus, startNativePdfIndexing, cancelNativePdfIndexing, type NativePdfIndexStatus } from "../utils/nativeLibrary";
+import { isNativeDesktop, startNativePdfTextIndex } from "../utils/nativeLibrary";
 import { AppDialog, type AppDialogConfig } from "./AppDialog";
 import { plainTextToRichHtml, richHtmlToPlainText } from "./knowledgeMarks";
 import type { KnowledgeBacklink, PDFReferenceOption, PinReferenceOption, TagSummary } from "../utils/knowledge";
@@ -742,9 +742,6 @@ export function PDFReader({
   const previousZoom = useRef(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [pdfIndexStatus, setPdfIndexStatus] = useState<NativePdfIndexStatus | null>(null);
-  const [pdfIndexActionBusy, setPdfIndexActionBusy] = useState(false);
-  const [pdfIndexRefreshToken, setPdfIndexRefreshToken] = useState(0);
   const [activeTool, setActiveTool] = useState<MarkTool>("select");
   const [activeColor, setActiveColor] = useState<string>(COLORS[0]);
   const [starCount, setStarCount] = useState(1);
@@ -790,64 +787,12 @@ export function PDFReader({
   }, []);
 
   useEffect(() => {
-    if (!isNativeDesktop() || !fileId) {
-      setPdfIndexStatus(null);
-      return;
-    }
-    let active = true;
-    let timer: number | undefined;
-    const startedAt = Date.now();
-    const refresh = async () => {
-      try {
-        const status = await getNativePdfIndexStatus(fileId);
-        if (!active) return;
-        setPdfIndexStatus(status);
-        const activeJob = status.status === "indexing" || status.status === "ocr_in_progress";
-        const awaitingQueue = status.status === "not_indexed" && Date.now() - startedAt < 120000;
-        if (activeJob || awaitingQueue) timer = window.setTimeout(refresh, 1400);
-      } catch (cause) {
-        if (active) setPdfIndexStatus({
-          status: "failed", totalPages: 0, indexedPages: 0, needsOcrPages: 0,
-          completedPages: 0, error: cause instanceof Error ? cause.message : String(cause)
-        });
-      }
-    };
-    void refresh();
-    return () => {
-      active = false;
-      if (timer !== undefined) window.clearTimeout(timer);
-    };
-  }, [fileId, pdfIndexRefreshToken]);
+    if (!isNativeDesktop() || !fileId) return;
+    void startNativePdfTextIndex(fileId).catch(error => {
+      console.warn("Could not queue embedded PDF text indexing.", error);
+    });
+  }, [fileId]);
 
-  const retryPdfOcr = async () => {
-    setPdfIndexActionBusy(true);
-    try {
-      setPdfIndexStatus(await startNativePdfIndexing(fileId, true));
-      setPdfIndexRefreshToken(value => value + 1);
-    }
-    catch (cause) {
-      setPdfIndexStatus(current => current ? { ...current, status: "failed",
-        error: cause instanceof Error ? cause.message : String(cause) } : current);
-    } finally { setPdfIndexActionBusy(false); }
-  };
-
-  const resumePdfIndex = async () => {
-    setPdfIndexActionBusy(true);
-    try {
-      setPdfIndexStatus(await startNativePdfIndexing(fileId, false));
-      setPdfIndexRefreshToken(value => value + 1);
-    } catch (cause) {
-      setPdfIndexStatus(current => current ? { ...current, error: cause instanceof Error ? cause.message : String(cause) } : current);
-    } finally { setPdfIndexActionBusy(false); }
-  };
-
-  const cancelPdfIndex = async () => {
-    setPdfIndexActionBusy(true);
-    try { setPdfIndexStatus(await cancelNativePdfIndexing(fileId)); }
-    catch (cause) {
-      setPdfIndexStatus(current => current ? { ...current, error: cause instanceof Error ? cause.message : String(cause) } : current);
-    } finally { setPdfIndexActionBusy(false); }
-  };
   useEffect(() => {
     try { window.localStorage.setItem(NIGHT_VIEW_STORAGE_KEY, String(nightView)); } catch { /* optional preference */ }
   }, [nightView]);
@@ -1076,6 +1021,24 @@ export function PDFReader({
     setZoomAt(zoomRef.current + amount, element.clientWidth / 2, element.clientHeight / 2);
   };
 
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const handleTrackpadPinch = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const bounds = element.getBoundingClientRect();
+      const factor = Math.exp(-event.deltaY * 0.002);
+      setZoomAt(
+        zoomRef.current * factor,
+        event.clientX - bounds.left,
+        event.clientY - bounds.top
+      );
+    };
+    element.addEventListener("wheel", handleTrackpadPinch, { passive: false });
+    return () => element.removeEventListener("wheel", handleTrackpadPinch);
+  }, []);
+
   const handleScroll = () => {
     const element = scrollRef.current;
     if (!element || !pageLayout.offsets.length) return;
@@ -1272,29 +1235,6 @@ export function PDFReader({
       <header className="reader-toolbar">
         <button className="reader-back" type="button" onClick={onBack} title={t("readerBackToLibrary")}><ArrowLeft size={17}/><span>{t("library")}</span></button>
         <div className="reader-title" title={title}>{title}</div>
-        {pdfIndexStatus && pdfIndexStatus.status !== "not_indexed" && (
-          <div className={"reader-index-status " + pdfIndexStatus.status} role="status" aria-live="polite">
-            <span>
-              {pdfIndexStatus.status === "indexed" ? t("pdfIndexIndexed")
-                : pdfIndexStatus.status === "needs_ocr" ? t("pdfIndexNeedsOcr")
-                : pdfIndexStatus.status === "ocr_in_progress" ? t("pdfIndexOcrRunning")
-                : pdfIndexStatus.status === "failed" ? t("pdfIndexFailed")
-                : pdfIndexStatus.status === "cancelled" ? t("pdfIndexCancelled")
-                : t("pdfIndexing")}
-              {pdfIndexStatus.totalPages > 0 ? " · " + pdfIndexStatus.completedPages + "/" + pdfIndexStatus.totalPages : ""}
-            </span>
-            {pdfIndexStatus.error && <small className="reader-index-error">{pdfIndexStatus.error}</small>}
-            {(["needs_ocr", "failed"].includes(pdfIndexStatus.status)) && (
-              <button type="button" onClick={() => void retryPdfOcr()} disabled={pdfIndexActionBusy}>{t("pdfIndexRetryOcr")}</button>
-            )}
-            {pdfIndexStatus.status === "cancelled" && (
-              <button type="button" onClick={() => void resumePdfIndex()} disabled={pdfIndexActionBusy}>{t("pdfIndexResume")}</button>
-            )}
-            {(["indexing", "ocr_in_progress"].includes(pdfIndexStatus.status)) && (
-              <button type="button" onClick={() => void cancelPdfIndex()} disabled={pdfIndexActionBusy}>{t("pdfIndexCancel")}</button>
-            )}
-          </div>
-        )}
         <div className="reader-controls">
           <span className="reader-page-count">{t("page")} {pageNumber} / {pageSizes.length || "—"}</span>
           <span className="reader-control-divider"/>
@@ -1389,7 +1329,6 @@ export function PDFReader({
                 className={selectedMark.quote ? "active" : ""} onMouseDown={event => event.preventDefault()}
                 onClick={() => onUpdateMark(selectedMark.id, { quote: !selectedMark.quote })}><Quote size={15}/></button>
               <select aria-label={t("textAlignment")} value={selectedMark.textAlign || "left"}
-                onMouseDown={event => event.preventDefault()}
                 onChange={event => onUpdateMark(selectedMark.id, { textAlign: event.target.value as "left" | "center" | "right" })}>
                 <option value="left">{t("left")}</option><option value="center">{t("center")}</option><option value="right">{t("right")}</option>
               </select>
@@ -1488,9 +1427,10 @@ export function PDFReader({
           </aside>
         )}
 
-        <div ref={scrollRef} className={(isAddingPin || activeTool !== "select") ? "reader-scroll placing-pin" : "reader-scroll"}
-          onScroll={handleScroll}
->
+        <div className="reader-page-workspace">
+          <div ref={scrollRef} className={(isAddingPin || activeTool !== "select") ? "reader-scroll placing-pin" : "reader-scroll"}
+            onScroll={handleScroll}
+          >
           {loading && <div className="reader-state">{t("openingPdf")}</div>}
           {error && <div className="reader-state reader-error">{error}</div>}
           {!loading && !error && pdf && pageSizes.length > 0 && (
@@ -1515,6 +1455,18 @@ export function PDFReader({
               <div className="reader-virtual-spacer" style={{ height: Math.max(0, pageLayout.totalHeight - (pageLayout.offsets[pageWindow.end] ?? pageLayout.totalHeight)) }} aria-hidden="true"/>
             </>
           )}
+          </div>
+      {pageMarks.length > 0 && (
+        <aside className="annotation-list-sidebar" aria-label={{t("pageAnnotations").replace("{page}", String(pageNumber))}}>
+          <div className="annotation-list-heading"><strong>{t("pageAnnotations").replace("{page}", String(pageNumber))}</strong><span>{pageMarks.length}</span></div>
+          <div className="annotation-list-items">
+            {pageMarks.map(mark => <div key={mark.id} className={selectedMarkId === mark.id ? "annotation-list-item selected" : "annotation-list-item"}>
+              <button type="button" className="annotation-list-select" onClick={() => setSelectedMarkId(mark.id)}>{markLabel(mark, t)}</button>
+              <button type="button" title={t("deleteAnnotation")} onClick={() => { onDeleteMark(mark.id); if (selectedMarkId === mark.id) setSelectedMarkId(null); }}><Trash2 size={13}/></button>
+            </div>)}
+          </div>
+        </aside>
+      )}
         </div>
       </div>
 
@@ -1523,17 +1475,6 @@ export function PDFReader({
         <span>{isAddingPin ? t("readerPinPlaceHint") : activeTool === "select" ? t("readerScrollZoomHint") : activeTool === "text" ? t("readerTextPlaceHint") : t("readerDrawPrefix") + " " + (activeTool === "area" ? t("toolAreaMarker") : t(MARK_TOOL_TRANSLATION_KEYS[activeTool])) + "."}</span>
       </footer>
 
-      {pageMarks.length > 0 && (
-        <section className="annotation-list">
-          <div className="annotation-list-heading"><strong>{t("pageAnnotations").replace("{page}", String(pageNumber))}</strong><span>{pageMarks.length}</span></div>
-          <div className="annotation-list-items">
-            {pageMarks.map(mark => <div key={mark.id} className={selectedMarkId === mark.id ? "annotation-list-item selected" : "annotation-list-item"}>
-              <button type="button" className="annotation-list-select" onClick={() => setSelectedMarkId(mark.id)}>{markLabel(mark, t)}</button>
-              <button type="button" title={t("deleteAnnotation")} onClick={() => { onDeleteMark(mark.id); if (selectedMarkId === mark.id) setSelectedMarkId(null); }}><Trash2 size={13}/></button>
-            </div>)}
-          </div>
-        </section>
-      )}
       {appDialog && <AppDialog {...appDialog} closeLabel={t("dialogClose")} onClose={() => setAppDialog(null)}/>}
     </section>
   );

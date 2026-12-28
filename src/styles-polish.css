@@ -3184,3 +3184,230 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .reader-toolbar > .reader-index-status { grid-row: 3; }
   .reader-toolbar > .reader-controls { grid-row: 4; }
 }
+
+
+/* Standalone Notes: master-detail first, with a drawer and a strict
+   list/editor drill-down on narrow windows. */
+.knowledge-page.knowledge-page-notes {
+  display: flex !important; min-width: 0; min-height: 0; height: 100%;
+  flex-direction: column; overflow: hidden;
+}
+.knowledge-page.knowledge-page-notes > .knowledge-header {
+  flex: 0 0 auto; min-height: 0; padding-bottom: 10px;
+}
+.knowledge-page.knowledge-page-notes > .knowledge-header .knowledge-heading-copy p,
+.knowledge-page.knowledge-page-notes > .knowledge-header .knowledge-header-stats { display: none; }
+.knowledge-page.knowledge-page-notes > .knowledge-tabs {
+  flex: 0 0 auto; width: 100%; min-width: 0; overflow-x: auto; overflow-y: hidden;
+}
+.knowledge-page.knowledge-page-notes > .knowledge-notes-layout {
+  position: relative; display: grid !important; width: 100%; height: auto !important;
+  min-width: 0; min-height: 0; max-height: none; flex: 1 1 0;
+  grid-template-columns: minmax(270px,315px) minmax(0,1fr);
+  grid-template-rows: minmax(0,1fr); align-items: stretch; gap: 14px;
+  margin: 12px 0 0; padding: 0; overflow: hidden;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar {
+  display: flex; width: auto; min-width: 0; min-height: 0; max-height: none !important;
+  flex-direction: column; overflow: hidden !important; padding: 12px;
+  border: 1px solid var(--shihab-border); border-radius: 12px; background: var(--shihab-panel);
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading {
+  flex: 0 0 auto; align-items: center; gap: 8px; margin-bottom: 10px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading p,
+.knowledge-page.knowledge-page-notes .note-folder-browser .folder-browser-toolbar small { display: none; }
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading h2 { margin: 0; font-size: 16px; }
+.knowledge-page.knowledge-page-notes .note-folder-browser {
+  flex: 0 0 auto; min-width: 0; margin-bottom: 10px; padding: 8px;
+}
+.knowledge-page.knowledge-page-notes .note-folder-browser .folder-navigation {
+  max-height: 58px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
+}
+.knowledge-page.knowledge-page-notes .note-folder-card-grid {
+  max-height: min(18vh,150px) !important; overflow-y: auto !important;
+}
+.knowledge-page.knowledge-page-notes .knowledge-search-controls {
+  flex: 0 0 auto; min-width: 0; flex-wrap: wrap; gap: 7px; margin-bottom: 8px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-search-controls .knowledge-search { flex-basis: 100%; }
+.knowledge-page.knowledge-page-notes .knowledge-search-controls .library-sort-select {
+  width: 100%; max-width: none;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-list {
+  display: flex; min-height: 0 !important; max-height: none !important; flex: 1 1 0 !important;
+  flex-direction: column; overflow-x: hidden !important; overflow-y: auto !important;
+  overscroll-behavior-y: contain; scrollbar-gutter: stable;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-row {
+  display: flex; min-width: 0; flex: 0 0 auto; align-items: stretch; gap: 4px; padding: 3px 0;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-list-item {
+  display: grid !important; min-width: 0; min-height: 0; flex: 1 1 auto;
+  grid-template-columns: minmax(0,1fr) auto; grid-template-rows: auto auto;
+  align-items: baseline; column-gap: 8px; row-gap: 2px; padding: 9px 10px; text-align: start;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-list-item strong {
+  grid-column: 1; grid-row: 1; min-width: 0; overflow: hidden; font-size: 12px;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-list-item small {
+  grid-column: 2; grid-row: 1; white-space: nowrap; font-size: 10px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-list-item > span {
+  grid-column: 1 / -1; grid-row: 2; display: -webkit-box; min-width: 0; overflow: hidden;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 1; font-size: 11px;
+  line-height: 1.45; overflow-wrap: anywhere;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-menu-trigger { align-self: center; }
+.knowledge-page.knowledge-page-notes .knowledge-note-editor {
+  display: flex; min-width: 0; min-height: 0; height: 100%; max-height: none;
+  flex-direction: column; gap: 10px; overflow-x: hidden; overflow-y: auto;
+  overscroll-behavior-y: contain; scrollbar-gutter: stable;
+  padding: 14px clamp(14px,2vw,26px); border: 1px solid var(--shihab-border);
+  border-radius: 12px; background: var(--shihab-panel);
+}
+.notes-editor-topbar {
+  position: sticky; z-index: 4; top: -14px; display: flex; min-width: 0; min-height: 46px;
+  flex: 0 0 auto; align-items: center; gap: 10px; margin: -14px 0 4px; padding: 8px 0;
+  border-bottom: 1px solid var(--shihab-border); background: var(--shihab-panel);
+}
+.notes-back-button {
+  display: none; min-width: 0; min-height: 34px; align-items: center; gap: 6px;
+  padding: 0 9px; border: 1px solid var(--shihab-border); border-radius: 8px;
+  background: var(--shihab-panel-hover); color: var(--shihab-text);
+}
+.notes-editor-topbar-copy {
+  display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; gap: 1px;
+}
+.notes-editor-topbar-copy strong {
+  overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap;
+}
+.notes-editor-topbar-copy small {
+  overflow: hidden; color: var(--shihab-text-muted); font-size: 10px;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.notes-save-compact {
+  min-height: 34px; flex: 0 0 auto; gap: 6px; padding: 0 11px; white-space: nowrap;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-editor-heading {
+  display: flex; min-width: 0; flex-wrap: wrap; align-items: flex-start; gap: 8px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-editor-heading > div:first-child {
+  min-width: 0; flex: 1 1 220px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-editor-heading p {
+  margin: 2px 0 0; font-size: 11px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-header-actions {
+  min-width: 0; flex-wrap: wrap; gap: 6px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-header-actions button {
+  min-height: 32px; padding-inline: 8px; font-size: 11px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-citation-summary {
+  flex: 0 0 auto; padding-block: 7px; font-size: 11px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-title-input {
+  flex: 0 0 auto; min-height: 48px; font-size: clamp(20px,2vw,28px);
+}
+.knowledge-page.knowledge-page-notes .knowledge-standalone-editor {
+  display: flex; min-width: 0; min-height: 0; flex: 0 0 auto; flex-direction: column;
+}
+.knowledge-page.knowledge-page-notes .knowledge-standalone-editor .rich-editor-toolbar {
+  position: sticky; z-index: 3; top: 46px; flex-wrap: wrap;
+  max-width: 100%; overflow: visible; background: var(--shihab-panel);
+}
+.knowledge-page.knowledge-page-notes .knowledge-standalone-editor .rich-editor-content {
+  min-width: 0; min-height: 340px; max-width: 72ch; overflow: visible !important;
+  overflow-wrap: anywhere; scrollbar-gutter: auto;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-empty {
+  display: flex; min-width: 0; min-height: 220px; flex: 1 1 auto; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px; margin: auto; padding: 20px; text-align: center;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-empty h2 { margin: 0; font-size: 17px; }
+.knowledge-page.knowledge-page-notes .knowledge-note-empty p {
+  max-width: 42ch; margin: 0; color: var(--shihab-text-secondary); font-size: 12px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-empty .notes-empty-browse { min-height: 36px; }
+.knowledge-page.knowledge-page-notes .knowledge-note-editor-actions { display: none !important; }
+@media (max-width: 1099px) {
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout { grid-template-columns: minmax(0,1fr); }
+  .knowledge-page.knowledge-page-notes .knowledge-notes-sidebar { display: none !important; }
+  .knowledge-page.knowledge-page-notes .knowledge-note-editor { width: 100%; max-width: none; }
+  .knowledge-page.knowledge-page-notes .notes-back-button { display: inline-flex; }
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout[data-drawer-open="true"] > .knowledge-notes-sidebar {
+    position: absolute; z-index: 30; inset-block: 0; inset-inline-start: 0;
+    display: flex !important; width: min(340px,88%); max-width: 100%; height: 100%;
+    box-shadow: 14px 0 38px rgba(0,0,0,.36);
+  }
+}
+@media (max-width: 759px) {
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout { display: block !important; }
+  .knowledge-page.knowledge-page-notes .knowledge-notes-sidebar,
+  .knowledge-page.knowledge-page-notes .knowledge-note-editor {
+    width: 100%; height: 100%; max-height: none; min-height: 0;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout[data-compact-view="list"] > .knowledge-notes-sidebar {
+    display: flex !important; position: relative; inset: auto; box-shadow: none;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout[data-compact-view="list"] > .knowledge-note-editor {
+    display: none !important;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout[data-compact-view="editor"] > .knowledge-notes-sidebar {
+    display: none !important;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout[data-compact-view="editor"] > .knowledge-note-editor {
+    display: flex !important; height: 100%;
+  }
+  .knowledge-page.knowledge-page-notes .knowledge-note-editor { padding: 10px 12px; }
+  .knowledge-page.knowledge-page-notes .notes-editor-topbar { top: -10px; margin: -10px 0 2px; }
+  .knowledge-page.knowledge-page-notes .knowledge-note-header-actions { width: 100%; }
+  .knowledge-page.knowledge-page-notes .knowledge-note-header-actions button { flex: 0 1 auto; }
+  .knowledge-page.knowledge-page-notes .knowledge-standalone-editor .rich-editor-content { min-height: 260px; }
+}
+@media (max-height: 650px) {
+  .knowledge-page.knowledge-page-notes .note-folder-browser { margin-bottom: 6px; }
+  .knowledge-page.knowledge-page-notes .knowledge-note-title-input { min-height: 40px; }
+  .knowledge-page.knowledge-page-notes .knowledge-standalone-editor .rich-editor-content { min-height: 220px; }
+}
+
+/* A scrollable, right-side page annotation dock preserves PDF page height. */
+.reader-page-workspace {
+  display: flex; min-width: 0; min-height: 0; flex: 1 1 0; overflow: hidden;
+}
+.reader-page-workspace > .reader-scroll { min-width: 0; min-height: 0; flex: 1 1 0; }
+.reader-page-workspace > .annotation-list-sidebar {
+  display: flex; width: clamp(150px,19vw,225px); min-width: 0; max-width: 31%;
+  min-height: 0; flex: 0 0 clamp(150px,19vw,225px); flex-direction: column;
+  gap: 9px; overflow: hidden; padding: 10px;
+  border-inline-start: 1px solid var(--shihab-border); background: var(--shihab-panel);
+}
+.annotation-list-sidebar .annotation-list-heading {
+  display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between;
+  gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--shihab-border);
+}
+.annotation-list-sidebar .annotation-list-heading strong {
+  min-width: 0; font-size: 11px; line-height: 1.4;
+}
+.annotation-list-sidebar .annotation-list-heading span { flex: 0 0 auto; color: var(--shihab-text-muted); font-size: 11px; }
+.annotation-list-sidebar .annotation-list-items {
+  display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; gap: 6px;
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable;
+}
+.annotation-list-sidebar .annotation-list-item {
+  display: grid; min-width: 0; flex: 0 0 auto;
+  grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 4px;
+}
+.annotation-list-sidebar .annotation-list-item > button {
+  min-width: 0; min-height: 34px; padding: 6px; overflow-wrap: anywhere;
+}
+.annotation-list-sidebar .annotation-list-select { text-align: start; white-space: normal; line-height: 1.4; }
+@container shihab-reader (max-width: 780px) {
+  .reader-page-workspace > .annotation-list-sidebar { width: 150px; flex-basis: 150px; padding: 7px; }
+}
+@container shihab-reader (max-width: 480px) {
+  .reader-page-workspace > .annotation-list-sidebar { width: 132px; flex-basis: 132px; padding: 6px; }
+  .annotation-list-sidebar .annotation-list-item > button { min-height: 30px; padding: 4px; font-size: 10px; }
+}
