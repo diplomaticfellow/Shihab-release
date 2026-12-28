@@ -10,6 +10,7 @@ test("reader keeps primary annotation tools visible and groups revision symbols"
   assert.match(reader, /\["select", "highlight", "underline", "bracket", "text", "area"\]/);
   assert.match(reader, /\["tick", "memorise", "square", "arrow", "optional-arrow", "star"\]/);
   assert.match(reader, /className="annotation-study-marks"/);
+  assert.match(reader, /className="reader-title" title=\{title\} dir="auto"/);
   assert.match(reader, /className="annotation-study-marks-menu"/);
   assert.match(reader, /dir="auto"><bdi>\{title\}<\/bdi>/);
   const preferences = await read("src/utils/preferences.ts");
