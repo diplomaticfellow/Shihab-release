@@ -3489,16 +3489,21 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               {isNativeDesktop() && <button type="button" className="settings-button" onClick={() => void openSettings()} title={t("settingsButton")} aria-label={t("settingsButton")}><Settings size={16}/></button>}
               <div className="library-header-file-actions" aria-label={t("backupExportTitle")}>
                 <label className="upload-button">
-                  <Upload size={16}/><span>{uploading ? t("importing") : t("uploadPdfs")}</span>
+                  <Plus size={16}/><span>{uploading ? t("importing") : t("uploadPdfs")}</span>
                   <input type="file" accept="application/pdf,.pdf" multiple hidden disabled={!ready || uploading} onChange={event => void uploadPDFs(event)}/>
                 </label>
-                <button type="button" className="backup-action-button" title={t("backupExportTitle")} onClick={() => void exportLibraryBackup()} disabled={!ready || backupBusy || uploading}>
-                  <Download size={15}/><span>{backupBusy ? t("working") : t("exportBackup")}</span>
-                </button>
-                <label className="backup-action-button backup-import-button" title={t("backupImportTitle")} aria-disabled={!ready || backupBusy || uploading}>
-                  <FolderOpen size={15}/><span>{t("importBackup")}</span>
-                  <input type="file" accept=".studybackup,.zip,application/zip" hidden disabled={!ready || backupBusy || uploading} onChange={event => void importLibraryBackup(event)}/>
-                </label>
+                <details className="library-backup-menu">
+                  <summary aria-label={t("backupActions")} title={t("backupActions")}><MoreVertical size={16}/><span>{t("backupActions")}</span></summary>
+                  <div className="library-backup-menu-list">
+                    <button type="button" className="backup-action-button" title={t("backupExportTitle")} onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); void exportLibraryBackup(); }} disabled={!ready || backupBusy || uploading}>
+                      <Download size={15}/><span>{backupBusy ? t("working") : t("exportBackup")}</span>
+                    </button>
+                    <label className="backup-action-button backup-import-button" title={t("backupImportTitle")} aria-disabled={!ready || backupBusy || uploading}>
+                      <FolderOpen size={15}/><span>{t("importBackup")}</span>
+                      <input type="file" accept=".studybackup,.zip,application/zip" hidden disabled={!ready || backupBusy || uploading} onChange={event => void importLibraryBackup(event)}/>
+                    </label>
+                  </div>
+                </details>
               </div>
             </div>
           </header>
