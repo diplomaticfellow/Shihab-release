@@ -67,7 +67,8 @@ test("colour picker uses viewport-aware fixed positioning and tracks scroll/resi
   assert.match(reader, /computePopoverPosition/);
   assert.match(reader, /addEventListener\("resize"/);
   assert.match(reader, /addEventListener\("scroll",\s*reposition,\s*true\)/);
-  assert.match(reader, /position:\s*"fixed"/);
+  const css = read("src/responsive-workspace.css");
+  assert.match(css, /\.annotation-color-popover\s*\{[^}]*position:\s*fixed/s);
 });
 
 test("OCR diagnostic is surfaced in the reader and includes per-page failure reasons", () => {
