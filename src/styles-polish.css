@@ -2713,7 +2713,24 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .dashboard-hero-copy h2 span { color: var(--text-primary); }
 .dashboard-hero-copy p { max-width: 72ch; font-size: 13px; line-height: 1.45; }
 .dashboard-eyebrow { color: var(--text-secondary); font-size: 11px; letter-spacing: .08em; }
-.dashboard-hero-visual { display: none !important; }
+.dashboard-hero-copy { flex: 1 1 58%; }
+.dashboard-hero-visual {
+  display: grid !important; position: relative; width: min(420px, 40%); min-width: 250px;
+  grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 6px;
+  transform: none; isolation: isolate;
+}
+.dashboard-hero-visual :is(.dashboard-visual-orbit,.dashboard-visual-line,.dashboard-visual-caption) { display: none !important; }
+.dashboard-flow-card {
+  position: relative !important; inset: auto !important; display: flex; min-width: 0; min-height: 48px;
+  align-items: center; justify-content: space-between; gap: 6px; padding: 7px;
+  border: 1px solid var(--border-default); border-radius: 8px; background: var(--bg-surface-elevated);
+  box-shadow: none; text-align: start;
+}
+.dashboard-flow-card > .dashboard-flow-icon { flex: 0 0 auto; color: var(--text-secondary); }
+.dashboard-flow-card > span:nth-child(2) { display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; gap: 2px; text-align: start; }
+.dashboard-flow-card > span:nth-child(2) strong { overflow: hidden; color: var(--text-primary); font-size: 10px; line-height: 1.25; text-overflow: ellipsis; }
+.dashboard-flow-card > span:nth-child(2) small { overflow: hidden; color: var(--text-secondary); font-size: 9px; line-height: 1.25; text-overflow: ellipsis; }
+.dashboard-flow-card > b { flex: 0 0 auto; color: var(--text-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .dashboard-hero-foot { margin-block-start: 5px; align-items: center; gap: 8px 12px; }
 .dashboard-resume-button { min-height: 34px; padding-inline: 10px; border-color: var(--border-default); }
 .dashboard-resume-button > svg { color: var(--accent-primary); }
@@ -2806,6 +2823,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 @media (max-width: 620px) {
   .dashboard-hero { max-height: none; align-items: flex-start; }
   .dashboard-hero-copy h2 { font-size: 20px; }
+  .dashboard-hero-visual { width: 100%; min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dashboard-flow-card { min-height: 42px; padding: 6px; }
+  .dashboard-flow-card > span:nth-child(2) small { display: none; }
   .dashboard-metrics > div { min-height: 64px; }
   .library-backup-menu > summary span { display: none; }
 }
@@ -2845,6 +2865,19 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .reader-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reader-title bdi { unicode-bidi: isolate; }
 .reader-toolbar, .reader-controls, .annotation-toolbar { min-width: 0; }
+.pin-note-dialog { width: min(560px, 100%); max-height: 78vh; max-height: 78dvh; }
+.pin-note-header { padding-inline: 20px; }
+.pin-note-heading-copy { min-width: 0; }
+.pin-note-heading-copy > span { color: var(--text-secondary); }
+.pin-note-readonly, .pin-rich-note { min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.pin-note-actions { padding-inline: 20px; }
+.pin-note-actions .danger-text-button { margin-inline-end: auto; color: var(--status-danger); }
+.pin-note-actions .primary-button { margin-inline-start: 0; }
+.app-shell[dir="rtl"] .pin-note-actions { flex-direction: row !important; }
+.app-shell[dir="rtl"] .pin-note-actions .danger-text-button { margin-inline-end: auto; margin-inline-start: 0; }
+.app-shell[dir="rtl"] .reader-back > svg { transform: rotate(180deg); }
+.reader-index-status.indexed { color: var(--status-success); border-color: color-mix(in srgb, var(--status-success) 42%, transparent); }
+.reader-index-status.ocr_in_progress, .reader-index-status.indexing { color: var(--status-info); border-color: color-mix(in srgb, var(--status-info) 42%, transparent); }
 @media (max-width: 900px) {
   .annotation-toolbar { align-items: stretch; }
   .annotation-tool-buttons { flex: 1 1 100%; }
