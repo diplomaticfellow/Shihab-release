@@ -290,7 +290,7 @@ export function collectTopDegreeLabelIds(
   degree: ReadonlyMap<string, number>,
   positions: ReadonlyMap<string, GraphPoint>,
   maxLabels = 3,
-  labelWidth = 176,
+  labelWidth = 216,
   labelHeight = 22
 ): Set<string> {
   const candidates = [...degree.entries()]
