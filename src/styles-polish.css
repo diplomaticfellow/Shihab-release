@@ -3049,3 +3049,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   border-block-end: 1px solid var(--border-default);
   scrollbar-width: thin;
 }
+
+
+.reader-controls > button.reader-history-button.active,
+.reader-controls > button.reader-history-button[aria-pressed="true"] {
+  border-color: var(--border-accent);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
