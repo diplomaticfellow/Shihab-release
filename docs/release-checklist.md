@@ -75,4 +75,4 @@ This checklist tracks actual release blockers for the Windows-first Shihab deskt
 
 The first release focuses on PDF reading, annotations, numbered pins, standalone notes, nested folders, tags, cross-references, the knowledge graph and portable backup/restore.
 
-OCR, spaced repetition, the Library Revision Queue, analytics, EPUB import and hosted Shihab document storage remain outside the first release.
+spaced repetition and the Library Revision Queue, analytics, EPUB import and hosted Shihab document storage remain outside the first release.
