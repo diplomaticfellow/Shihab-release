@@ -23,6 +23,12 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - name: Install the isolated browser-test runner
+        run: npm install --no-save --package-lock=false @playwright/test@1.66.1
+      - name: Install Chromium for responsive layout checks
+        run: npx playwright install --with-deps chromium
+      - name: Test responsive desktop layouts and interactions
+        run: npm run test:responsive
       - name: Benchmark disposable library scale fixtures
         run: npm run benchmark:library
 

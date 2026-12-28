@@ -1,0 +1,142 @@
+import { test, expect } from "@playwright/test";
+
+const viewportProfiles = [
+  { width: 1440, height: 900, scale: 1 },
+  { width: 1280, height: 720, scale: 1.25 },
+  { width: 1024, height: 768, scale: 1.5 },
+  { width: 800, height: 600, scale: 1.25 },
+  { width: 640, height: 440, scale: 1.5 },
+  { width: 560, height: 360, scale: 1.5 },
+  { width: 480, height: 280, scale: 1.5 }
+];
+
+async function expectNoClippedLayout(page, selectors) {
+  const clipped = await page.evaluate((items) => items.flatMap(selector => {
+    const element = document.querySelector(selector);
+    if (!element) return [];
+    const style = getComputedStyle(element);
+    const clips = style.overflowX === "hidden" || style.overflowX === "clip";
+    return clips && element.scrollWidth > element.clientWidth + 2
+      ? [{ selector, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth }]
+      : [];
+  }), selectors);
+  expect(clipped, "content must not be silently clipped horizontally").toEqual([]);
+}
+
+async function expectButtonsDoNotOverlap(page, selector) {
+  const intersections = await page.locator(selector).evaluateAll(buttons => {
+    const rects = buttons.map(button => button.getBoundingClientRect());
+    const overlaps = [];
+    for (let i = 0; i < rects.length; i += 1) {
+      for (let j = i + 1; j < rects.length; j += 1) {
+        const a = rects[i], b = rects[j];
+        const width = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const height = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (width > 1 && height > 1) overlaps.push([i, j]);
+      }
+    }
+    return overlaps;
+  });
+  expect(intersections, "toolbar buttons must not overlap").toEqual([]);
+}
+
+for (const profile of viewportProfiles) {
+  test(`library, notes and reader remain usable at ${profile.width}×${profile.height} CSS px / ${profile.scale} DPR`, async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width: profile.width, height: profile.height },
+      deviceScaleFactor: profile.scale
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    const openScreen = async screen => page.goto(`/tests/fixtures/responsive-window.html?screen=${screen}`);
+
+    try {
+      await openScreen("library");
+      await expect(page.locator(".library-page")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Import PDF", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Backup", exact: true })).toBeVisible();
+      await expect(page.locator(".workspace-nav-item")).toHaveCount(2);
+      await expectNoClippedLayout(page, [".library-page", ".library-header", ".dashboard-hero", ".workspace-nav", ".library-section"]);
+
+      await openScreen("notes");
+      await expect(page.locator(".knowledge-page-notes")).toBeVisible();
+      await expect(page.locator(".knowledge-note-editor-actions .primary-button")).toBeVisible();
+      await expect(page.locator(".rich-editor-font-select")).toBeVisible();
+      await page.locator(".rich-editor-content p").click();
+      await page.keyboard.press("Control+A");
+      await expect.poll(() => page.evaluate(() => document.getSelection()?.toString() || "")).toContain("Shihab font selection works.");
+      const fontSelect = page.locator(".rich-editor-font-select");
+      await fontSelect.click();
+      await fontSelect.selectOption("lora");
+      await expect(page.locator(".rich-editor-content [data-shihab-font-family='lora']")).toContainText("Shihab font selection works.");
+      await expect(fontSelect).toHaveValue("lora");
+      await page.locator(".knowledge-note-editor-actions .primary-button").scrollIntoViewIfNeeded();
+      await expectNoClippedLayout(page, [".knowledge-page-notes", ".knowledge-notes-layout", ".knowledge-notes-sidebar", ".knowledge-note-editor"]);
+
+      await openScreen("graph");
+      await expect(page.locator(".knowledge-page-graph")).toBeVisible();
+      await expect(page.locator(".knowledge-graph-search")).toBeVisible();
+      await expect(page.locator(".knowledge-graph-zoom button")).toHaveCount(4);
+      await expect(page.locator(".knowledge-graph-canvas")).toBeVisible();
+      await expect(page.locator(".knowledge-graph-settings")).toBeVisible();
+      await expect(page.locator(".graph-reset-colours")).toBeVisible();
+      await expectNoClippedLayout(page, [".knowledge-page-graph", ".knowledge-graph-toolbar", ".knowledge-graph-layout", ".knowledge-graph-settings"]);
+
+      await openScreen("reader");
+      await expect(page.locator(".reader-back")).toBeVisible();
+      await expect(page.locator(".reader-title")).toBeVisible();
+      const titleLayout = await page.locator(".reader-title").evaluate(element => ({
+        display: getComputedStyle(element).display,
+        visibility: getComputedStyle(element).visibility,
+        rect: (() => { const r = element.getBoundingClientRect(); return { x:r.x, y:r.y, width:r.width, height:r.height }; })(),
+        toolbarHeight: element.parentElement?.getBoundingClientRect().height || 0
+      }));
+      console.log("Reader title layout:", titleLayout);
+      await expect(page.locator(".reader-controls .revision-toggle")).toBeVisible();
+      await expect(page.locator(".reader-controls .add-pin-button")).toBeVisible();
+      await expect(page.locator(".annotation-tool")).toHaveCount(9);
+      await expect(page.locator(".reader-index-error")).toBeVisible();
+      await expectButtonsDoNotOverlap(page, ".reader-controls button");
+      await expectNoClippedLayout(page, [".reader-shell", ".reader-toolbar", ".annotation-toolbar", ".reader-content"]);
+
+      if (profile.width <= 780) {
+        const direction = await page.locator(".reader-content").evaluate(el => getComputedStyle(el).flexDirection);
+        expect(direction).toBe("column");
+      }
+
+      await page.locator("#demo-picker .annotation-color-trigger").evaluate(element => {
+        Object.assign(element.style, { position: "fixed", right: "8px", bottom: "8px", left: "auto", top: "auto", zIndex: "1100" });
+      });
+      await page.locator("#demo-picker .annotation-color-trigger").click();
+      const popover = page.locator("body > .annotation-color-popover");
+      await expect(popover).toBeVisible();
+      const rect = await popover.boundingBox();
+      const popupDebug = await popover.evaluate(element => {
+        const r = element.getBoundingClientRect();
+        const trigger = document.querySelector("#demo-picker .annotation-color-trigger");
+        const a = trigger?.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          rect: { x:r.x, y:r.y, width:r.width, height:r.height, bottom:r.bottom },
+          inline: { position: element.style.position, top: element.style.top, height: element.style.height, maxHeight: element.style.maxHeight },
+          computed: { position: style.position, top: style.top, height: style.height, maxHeight: style.maxHeight, display: style.display, overflowY: style.overflowY, minHeight: style.minHeight },
+          anchor: a ? { top:a.top, bottom:a.bottom, right:a.right } : null,
+          viewport: { width:innerWidth, height:innerHeight }
+        };
+      });
+      console.log("Popup geometry diagnostics:", popupDebug);
+      expect(rect).not.toBeNull();
+      expect(rect.x).toBeGreaterThanOrEqual(0);
+      expect(rect.y).toBeGreaterThanOrEqual(0);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(profile.width + 1);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(profile.height + 1);
+      await page.keyboard.press("Escape");
+      await expect(popover).toBeHidden();
+
+      expect(errors, "no runtime errors in responsive fixture").toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+}

@@ -367,6 +367,9 @@ fn run_tesseract(
         return Ok(None);
     };
     let language = if tessdata.join("eng.traineddata").is_file() { "ara+eng" } else { "ara" };
+    let stderr_path = output_base.with_extension("stderr.log");
+    let stderr_file = fs::File::create(&stderr_path)
+        .map_err(|error| format!("Could not create the OCR diagnostic log: {error}"))?;
     let mut child: Child = Command::new(executable)
         .arg(image_path)
         .arg(output_base)
@@ -377,7 +380,7 @@ fn run_tesseract(
         .env("OMP_THREAD_LIMIT", "1")
         .env("OMP_NUM_THREADS", "1")
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::from(stderr_file))
         .spawn()
         .map_err(|error| format!("Could not start local Tesseract OCR: {error}"))?;
 
@@ -389,7 +392,16 @@ fn run_tesseract(
         }
         match child.try_wait().map_err(|error| error.to_string())? {
             Some(status) if status.success() => break,
-            Some(_) => return Err("Tesseract could not recognise this page.".into()),
+            Some(status) => {
+                let diagnostic = fs::read_to_string(&stderr_path).unwrap_or_default();
+                let detail = diagnostic.split_whitespace().take(60).collect::<Vec<_>>().join(" ");
+                let exit_code = status.code().map(|code| code.to_string()).unwrap_or_else(|| "unknown".into());
+                return Err(if detail.is_empty() {
+                    format!("Tesseract exited with code {exit_code} and did not recognise this page.")
+                } else {
+                    format!("Tesseract exited with code {exit_code}: {detail}")
+                });
+            }
             None => thread::sleep(Duration::from_millis(150)),
         }
     }
@@ -795,8 +807,27 @@ fn status_for_document(app: &AppHandle, root: &Path, document_id: &str) -> Resul
         [document_id],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
     ).optional().map_err(|e| e.to_string())?;
-    let (job_status,total_pages,completed_pages,error) = job
+    let (job_status,total_pages,completed_pages,job_error) = job
         .unwrap_or_else(|| ("not_indexed".into(),0,0,None));
+    let page_reason: Option<String> = connection.query_row(
+        "SELECT reason FROM pdf_pages
+         WHERE document_id=?1 AND status='needs_ocr' AND reason IS NOT NULL
+         ORDER BY page ASC LIMIT 1",
+        [document_id],
+        |row| row.get(0),
+    ).optional().map_err(|e| e.to_string())?;
+    let page_error = page_reason.map(|reason| match reason.as_str() {
+        "tesseract-ara-not-installed" =>
+            "Arabic OCR is unavailable because the bundled Tesseract engine or Arabic language data could not be found.".to_string(),
+        "ocr-returned-no-text" =>
+            "OCR ran but did not find readable text on one or more pages. Some scans or page layouts may need manual review.".to_string(),
+        "cancelled-during-ocr" =>
+            "OCR was cancelled before this page completed. Retry OCR to resume the unfinished pages.".to_string(),
+        "ocr-worker-failed" =>
+            "The OCR worker stopped before this page completed. Retry OCR to resume the unfinished pages.".to_string(),
+        other => format!("OCR is required for at least one page ({other})."),
+    });
+    let error = job_error.or(page_error);
     let (indexed,needs_ocr,ocr_running): (i64,i64,i64) = connection.query_row(
         "SELECT
            SUM(CASE WHEN status='indexed' THEN 1 ELSE 0 END),

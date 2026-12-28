@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from "react";
+import { createPortal } from "react-dom";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist/types/src/display/api";
 import {
   ArrowLeft, MapPin, Minus, Plus, MousePointer, Highlighter, Underline, Brackets, Grip,
@@ -15,6 +16,7 @@ import type { PDFAnnotation } from "./pdfTypes";
 import { MARK_MEANINGS } from "./pdfTypes";
 import { exportAnnotatedPdf } from "../utils/pdfExport";
 import { clampMarkPoint } from "../utils/pdfMarks";
+import { positionPopupWithinViewport } from "../utils/viewportPositioning";
 import { getLocalPDFJSAssetUrls } from "../utils/pdfjsAssets";
 import { readPDFRangeSourceBlob, type PDFRangeSource } from "../utils/pdfRangeSource";
 import { RichTextEditor } from "./RichTextEditor";
@@ -114,20 +116,97 @@ function AnnotationColorPicker({ color, onChange, label, spectrumLabel, hexLabel
   color: string; onChange: (value: string) => void; label: string; spectrumLabel: string; hexLabel: string;
 }) {
   const [hexDraft, setHexDraft] = useState(color);
+  const [isOpen, setIsOpen] = useState(false);
+  const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({
+    position: "fixed", top: 8, left: 8, visibility: "hidden", zIndex: 1000
+  });
+  const popoverId = useId();
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => setHexDraft(color), [color]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const positionPopover = () => {
+      const trigger = triggerRef.current;
+      const panel = popoverRef.current;
+      if (!trigger || !panel) return;
+
+      const anchor = trigger.getBoundingClientRect();
+      const position = positionPopupWithinViewport(
+        { top: anchor.top, right: anchor.right, bottom: anchor.bottom },
+        { width: panel.offsetWidth || 220, height: panel.offsetHeight || 110 },
+        { width: window.innerWidth, height: window.innerHeight }
+      );
+      setPopoverStyle({
+        position: "fixed",
+        top: position.top,
+        left: position.left,
+        right: "auto",
+        bottom: "auto",
+        insetInlineEnd: "auto",
+        boxSizing: "border-box",
+        width: "max-content",
+        minHeight: 0,
+        maxWidth: position.maxWidth,
+        height: position.height,
+        maxHeight: position.maxHeight,
+        overflowX: "hidden",
+        overflowY: "auto",
+        visibility: "visible",
+        zIndex: 1000
+      });
+    };
+    const dismissOutside = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (triggerRef.current?.contains(target) || popoverRef.current?.contains(target)) return;
+      setIsOpen(false);
+    };
+
+    const frame = window.requestAnimationFrame(positionPopover);
+    window.addEventListener("resize", positionPopover);
+    document.addEventListener("scroll", positionPopover, true);
+    document.addEventListener("pointerdown", dismissOutside, true);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", positionPopover);
+      document.removeEventListener("scroll", positionPopover, true);
+      document.removeEventListener("pointerdown", dismissOutside, true);
+    };
+  }, [isOpen]);
+
+  const closePopover = () => {
+    setIsOpen(false);
+    triggerRef.current?.focus();
+  };
   const validHex = /^#[0-9a-f]{6}$/i.test(hexDraft);
-  return <details className="annotation-color-picker">
-    <summary title={label} aria-label={label}><span className="annotation-color-current" style={{ background: color }}/><Palette size={15}/></summary>
-    <div className="annotation-color-popover">
-      <label><span>{spectrumLabel}</span><input type="color" value={/^#[0-9a-f]{6}$/i.test(color) ? color : "#7aa2f7"}
-        aria-label={spectrumLabel} onChange={event => { setHexDraft(event.target.value); onChange(event.target.value); }}/></label>
-      <label><span>{hexLabel}</span><input type="text" value={hexDraft} maxLength={7} spellCheck={false} inputMode="text"
-        aria-label={hexLabel} onChange={event => { const next=event.target.value; setHexDraft(next); if (/^#[0-9a-f]{6}$/i.test(next)) onChange(next.toLowerCase()); }}
-        onBlur={() => { if (!/^#[0-9a-f]{6}$/i.test(hexDraft)) setHexDraft(color); }}
-        onKeyDown={event => { if (event.key==="Enter") (event.currentTarget as HTMLInputElement).blur(); }}/></label>
-      {!validHex && <small className="annotation-color-hint">#RRGGBB</small>}
+  return <>
+    <div className="annotation-color-picker">
+      <button ref={triggerRef} type="button" className="annotation-color-trigger"
+        title={label} aria-label={label} aria-expanded={isOpen} aria-haspopup="dialog"
+        aria-controls={popoverId} onClick={() => setIsOpen(value => !value)}
+        onKeyDown={event => { if (event.key === "Escape" && isOpen) { event.preventDefault(); closePopover(); } }}>
+        <span className="annotation-color-current" style={{ background: color }}/><Palette size={15}/>
+      </button>
     </div>
-  </details>;
+    {isOpen && createPortal(
+      <div ref={popoverRef} id={popoverId} className="annotation-color-popover" role="dialog"
+        aria-label={label} style={popoverStyle}
+        onKeyDown={event => {
+          if (event.key === "Escape") { event.preventDefault(); closePopover(); }
+        }}>
+        <label><span>{spectrumLabel}</span><input type="color" value={/^#[0-9a-f]{6}$/i.test(color) ? color : "#7aa2f7"}
+          aria-label={spectrumLabel} onChange={event => { setHexDraft(event.target.value); onChange(event.target.value); }}/></label>
+        <label><span>{hexLabel}</span><input type="text" value={hexDraft} maxLength={7} spellCheck={false} inputMode="text"
+          aria-label={hexLabel} onChange={event => { const next=event.target.value; setHexDraft(next); if (/^#[0-9a-f]{6}$/i.test(next)) onChange(next.toLowerCase()); }}
+          onBlur={() => { if (!/^#[0-9a-f]{6}$/i.test(hexDraft)) setHexDraft(color); }}
+          onKeyDown={event => { if (event.key==="Enter") (event.currentTarget as HTMLInputElement).blur(); }}/></label>
+        {!validHex && <small className="annotation-color-hint">#RRGGBB</small>}
+      </div>,
+      document.body
+    )}
+  </>;
 }
 const REVISION_FILTERS: { id: Exclude<RevisionFilter, "pins">; label: string; description: string; glyph: string }[] = [
   { id: "tick", label: "Bookmarks", description: MARK_MEANINGS.tick.label || "Highest priority; do not skip.", glyph: "✓" },
@@ -1204,6 +1283,7 @@ export function PDFReader({
                 : t("pdfIndexing")}
               {pdfIndexStatus.totalPages > 0 ? " · " + pdfIndexStatus.completedPages + "/" + pdfIndexStatus.totalPages : ""}
             </span>
+            {pdfIndexStatus.error && <small className="reader-index-error">{pdfIndexStatus.error}</small>}
             {(["needs_ocr", "failed"].includes(pdfIndexStatus.status)) && (
               <button type="button" onClick={() => void retryPdfOcr()} disabled={pdfIndexActionBusy}>{t("pdfIndexRetryOcr")}</button>
             )}

@@ -14,10 +14,10 @@
       {
         "label": "main",
         "title": "Shihab",
-        "width": 1440,
-        "height": 920,
-        "minWidth": 720,
-        "minHeight": 520,
+        "width": 1280,
+        "height": 820,
+        "minWidth": 480,
+        "minHeight": 280,
         "resizable": true,
         "fullscreen": false,
         "center": true
@@ -60,7 +60,9 @@
   },
   "bundle": {
     "active": true,
-    "resources": ["resources/native"],
+    "resources": [
+      "resources/native"
+    ],
     "targets": [
       "nsis",
       "msi"

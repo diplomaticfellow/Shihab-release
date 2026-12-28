@@ -19,7 +19,8 @@
     "desktop:msix:store": "npm run desktop:build -- --no-bundle && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-msix.ps1 -StoreSubmission",
     "pdfjs:assets": "node scripts/copy-pdfjs-assets.mjs",
     "icons:generate": "tauri icon public/favicon/logo.png --output src-tauri/icons",
-    "bundle:guard": "node scripts/assert-no-bundled-user-pdfs.mjs"
+    "bundle:guard": "node scripts/assert-no-bundled-user-pdfs.mjs",
+    "test:responsive": "playwright test --config=playwright.config.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.0",
