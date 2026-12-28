@@ -281,6 +281,41 @@ export function rebaseGraphCamera(
 }
 
 
+/**
+ * Select a small set of high-degree labels for overview zoom. Estimate each
+ * label as a 176×22 world-space box and skip overlaps so labels stay useful,
+ * not decorative noise.
+ */
+export function collectTopDegreeLabelIds(
+  degree: ReadonlyMap<string, number>,
+  positions: ReadonlyMap<string, GraphPoint>,
+  maxLabels = 3,
+  labelWidth = 176,
+  labelHeight = 22
+): Set<string> {
+  const candidates = [...degree.entries()]
+    .filter(([id, count]) => count > 0 && positions.has(id))
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const accepted: Array<{ id: string; left: number; right: number; top: number; bottom: number }> = [];
+  for (const [id] of candidates) {
+    if (accepted.length >= maxLabels) break;
+    const point = positions.get(id)!;
+    const box = {
+      id,
+      left: point.x - labelWidth / 2,
+      right: point.x + labelWidth / 2,
+      top: point.y + 24,
+      bottom: point.y + 24 + labelHeight
+    };
+    const collides = accepted.some(other =>
+      box.left < other.right + 8 && box.right + 8 > other.left &&
+      box.top < other.bottom + 6 && box.bottom + 6 > other.top
+    );
+    if (!collides) accepted.push(box);
+  }
+  return new Set(accepted.map(item => item.id));
+}
+
 /** Hysteresis prevents node labels flickering at the close-zoom boundary. */
 const GRAPH_NODE_LABEL_SHOW_ZOOM = 1.32;
 const GRAPH_NODE_LABEL_HIDE_ZOOM = 1.16;
