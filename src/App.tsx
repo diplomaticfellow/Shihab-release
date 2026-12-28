@@ -3474,11 +3474,12 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               <button type="button" className="global-search-button" onClick={() => setGlobalSearchOpen(true)} title={t("globalSearch") + " · " + searchShortcutLabel}><Search size={15}/><span>{t("globalSearch")}</span></button>
               <LanguageSwitcher language={language} onChange={setLanguage}/>
               {isNativeDesktop() && (
-                <div className={(driveError ? "drive-sync-slot is-error" : driveSyncRunning || autoDriveSyncPending ? "drive-sync-slot is-active" : "drive-sync-slot is-inactive")} aria-hidden={!driveError && !driveSyncRunning && !autoDriveSyncPending}>
-                  {(driveError || driveSyncRunning || autoDriveSyncPending) && (
-                    <span className="drive-sync-indicator" role="status" title={driveSyncProgress?.currentFile || "Google Drive synchronization"}>
+                <div className={(driveError ? "drive-sync-slot is-error" : driveSyncRunning || autoDriveSyncPending ? "drive-sync-slot is-active" : driveSyncStatus?.lastSyncedAt ? "drive-sync-slot is-synced" : "drive-sync-slot is-inactive")}
+                  aria-hidden={!driveError && !driveSyncRunning && !autoDriveSyncPending && !driveSyncStatus?.lastSyncedAt}>
+                  {(driveError || driveSyncRunning || autoDriveSyncPending || driveSyncStatus?.lastSyncedAt) && (
+                    <span className="drive-sync-indicator" role="status" aria-live="polite" title={driveSyncProgress?.currentFile || "Google Drive synchronization"}>
                       <i/>
-                      <span>{driveError || (driveSyncRunning ? driveProgressPhaseLabel(driveSyncProgress?.phase || "processing") : t("driveSyncPendingShort"))}</span>
+                      <span>{driveError || (driveSyncRunning ? driveProgressPhaseLabel(driveSyncProgress?.phase || "processing") : autoDriveSyncPending ? t("driveSyncPendingShort") : t("driveSyncSynced"))}</span>
                       {driveSyncRunning && driveSyncProgress && driveSyncProgress.totalFiles > 0 && (
                         <small>{driveSyncProgress.completedFiles}/{driveSyncProgress.totalFiles}</small>
                       )}
