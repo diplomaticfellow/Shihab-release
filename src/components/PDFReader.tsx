@@ -1271,7 +1271,7 @@ export function PDFReader({
                 onClick={() => chooseTool(tool.id)}>{tool.icon}<span>{label}</span></button>
             );
           })}
-          <details className="annotation-study-marks" open={false}>
+          <details className="annotation-study-marks">
             <summary className={STUDY_MARK_TOOLS.some(tool => tool.id === activeTool) ? "annotation-tool active" : "annotation-tool"}>
               <Type size={15}/><span>{t("studyMarks")}</span><ChevronDown size={13}/>
             </summary>
