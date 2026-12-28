@@ -11,6 +11,7 @@ const server = spawn("npm", ["run", "dev"], {
   env: { ...process.env, CI: "1" }
 });
 let browser;
+let pageForFailure;
 
 async function waitForServer() {
   const deadline = Date.now() + 45_000;
@@ -200,6 +201,7 @@ try {
   await waitForServer();
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1 });
+  pageForFailure = page;
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
   await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
@@ -229,7 +231,10 @@ try {
   console.log(JSON.stringify({ status: "passed", viewports: measurements }, null, 2));
 } catch (error) {
   await mkdir("test-results", { recursive: true });
-  if (pageForFailure) {}
+  if (pageForFailure) {
+    try { await pageForFailure.screenshot({ path: "test-results/responsive-ui-failure.png", fullPage: true }); }
+    catch {}
+  }
   throw error;
 } finally {
   if (browser) await browser.close();
