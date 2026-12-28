@@ -305,7 +305,6 @@ export function RichTextEditor({
         <ToolbarButton title={t("heading3")} active={editor.isActive("heading", { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}><Heading3 size={16}/></ToolbarButton>
         <select className="rich-editor-font-select" aria-label={t("fontFamily")} title={t("fontFamily")}
           value={editor.getAttributes("studyFontFamily").fontFamily || ""}
-          onMouseDown={event => event.preventDefault()}
           onChange={event => {
             const family = event.target.value;
             if (family) editor.chain().focus().setMark("studyFontFamily", { fontFamily: family }).run();

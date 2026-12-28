@@ -4,4 +4,5 @@ import {createRoot} from "react-dom/client";
 import StartupRouter from "./StartupRouter";
 import "./styles.css";
 import "./styles-polish.css";
+import "./responsive-workspace.css";
 createRoot(document.getElementById("root")!).render(<React.StrictMode><StartupRouter/></React.StrictMode>);

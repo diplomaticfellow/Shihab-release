@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { LogicalSize } from "@tauri-apps/api/dpi";
 import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import JSZip from "jszip";
@@ -28,6 +29,7 @@ import { useStartupConfig } from "./utils/startupConfig";
 import { sanitizeWindowsDisplayPath } from "./utils/displayPath";
 import { normalizePDFDisplayName } from "./utils/pdfName";
 import { remapBackupReferenceIds } from "./utils/backupReferences";
+import { fitLogicalWindowSize, type LogicalWindowSize } from "./utils/windowSizing";
 
 interface PDFEntry {
   id: string;
@@ -284,6 +286,60 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   startupConfigRef.current = startupConfig;
   const [language, setLanguage] = useState<AppLanguage>(() => loadPreferredLanguage());
   const t = (key: TranslationKey) => translate(language, key);
+
+  // Restore the last logical window size and clamp it to the active monitor.
+  useEffect(() => {
+    if (!isNativeDesktop()) return;
+    const desktopWindow = getCurrentWindow();
+    const storageKey = "shihab:window-size:v1";
+    let cancelled = false;
+    let unlistenResize: (() => void) | null = null;
+
+    const initialiseWindowSize = async () => {
+      try {
+        const monitor = await desktopWindow.currentMonitor() ?? await desktopWindow.primaryMonitor();
+        if (!monitor || cancelled) return;
+        const scaleFactor = monitor.scaleFactor || 1;
+        let preferred: LogicalWindowSize = { width: 1280, height: 820 };
+        try {
+          const saved = JSON.parse(localStorage.getItem(storageKey) || "null") as Partial<LogicalWindowSize> | null;
+          if (saved && Number.isFinite(saved.width) && Number.isFinite(saved.height)) {
+            preferred = { width: Number(saved.width), height: Number(saved.height) };
+          }
+        } catch {
+          // Ignore an invalid preference and use the default size.
+        }
+        const fitted = fitLogicalWindowSize(preferred, monitor.size, scaleFactor);
+        await desktopWindow.setSize(new LogicalSize(fitted.width, fitted.height));
+        await desktopWindow.center();
+        if (cancelled) return;
+
+        unlistenResize = await desktopWindow.onResized(async () => {
+          try {
+            const [activeMonitor, physicalSize] = await Promise.all([
+              desktopWindow.currentMonitor(),
+              desktopWindow.innerSize()
+            ]);
+            const activeScale = activeMonitor?.scaleFactor || scaleFactor;
+            localStorage.setItem(storageKey, JSON.stringify({
+              width: Math.round(physicalSize.width / activeScale),
+              height: Math.round(physicalSize.height / activeScale)
+            }));
+          } catch (error) {
+            console.warn("Could not save the Shihab window size.", error);
+          }
+        });
+      } catch (error) {
+        console.warn("Could not fit the Shihab window to the current display.", error);
+      }
+    };
+
+    void initialiseWindowSize();
+    return () => {
+      cancelled = true;
+      unlistenResize?.();
+    };
+  }, []);
   const [libraryRoot, setLibraryRoot] = useState<string | null>(null);
   const [nativeStorageSettings, setNativeStorageSettings] = useState<NativeStorageSettings | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);

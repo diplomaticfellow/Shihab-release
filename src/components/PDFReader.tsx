@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { sortPinsForRevisionGuide, type StudyPin } from "../utils/pinNotes";
+import { computePopoverPosition } from "../utils/floatingPosition";
 import { createPDFEditHistory, recordPDFEdit, undoPDFEdit, redoPDFEdit } from "../utils/pdfEditHistory";
 import { translate, type AppLanguage, type TranslationKey } from "../utils/preferences";
 import { isEditableKeyboardTarget } from "../utils/keyboardTargets.ts";
@@ -114,11 +115,46 @@ function AnnotationColorPicker({ color, onChange, label, spectrumLabel, hexLabel
   color: string; onChange: (value: string) => void; label: string; spectrumLabel: string; hexLabel: string;
 }) {
   const [hexDraft, setHexDraft] = useState(color);
+  const [isOpen, setIsOpen] = useState(false);
+  const [position, setPosition] = useState<{ top: number; left: number; width: number } | null>(null);
+  const rootRef = useRef<HTMLDetailsElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => setHexDraft(color), [color]);
+
+  const reposition = useCallback(() => {
+    const anchor = rootRef.current?.querySelector("summary");
+    const panel = panelRef.current;
+    if (!anchor || !panel) return;
+    const anchorRect = anchor.getBoundingClientRect();
+    const panelRect = panel.getBoundingClientRect();
+    setPosition(computePopoverPosition(
+      { top: anchorRect.top, right: anchorRect.right, bottom: anchorRect.bottom, left: anchorRect.left },
+      { width: panelRect.width, height: panelRect.height },
+      { width: window.innerWidth, height: window.innerHeight }
+    ));
+  }, []);
+
+  useLayoutEffect(() => {
+    if (isOpen) reposition();
+    else setPosition(null);
+  }, [isOpen, reposition]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    window.addEventListener("resize", reposition);
+    window.addEventListener("scroll", reposition, true);
+    return () => {
+      window.removeEventListener("resize", reposition);
+      window.removeEventListener("scroll", reposition, true);
+    };
+  }, [isOpen, reposition]);
+
   const validHex = /^#[0-9a-f]{6}$/i.test(hexDraft);
-  return <details className="annotation-color-picker">
+  return <details ref={rootRef} className="annotation-color-picker"
+    onToggle={() => setIsOpen(Boolean(rootRef.current?.open))}>
     <summary title={label} aria-label={label}><span className="annotation-color-current" style={{ background: color }}/><Palette size={15}/></summary>
-    <div className="annotation-color-popover">
+    <div ref={panelRef} className="annotation-color-popover"
+      style={position ? { top: position.top, left: position.left, width: position.width } : { top: 0, left: 0, visibility: "hidden" }}>
       <label><span>{spectrumLabel}</span><input type="color" value={/^#[0-9a-f]{6}$/i.test(color) ? color : "#7aa2f7"}
         aria-label={spectrumLabel} onChange={event => { setHexDraft(event.target.value); onChange(event.target.value); }}/></label>
       <label><span>{hexLabel}</span><input type="text" value={hexDraft} maxLength={7} spellCheck={false} inputMode="text"
@@ -1206,6 +1242,13 @@ export function PDFReader({
             </span>
             {(["needs_ocr", "failed"].includes(pdfIndexStatus.status)) && (
               <button type="button" onClick={() => void retryPdfOcr()} disabled={pdfIndexActionBusy}>{t("pdfIndexRetryOcr")}</button>
+            )}
+            {pdfIndexStatus.error && (
+              <small className="reader-index-diagnostic" title={pdfIndexStatus.error}>
+                {pdfIndexStatus.error === "tesseract-ara-not-installed"
+                  ? "Shihab could not locate its Arabic OCR engine or language data."
+                  : pdfIndexStatus.error}
+              </small>
             )}
             {pdfIndexStatus.status === "cancelled" && (
               <button type="button" onClick={() => void resumePdfIndex()} disabled={pdfIndexActionBusy}>{t("pdfIndexResume")}</button>
