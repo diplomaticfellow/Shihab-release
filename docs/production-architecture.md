@@ -88,4 +88,4 @@ See the [release checklist](release-checklist.md), [Windows QA checklist](window
 
 The v1 release focuses on PDF reading, annotations, numbered pins, standalone notes, folders, tags, backlinks, the knowledge graph, search, and portable backup/restore.
 
-A separate Revision dashboard, OCR, spaced repetition, EPUB import, hosted Shihab document storage, and mandatory analytics are not part of v1.
+A separate Revision dashboard, spaced repetition, EPUB import, hosted Shihab document storage, and mandatory analytics are not part of v1.

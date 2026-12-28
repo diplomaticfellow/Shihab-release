@@ -103,14 +103,16 @@ At **every** size, verify:
 - Move the window to a larger monitor after startup and confirm the user can manually resize it larger; startup fitting must not impose a permanent maximum size.
 - Confirm startup fitting does not change a maximized/fullscreen window and failure to query monitor data does not prevent the application opening.
 
-## OCR installation diagnostics
+## PDF embedded-text search
 
-Use a clean Windows account or machine that has no separately installed Tesseract. Test the exact NSIS/MSI/MSIX artifact being considered for release:
+Use the exact NSIS/MSI/MSIX artifact being considered for release:
 
-- Import a searchable Arabic PDF and a scanned Arabic PDF. Confirm text-layer extraction works without invoking OCR where possible, and that the scanned PDF is recognised using the bundled Arabic model.
-- Confirm the installed app locates its bundled Tesseract executable and `ara.traineddata` without relying on PATH or a developer's environment variables.
-- When OCR is unavailable or fails, verify the status explains the actual reason (missing bundled engine/model, Tesseract exit error, or no readable OCR output), rather than presenting only a generic Retry OCR button.
-- Retry after fixing the underlying issue or with a second test file. Confirm already indexed pages are not needlessly reprocessed and incomplete pages can resume.
+- Import a PDF with selectable English text and a PDF with selectable Arabic text. Confirm their embedded text becomes searchable after local indexing.
+- Search for known words from several pages and confirm results identify the correct document and page.
+- Import a scan or image-only PDF. Confirm it remains readable and annotatable, but pages without an embedded text layer do not appear as full-text results.
+- Use a mixed PDF containing both searchable text and image-only pages. Confirm pages with usable text are indexed independently of pages without it.
+- Confirm a page with an unusable character map does not prevent the rest of the document from opening or the remaining pages from being indexed.
+- Replace a PDF with a different source file and confirm its derived text index is rebuilt without modifying the source PDF, annotations or notes.
 
 ## Google Drive multi-device and privacy acceptance
 
