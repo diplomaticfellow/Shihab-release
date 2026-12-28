@@ -14,6 +14,7 @@ test("non-folder labels stay hidden at fit/normal zoom and reveal only at close 
   assert.equal(graphNodeLabelOpacity(1.8, true), 1);
   const graph = await read("src/components/KnowledgeGraph.tsx");
   assert.ok(graph.includes("topDegreeLabelIds.has(node.id)"));
+  assert.ok(graph.includes("showFullLabel ? node.label : shortLabel(node.label, 32)"));
   assert.ok(graph.includes("|| isHovered || isConnected"));
 });
 
