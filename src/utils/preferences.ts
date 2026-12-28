@@ -620,7 +620,7 @@ const messages = {
     standaloneNotes: "ملاحظات مستقلة",
     standaloneNotesDescription: "ملاحظات منفصلة مرتبطة بكتبك وأفكارك.",
     selectNotePrompt: "اختر ملاحظة من القائمة لقراءتها أو تحريرها.",
-    browseNotes: "تصفّح الملاحظات"
+    browseNotes: "تصفّح الملاحظات",
     newNote: "ملاحظة جديدة",
     standaloneNoteFolders: "مجلدات الملاحظات المستقلة",
     folders: "المجلدات",
