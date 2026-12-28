@@ -72,7 +72,7 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
       - run: npm ci
-      - name: Validate PowerShell packaging scripts
+      - name: Validate Microsoft Store MSIX packaging script syntax and native engine staging
         shell: pwsh
         run: |
           foreach ($scriptPath in @("scripts/package-msix.ps1", "scripts/prepare-search-engines.ps1")) {
