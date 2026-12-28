@@ -53,6 +53,7 @@ test("standalone note card contains the real editable surface and docks Save ben
   const focus = lastRule(".knowledge-note-editor-active .knowledge-standalone-editor .rich-editor-content:focus-visible {");
   assert.match(focus, /outline:\s*none\s*!important/);
   assert.match(focus, /box-shadow:\s*0 0 0 2px var\(--accent-primary-hover\),\s*0 0 0 4px var\(--accent-soft\)/);
+  assert.match(styles, /\.knowledge-note-editor-active \.knowledge-standalone-editor > \.rich-editor-toolbar\s*\{[^}]*position:\s*sticky;[^}]*inset-block-start:\s*0;/s);
 
   const selector = ".knowledge-note-editor-active .knowledge-note-editor-actions {";
   const actions = ruleBefore(selector, compactQueryStart);
