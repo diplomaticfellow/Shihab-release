@@ -26,6 +26,33 @@ jobs:
       - name: Benchmark disposable library scale fixtures
         run: npm run benchmark:library
 
+  responsive-browser-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Install Playwright without changing the application lockfile
+        run: npm install --no-save --no-package-lock playwright
+      - name: Install Chromium and system dependencies
+        run: npx playwright install --with-deps chromium
+      - name: Prepare local PDF.js runtime assets
+        run: npm run pdfjs:assets
+      - name: Exercise Shihab across compact and desktop viewport sizes
+        run: node tests/responsive-ui.playwright.mjs
+      - name: Upload responsive UI failure screenshot
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shihab-responsive-ui-failure
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   linux-rust-tests:
     runs-on: ubuntu-latest
     steps:
