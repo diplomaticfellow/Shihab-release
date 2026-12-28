@@ -286,48 +286,89 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [language, setLanguage] = useState<AppLanguage>(() => loadPreferredLanguage());
   const t = (key: TranslationKey) => translate(language, key);
 
-  // Restore the last logical window size and clamp it to the active monitor.
+  // Restore the user's preferred size, but fit it to whichever display
+  // currently hosts Shihab. Moving to a smaller monitor temporarily clamps the
+  // window; moving back restores the stored preference.
   useEffect(() => {
     if (!isNativeDesktop()) return;
     const desktopWindow = getCurrentWindow();
     const storageKey = "shihab:window-size:v1";
     let cancelled = false;
+    let preferredSize: LogicalWindowSize = { width: 1280, height: 820 };
+    let monitorSignature = "";
+    let autoFitSize: LogicalWindowSize | null = null;
     let unlistenResize: (() => void) | null = null;
+    let unlistenMoved: (() => void) | null = null;
+    let unlistenScale: (() => void) | null = null;
+
+    const fitToCurrentMonitor = async (force = false) => {
+      const monitor = await currentMonitor() ?? await primaryMonitor();
+      if (!monitor || cancelled) return;
+      const signature = [
+        monitor.name ?? "",
+        monitor.size.width,
+        monitor.size.height,
+        monitor.scaleFactor
+      ].join(":");
+      if (!force && signature === monitorSignature) return;
+      monitorSignature = signature;
+
+      const scale = monitor.scaleFactor || 1;
+      const fitted = fitLogicalWindowSize(preferredSize, monitor.size, scale);
+      const physicalSize = await desktopWindow.innerSize();
+      const currentWidth = physicalSize.width / scale;
+      const currentHeight = physicalSize.height / scale;
+      if (Math.abs(currentWidth - fitted.width) > 2 || Math.abs(currentHeight - fitted.height) > 2) {
+        autoFitSize = fitted;
+        await desktopWindow.setSize(new LogicalSize(fitted.width, fitted.height));
+      } else {
+        autoFitSize = null;
+      }
+    };
 
     const initialiseWindowSize = async () => {
       try {
-        const monitor = await currentMonitor() ?? await primaryMonitor();
-        if (!monitor || cancelled) return;
-        const scaleFactor = monitor.scaleFactor || 1;
-        let preferred: LogicalWindowSize = { width: 1280, height: 820 };
         try {
           const saved = JSON.parse(localStorage.getItem(storageKey) || "null") as Partial<LogicalWindowSize> | null;
           if (saved && Number.isFinite(saved.width) && Number.isFinite(saved.height)) {
-            preferred = { width: Number(saved.width), height: Number(saved.height) };
+            preferredSize = { width: Number(saved.width), height: Number(saved.height) };
           }
         } catch {
           // Ignore an invalid preference and use the default size.
         }
-        const fitted = fitLogicalWindowSize(preferred, monitor.size, scaleFactor);
-        await desktopWindow.setSize(new LogicalSize(fitted.width, fitted.height));
+
+        await fitToCurrentMonitor(true);
         await desktopWindow.center();
         if (cancelled) return;
 
         unlistenResize = await desktopWindow.onResized(async () => {
           try {
-            const [activeMonitor, physicalSize] = await Promise.all([
-              currentMonitor(),
-              desktopWindow.innerSize()
-            ]);
-            const activeScale = activeMonitor?.scaleFactor || scaleFactor;
-            localStorage.setItem(storageKey, JSON.stringify({
+            const [activeMonitor, physicalSize] = await Promise.all([currentMonitor(), desktopWindow.innerSize()]);
+            const activeScale = activeMonitor?.scaleFactor || 1;
+            const logicalSize = {
               width: Math.round(physicalSize.width / activeScale),
               height: Math.round(physicalSize.height / activeScale)
-            }));
+            };
+            if (autoFitSize &&
+              Math.abs(logicalSize.width - autoFitSize.width) <= 2 &&
+              Math.abs(logicalSize.height - autoFitSize.height) <= 2) {
+              autoFitSize = null;
+              return;
+            }
+            autoFitSize = null;
+            preferredSize = logicalSize;
+            localStorage.setItem(storageKey, JSON.stringify(preferredSize));
           } catch (error) {
             console.warn("Could not save the Shihab window size.", error);
           }
         });
+        unlistenMoved = await desktopWindow.onMoved(() => { void fitToCurrentMonitor(); });
+        unlistenScale = await desktopWindow.onScaleChanged(() => { void fitToCurrentMonitor(); });
+        if (cancelled) {
+          unlistenResize?.();
+          unlistenMoved?.();
+          unlistenScale?.();
+        }
       } catch (error) {
         console.warn("Could not fit the Shihab window to the current display.", error);
       }
@@ -337,6 +378,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     return () => {
       cancelled = true;
       unlistenResize?.();
+      unlistenMoved?.();
+      unlistenScale?.();
     };
   }, []);
   const [libraryRoot, setLibraryRoot] = useState<string | null>(null);
