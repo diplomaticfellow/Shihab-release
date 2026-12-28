@@ -3034,3 +3034,18 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   opacity: .48;
   cursor: not-allowed;
 }
+
+
+/* Keep the standalone-note formatting tools in reach while its body scrolls. */
+.knowledge-note-editor-active .knowledge-standalone-editor > .rich-editor-toolbar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 24;
+  align-self: stretch;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--bg-surface-elevated);
+  border-block-end: 1px solid var(--border-default);
+  scrollbar-width: thin;
+}
