@@ -450,7 +450,9 @@ export async function flushNativeLibraryWrites(): Promise<void> {
 
 /** Queue local extraction of text already embedded in a PDF. */
 export function startNativePdfTextIndex(id: string): Promise<void> {
-  return invoke<void>("start_pdf_text_indexing", { id });
+  const documentId = id.startsWith("native:") ? id.slice("native:".length) : id;
+  if (!documentId) return Promise.reject(new Error("A PDF document identifier is required."));
+  return invoke<void>("start_pdf_text_indexing", { id: documentId });
 }
 
 export interface NativeKnowledgeIndexEntry {

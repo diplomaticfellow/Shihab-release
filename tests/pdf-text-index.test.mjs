@@ -6,6 +6,7 @@ const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8"
 const indexer = read("src-tauri/src/search_index.rs");
 const native = read("src/utils/nativeLibrary.ts");
 const reader = read("src/components/PDFReader.tsx");
+const app = read("src/App.tsx");
 const buildScript = read("scripts/prepare-search-engines.ps1");
 const msix = read("scripts/package-msix.ps1");
 const workflow = read(".github/workflows/build.yml");

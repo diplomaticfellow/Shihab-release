@@ -22,7 +22,6 @@ import { readPDFRangeSourceBlob, type PDFRangeSource } from "../utils/pdfRangeSo
 import { RichTextEditor } from "./RichTextEditor";
 import { FONT_FAMILY_OPTIONS, resolveFontFamilyStack } from "../utils/fontOptions";
 import { loadRegisteredCustomFonts, type RegisteredCustomFont } from "../utils/fontRegistry";
-import { isNativeDesktop, startNativePdfTextIndex } from "../utils/nativeLibrary";
 import { AppDialog, type AppDialogConfig } from "./AppDialog";
 import { plainTextToRichHtml, richHtmlToPlainText } from "./knowledgeMarks";
 import type { KnowledgeBacklink, PDFReferenceOption, PinReferenceOption, TagSummary } from "../utils/knowledge";
@@ -787,13 +786,6 @@ export function PDFReader({
   }, []);
 
   useEffect(() => {
-    if (!isNativeDesktop() || !fileId) return;
-    void startNativePdfTextIndex(fileId).catch(error => {
-      console.warn("Could not queue embedded PDF text indexing.", error);
-    });
-  }, [fileId]);
-
-  useEffect(() => {
     try { window.localStorage.setItem(NIGHT_VIEW_STORAGE_KEY, String(nightView)); } catch { /* optional preference */ }
   }, [nightView]);
   const updatePageSize = useCallback((targetPage: number, size: { width: number; height: number }) => {
@@ -1457,7 +1449,7 @@ export function PDFReader({
           )}
           </div>
       {pageMarks.length > 0 && (
-        <aside className="annotation-list-sidebar" aria-label={{t("pageAnnotations").replace("{page}", String(pageNumber))}}>
+        <aside className="annotation-list-sidebar" aria-label={t("pageAnnotations").replace("{page}", String(pageNumber))}>
           <div className="annotation-list-heading"><strong>{t("pageAnnotations").replace("{page}", String(pageNumber))}</strong><span>{pageMarks.length}</span></div>
           <div className="annotation-list-items">
             {pageMarks.map(mark => <div key={mark.id} className={selectedMarkId === mark.id ? "annotation-list-item selected" : "annotation-list-item"}>

@@ -8,7 +8,7 @@ use std::{
     sync::{Mutex, OnceLock},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use unicode_normalization::UnicodeNormalization;
 
 static PDFIUM_INSTANCE: OnceLock<Result<Pdfium, String>> = OnceLock::new();
@@ -168,7 +168,8 @@ fn record_page(app: &AppHandle, root: &Path, id: &str, page: u32, title: &str, t
     ).map_err(|e| e.to_string())?;
     let source_id = format!("page:{id}:{page}");
     if indexable {
-        upsert_entry(&tx,"page",&source_id,Some(id),Some(page),title,text)?;
+        let app_file_id = format!("native:{id}");
+        upsert_entry(&tx,"page",&source_id,Some(&app_file_id),Some(page),title,text)?;
     } else {
         tx.execute("DELETE FROM search_entries WHERE kind='page' AND source_id=?1",[source_id]).map_err(|e|e.to_string())?;
     }
@@ -292,6 +293,7 @@ fn run_worker_loop(app:&AppHandle,root:&Path){
                 }
             }
         }
+        let _ = app.emit("shihab-pdf-index-updated", ());
     }
 }
 fn launch_worker(app:AppHandle,root:PathBuf){
@@ -372,7 +374,7 @@ pub async fn replace_knowledge_search_index(app:AppHandle,entries:Vec<KnowledgeI
     tauri::async_runtime::spawn_blocking(move||{
         let mut db=open_db(&app,&root)?;let tx=db.transaction().map_err(|e|e.to_string())?;
         let active:std::collections::HashSet<String>=entries.iter().filter(|e|e.kind=="pdf")
-            .filter_map(|e|e.file_id.clone()).collect();
+            .filter_map(|e|e.file_id.as_deref().map(|id| id.strip_prefix("native:").unwrap_or(id).to_owned())).collect();
         let previous={
             let mut statement=tx.prepare("SELECT document_id FROM pdf_text_jobs").map_err(|e|e.to_string())?;
             let rows=statement.query_map([],|r|r.get::<_,String>(0)).map_err(|e|e.to_string())?;

@@ -3029,29 +3029,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 
 
-/* Reader title must remain visible even when an older narrow-screen rule tries
-   to remove it. The name can wrap or truncate, but document identity stays. */
+/* Keep the PDF title visible and reserve a dedicated row for all controls. */
 .reader-toolbar > .reader-title {
   display: block !important;
   min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-@container shihab-reader (max-width: 780px) {
-  .reader-toolbar > .reader-back { order: 0; }
-  .reader-toolbar > .reader-title {
-    display: block !important;
-    width: 100%;
-    min-height: 1.4em;
-    flex: 1 1 100%;
-    order: 1;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .reader-toolbar > .reader-controls { order: 2; }
-  .reader-toolbar > }
-
-
-/* The floating palette must obey its viewport max-size instead of its grid
-   content's intrinsic minimum size. Long palettes scroll inside the panel. */
 .annotation-color-popover {
   box-sizing: border-box;
   min-height: 0;
@@ -3059,9 +3043,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-
-
-/* The native reader toolbar is a grid. Give its title and controls explicit rows. */
 .reader-toolbar {
   display: grid !important;
   width: 100%;
@@ -3069,7 +3050,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   max-width: 100%;
   box-sizing: border-box;
   grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto auto;
+  grid-template-rows: auto auto;
 }
 .reader-toolbar > .reader-back {
   grid-column: 1;
@@ -3077,17 +3058,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   min-width: 0;
 }
 .reader-toolbar > .reader-title {
-  display: block !important;
   grid-column: 2;
   grid-row: 1;
   width: 100%;
-  min-width: 0;
   max-width: 100%;
   flex: none;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
-.reader-toolbar > .reader-toolbar > .reader-controls {
+.reader-toolbar > .reader-controls {
   grid-column: 1 / -1;
   grid-row: 2;
   width: 100%;
@@ -3099,11 +3076,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 @container shihab-reader (max-width: 780px) {
   .reader-toolbar {
     grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
     gap: 7px 9px;
     padding: 8px 9px;
   }
   .reader-toolbar > .reader-title {
-    display: block !important;
     grid-column: 1 / -1;
     grid-row: 2;
     min-height: 1.4em;
@@ -3111,7 +3088,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     max-width: 100%;
     font-size: 12px;
   }
-  .reader-toolbar > .reader-toolbar > .reader-controls { grid-row: 4; }
+  .reader-toolbar > .reader-controls {
+    grid-row: 3;
+  }
 }
 
 
@@ -3339,4 +3318,45 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 @container shihab-reader (max-width: 480px) {
   .reader-page-workspace > .annotation-list-sidebar { width: 132px; flex-basis: 132px; padding: 6px; }
   .annotation-list-sidebar .annotation-list-item > button { min-height: 30px; padding: 4px; font-size: 10px; }
+}
+
+
+/* Notes drawer controls stay reachable while the tablet list is overlaid. */
+.knowledge-notes-sidebar-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+.notes-drawer-close {
+  display: none;
+  min-width: 34px;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--shihab-border);
+  border-radius: 8px;
+  background: var(--shihab-panel-hover);
+  color: var(--shihab-text);
+}
+.note-filter-empty {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+}
+.note-filter-empty .quiet-button {
+  min-height: 32px;
+}
+@media (max-width: 1099px) {
+  .knowledge-page.knowledge-page-notes .notes-drawer-close {
+    display: inline-flex;
+  }
+}
+@media (max-width: 759px) {
+  .knowledge-page.knowledge-page-notes .notes-drawer-close {
+    display: none;
+  }
 }

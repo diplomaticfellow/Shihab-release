@@ -1627,8 +1627,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     void write.catch(error => console.warn("Could not refresh the local full-text index.", error));
   }, [ready, libraryRoot, files, knowledgeIndex.sources, knowledgeIndex.tags, globalSearchFolders]);
 
-  // Queue the library's PDFs through one Rust worker. Existing page checkpoints
-  // are respected, so this does not rasterize already-indexed pages again.
+  // Queue local extraction of text already embedded in each native PDF. Pages
+  // without usable text remain readable but are not included in full-text search.
   useEffect(() => {
     if (!ready || !isNativeDesktop() || !libraryRoot || !files.length) return;
     let cancelled = false;
@@ -3222,7 +3222,11 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               <aside className="knowledge-notes-sidebar">
                 <div className="knowledge-notes-sidebar-heading">
                   <div><h2>{t("standaloneNotes")}</h2><p>{t("standaloneNotesDescription")}</p></div>
-                  <button type="button" className="primary-button" onClick={createStandaloneNote}><Plus size={14}/> {t("newNote")}</button>
+                  <div className="knowledge-notes-sidebar-actions">
+                    <button type="button" className="primary-button" onClick={createStandaloneNote}><Plus size={14}/> {t("newNote")}</button>
+                    <button type="button" className="notes-drawer-close" aria-label={t("close")} title={t("close")}
+                      onClick={() => setNotesDrawerOpen(false)}><X size={15}/></button>
+                  </div>
                 </div>
                                 <div className="folder-browser note-folder-browser" aria-label={t("standaloneNoteFolders")}>
                   <div className="folder-browser-toolbar">
@@ -3321,7 +3325,23 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                       </button>
                     </div>
                   ))}
-                  {!filteredStandaloneNotes.length && <div className="empty-state compact">{notes.length ? t("noNotesInFolderMatch") : t("noStandaloneNotes")}</div>}
+                  {!filteredStandaloneNotes.length && (
+                    <div className="empty-state compact note-filter-empty">
+                      {notes.length ? (
+                        <>
+                          <span>{t("noNotesInFolderMatch")}</span>
+                          <button type="button" className="quiet-button" onClick={() => {
+                            if (selectedNoteIdRef.current) saveStandaloneNoteRef.current();
+                            setKnowledgeQuery("");
+                            setSelectedNoteFolderId(null);
+                            setSelectedNoteId(null);
+                            setNotesCompactView("list");
+                            setNotesDrawerOpen(false);
+                          }}>{t("allNotes")}</button>
+                        </>
+                      ) : t("noStandaloneNotes")}
+                    </div>
+                  )}
                   {filteredStandaloneNotes.length > visibleNotes.length && <button type="button" className="library-show-more" onClick={() => setNoteVisibleLimit(value => value + 60)}>{t("showMoreLibraryItems").replace("{count}", String(filteredStandaloneNotes.length - visibleNotes.length))}</button>}
                 </div>
               </aside>
@@ -3343,7 +3363,6 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                   </button>
                   <div className="notes-editor-topbar-copy">
                     <strong>{selectedNoteId ? (notes.find(note => note.id === selectedNoteId)?.title || t("untitledNote")) : t("standaloneNotes")}</strong>
-                    <small>{selectedNoteId ? t("changesSavedOnSave") : t("selectNotePrompt")}</small>
                   </div>
                   <button type="button" className="primary-button notes-save-compact"
                     onClick={() => saveStandaloneNote()} disabled={!selectedNoteId || !notes.some(note => note.id === selectedNoteId)}>
