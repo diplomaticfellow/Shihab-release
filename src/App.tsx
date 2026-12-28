@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { LogicalSize } from "@tauri-apps/api/dpi";
+import { currentMonitor, getCurrentWindow, LogicalSize, primaryMonitor } from "@tauri-apps/api/window";
 import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import JSZip from "jszip";
@@ -297,7 +296,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
 
     const initialiseWindowSize = async () => {
       try {
-        const monitor = await desktopWindow.currentMonitor() ?? await desktopWindow.primaryMonitor();
+        const monitor = await currentMonitor() ?? await primaryMonitor();
         if (!monitor || cancelled) return;
         const scaleFactor = monitor.scaleFactor || 1;
         let preferred: LogicalWindowSize = { width: 1280, height: 820 };
@@ -317,7 +316,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         unlistenResize = await desktopWindow.onResized(async () => {
           try {
             const [activeMonitor, physicalSize] = await Promise.all([
-              desktopWindow.currentMonitor(),
+              currentMonitor(),
               desktopWindow.innerSize()
             ]);
             const activeScale = activeMonitor?.scaleFactor || scaleFactor;
