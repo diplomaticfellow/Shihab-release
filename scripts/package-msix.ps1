@@ -120,13 +120,7 @@ $nativeResourceSource = Join-Path $repoRoot "src-tauri/resources/native"
 $nativeResourceParent = Join-Path $distRoot "resources"
 $requiredNativeFiles = @(
     "pdfium/pdfium.dll",
-    "tesseract/tesseract.exe",
-    "tesseract/tessdata/ara.traineddata",
-    "tesseract/tessdata/eng.traineddata",
-    "pdfium/THIRD_PARTY_NOTICES/PDFium-LICENSE",
-    "pdfium/THIRD_PARTY_NOTICES/tesseract-LICENSE",
-    "pdfium/THIRD_PARTY_NOTICES/tessdata_fast-LICENSE",
-    "pdfium/THIRD_PARTY_NOTICES/tesseract-5.5.6.spdx.json"
+    "pdfium/THIRD_PARTY_NOTICES/PDFium-LICENSE"
 )
 foreach ($relativePath in $requiredNativeFiles) {
     $requiredPath = Join-Path $nativeResourceSource $relativePath
