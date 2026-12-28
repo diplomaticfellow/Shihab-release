@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist/types/src/display/api";
 import {
-  ArrowLeft, MapPin, Minus, Plus, MousePointer, Highlighter, Underline, Brackets, Grip,
+  ArrowLeft, ChevronDown, MapPin, Minus, Plus, MousePointer, Highlighter, Underline, Brackets, Grip,
   Square, Check, ArrowRight, Star, Type, ImagePlus, Crop, Trash2, X, Save,
   Download, PanelLeft, Lock, Unlock, Bold, Italic, Quote, AlignLeft, AlignCenter, AlignRight, Keyboard, Palette, Undo2, Redo2, Network, Moon
 } from "lucide-react";
@@ -104,6 +104,12 @@ const MARK_TOOLS: { id: MarkTool; label: string; icon: React.ReactNode }[] = [
   { id: "text", label: "Text", icon: <Type size={15}/> },
   { id: "area", label: "Area marker", icon: <Crop size={15}/> }
 ];
+const PRIMARY_MARK_TOOLS = MARK_TOOLS.filter(tool =>
+  ["select", "highlight", "underline", "bracket", "text", "area"].includes(tool.id)
+);
+const STUDY_MARK_TOOLS = MARK_TOOLS.filter(tool =>
+  ["tick", "memorise", "square", "arrow", "optional-arrow", "star"].includes(tool.id)
+);
 
 const COLORS = ["#7aa2f7", "#bb9af7", "#9ece6a", "#e0af68", "#f7768e"] as const;
 const TEXT_COLORS = ["#171310", "#3b3b3b", "#d8323c", "#9a6712", "#245aa8", "#28734d", "#6740a5", "#ffffff"] as const;
@@ -1192,7 +1198,7 @@ export function PDFReader({
     <section className={"reader-shell" + (nightView ? " night-view" : "")}>
       <header className="reader-toolbar">
         <button className="reader-back" type="button" onClick={onBack} title={t("readerBackToLibrary")}><ArrowLeft size={17}/><span>{t("library")}</span></button>
-        <div className="reader-title" title={title}>{title}</div>
+        <div className="reader-title" title={title} dir="auto"><bdi>{title}</bdi></div>
         {pdfIndexStatus && pdfIndexStatus.status !== "not_indexed" && (
           <div className={"reader-index-status " + pdfIndexStatus.status} role="status" aria-live="polite">
             <span>
@@ -1256,7 +1262,7 @@ export function PDFReader({
 
       <div className="annotation-toolbar">
         <div className="annotation-tool-buttons">
-          {MARK_TOOLS.map(tool => {
+          {PRIMARY_MARK_TOOLS.map(tool => {
             const label = t(MARK_TOOL_TRANSLATION_KEYS[tool.id]);
             const description = tool.id === "area" ? t("outlineArea") : label;
             return (
@@ -1265,6 +1271,23 @@ export function PDFReader({
                 onClick={() => chooseTool(tool.id)}>{tool.icon}<span>{label}</span></button>
             );
           })}
+          <details className="annotation-study-marks" open={false}>
+            <summary className={STUDY_MARK_TOOLS.some(tool => tool.id === activeTool) ? "annotation-tool active" : "annotation-tool"}>
+              <Type size={15}/><span>{t("studyMarks")}</span><ChevronDown size={13}/>
+            </summary>
+            <div className="annotation-study-marks-menu" role="group" aria-label={t("studyMarks")}>
+              {STUDY_MARK_TOOLS.map(tool => {
+                const label = t(MARK_TOOL_TRANSLATION_KEYS[tool.id]);
+                return <button key={tool.id} type="button"
+                  className={activeTool === tool.id ? "annotation-tool active" : "annotation-tool"}
+                  title={label + " · " + shortcutBindings[tool.id]}
+                  aria-pressed={activeTool === tool.id}
+                  onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); chooseTool(tool.id); }}>
+                  {tool.icon}<span>{label}</span>
+                </button>;
+              })}
+            </div>
+          </details>
           <label className="annotation-tool image-tool" title={t("insertImage")}>
             <ImagePlus size={15}/><span>{t("image")}</span>
             <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => void addImage(event)}/>
