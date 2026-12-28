@@ -2921,3 +2921,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .dashboard-hero { flex-wrap: wrap; max-height: none; }
   .dashboard-hero-visual { width: 100%; min-width: 0; }
 }
+
+
+/* Put the library back in the user's viewport: content starts immediately. */
+.library-page {
+  padding-block-start: clamp(14px, 1.8vw, 24px);
+  padding-inline: clamp(16px, 2vw, 32px);
+  padding-block-end: 24px;
+}
+.library-header {
+  min-height: 56px;
+  padding-block-end: 12px;
+  border-block-end: 1px solid var(--border-default);
+}
+.brand-copy p { margin-block-start: 2px; }
