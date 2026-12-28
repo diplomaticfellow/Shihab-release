@@ -40,3 +40,12 @@ test("primary button and focus-accent pairs meet their contrast thresholds", () 
     assert.ok(contrast(focus, surface) >= 3, "focus accent meets non-text contrast");
   }
 });
+
+
+test("English and Arabic application surfaces use the semantic font stacks", async () => {
+  const baseStyles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+  assert.match(css, /--font-sans:\s*"Inter",\s*system-ui/);
+  assert.match(css, /--font-arabic:\s*"IBM Plex Sans Arabic",\s*"Shihab Noto Sans Arabic"/);
+  assert.match(baseStyles, /font-family:\s*var\(--font-sans\)/);
+  assert.match(css, /\.app-shell\[dir="rtl"\]\s*\{\s*font-family:\s*var\(--font-arabic\)/);
+});
