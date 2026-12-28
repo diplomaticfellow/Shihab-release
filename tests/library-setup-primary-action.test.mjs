@@ -7,7 +7,7 @@ test("local storage is the only primary action in initial library setup", async 
   const start = app.indexOf('className="library-setup-storage-grid"');
   const end = app.indexOf('className="library-setup-privacy"', start);
   const setup = app.slice(start, end);
-  assert.match(setup, /createOrOpenLibrary\(\)[\s\S]*?className="primary-button"/);
-  assert.match(setup, /startGoogleDriveSetup\(\)[\s\S]*?className="library-storage-secondary-button"/);
+  assert.match(setup, /className="primary-button" onClick=\{\(\) => void createOrOpenLibrary\(\)\}/);
+  assert.match(setup, /className="library-storage-secondary-button" onClick=\{\(\) => void startGoogleDriveSetup\(\)\}/);
   assert.equal((setup.match(/className="primary-button"/g) || []).length, 1);
 });
