@@ -29,7 +29,7 @@ PDF.js remains the viewer/rendering path. The native PDFium path is a separate e
 
 | Component | Role | License / distribution decision |
 |---|---|---|
-| PDFium | Text extraction, ToUnicode map errors, bounded page raster | BSD-style upstream; package the matching upstream license, patent and third-party notices with the exact binary. |
+| PDFium | Text extraction, ToUnicode map errors, bounded page raster | The upstream LICENSE contains its BSD-style notice and Apache 2.0 terms, including a patent grant; package that file and the matching third-party notices with the exact binary. |
 | `pdfium-render` | Rust adapter over PDFium C API | MIT wrapper; it does not ship the PDFium binary. |
 | Tesseract 5 | Offline OCR fallback | Apache-2.0 engine; Leptonica is BSD-2-Clause. Include the Windows release SPDX bill of materials. |
 | `tessdata_fast` `ara` + `eng` | Compact LSTM models | Apache-2.0; compact integerized models suit the single-worker 8 GB target. |

@@ -70,10 +70,6 @@ $pdfiumLicensesDirectory = Get-ChildItem -LiteralPath $pdfiumExtract -Directory 
 if (-not $pdfiumLicensesDirectory) { throw "The PDFium archive did not contain its third-party licenses directory." }
 Copy-Item -LiteralPath $pdfiumLicensesDirectory.FullName -Destination (Join-Path $noticeRoot "licenses") -Recurse -Force
 
-$pdfiumPatentsBase64 = Join-Path $tempRoot "pdfium-patents.b64"
-Invoke-WebRequest -Uri "https://pdfium.googlesource.com/pdfium/+/refs/heads/chromium/8179/PATENTS?format=TEXT" -OutFile $pdfiumPatentsBase64
-$encodedPdfiumPatents = (Get-Content -Raw $pdfiumPatentsBase64).Trim()
-[IO.File]::WriteAllBytes((Join-Path $noticeRoot "PDFium-PATENTS"), [Convert]::FromBase64String($encodedPdfiumPatents))
 Invoke-WebRequest -Uri "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8179/pdfium-attestation.json" -OutFile (Join-Path $noticeRoot "pdfium-attestation.json")
 
 # Tesseract's official 5.5.6 Windows installer is NSIS. /D= is last and unquoted.

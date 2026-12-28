@@ -121,6 +121,7 @@ test("native distribution pins PDFium and Tesseract binaries and carries their n
   assert.match(script, /ara\.traineddata/);
   assert.match(script, /\.Name -eq "licenses"/);
   assert.match(script, /PDFium-LICENSE/);
+  assert.doesNotMatch(script, /pdfium\\.googlesource\\.com\\/pdfium\\/\\+\\/refs\\/heads\\/chromium\\/8179\\/PATENTS/);
   assert.match(readme, /Apache-2\.0/);
   assert.match(cargo, /pdfium-render = \{ version = "0\.9\.8", features = \["thread_safe"\] \}/);
   assert.match(cargo, /features = \["bundled"\]/);

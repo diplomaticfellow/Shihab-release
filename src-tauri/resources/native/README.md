@@ -22,7 +22,7 @@ Do not commit the downloaded binaries or user PDF data. The build uses PDFium 16
 The native index is derived state held in the Tauri app-data directory. It is not placed in the selected library directory, archive backups or Google Drive sync root.
 
 License notice summary:
-- PDFium upstream is BSD-style; retain the upstream license, patent and third-party notices for the exact binary build. The binary distribution also includes its build attestation.
+- PDFium's upstream LICENSE contains its BSD-style notice and Apache 2.0 terms, including a patent grant. Retain that file and the version-matched third-party notices for the exact binary build. The binary distribution also includes its build attestation.
 - `pdfium-render` is a Rust wrapper and does not ship the PDFium runtime itself.
 - Tesseract code is Apache-2.0; Leptonica is BSD-2-Clause. The shipped Windows installer SPDX document is included with the Tesseract notices.
 - `tessdata_fast` trained models are Apache-2.0.
