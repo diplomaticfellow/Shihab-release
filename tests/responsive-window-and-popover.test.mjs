@@ -102,4 +102,9 @@ test("window size restoration fits to the current monitor and persists resize di
   assert.match(app, /onResized/);
   assert.match(app, /new LogicalSize/);
   assert.match(app, /currentMonitor/);
+  assert.match(app, /onMoved/);
+  assert.match(app, /onScaleChanged/);
+  const capability = JSON.parse(read("src-tauri/capabilities/default.json"));
+  assert.ok(capability.permissions.includes("core:window:allow-set-size"));
+  assert.ok(capability.permissions.includes("core:window:allow-center"));
 });
