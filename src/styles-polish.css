@@ -820,7 +820,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   font-size: 13px;
   line-height: 1.6;
   direction: ltr;
-  text-align: left;
+  text-align: start;
 }
 .shihab-settings-dialog .settings-privacy-note { color: var(--shihab-text-secondary); font-size: 12px; line-height: 1.65; }
 .shihab-settings-dialog .settings-drive-account,
@@ -1790,7 +1790,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   position: absolute;
   z-index: 3;
   top: 10px;
-  right: 46px;
+  inset-inline-end: 46px;
   display: grid;
   width: 30px;
   height: 30px;
@@ -1898,7 +1898,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   border-radius: 8px;
   background: transparent;
   color: var(--text);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .global-search-results > button:hover,
@@ -2064,7 +2064,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .drive-global-sync-status {
   position: fixed;
   z-index: 850;
-  right: max(14px, env(safe-area-inset-right));
+  inset-inline-end: max(14px, env(safe-area-inset-right));
   bottom: max(14px, env(safe-area-inset-bottom));
   display: flex;
   max-width: min(460px, calc(100vw - 28px));
@@ -2715,7 +2715,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .dashboard-eyebrow { color: var(--text-secondary); font-size: 11px; letter-spacing: .08em; }
 .dashboard-hero-copy { flex: 1 1 58%; }
 .dashboard-hero-visual {
-  display: grid !important; position: relative; width: min(420px, 40%); min-width: 250px;
+  display: grid !important; position: relative; inset: auto; top: auto; right: auto; bottom: auto; left: auto; height: auto; min-height: 0; width: min(420px, 40%); min-width: 250px;
   grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 6px;
   transform: none; isolation: isolate;
 }
@@ -2821,7 +2821,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .dashboard-hero-foot { margin-block-start: 3px; }
 }
 @media (max-width: 620px) {
-  .dashboard-hero { max-height: none; align-items: flex-start; }
+  .dashboard-hero { max-height: none; align-items: stretch; flex-direction: column; }
   .dashboard-hero-copy h2 { font-size: 20px; }
   .dashboard-hero-visual { width: 100%; min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .dashboard-flow-card { min-height: 42px; padding: 6px; }
@@ -2916,3 +2916,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 [dir="rtl"] .reader-backlinks-drawer { right: auto; }
 .startup-path-row input { padding-inline: 11px; text-align: start; unicode-bidi: plaintext; }
 .library-backup-menu-list > * { min-height: 40px; }
+
+@media (min-width: 621px) and (max-width: 1080px) {
+  .dashboard-hero { flex-wrap: wrap; max-height: none; }
+  .dashboard-hero-visual { width: 100%; min-width: 0; }
+}
