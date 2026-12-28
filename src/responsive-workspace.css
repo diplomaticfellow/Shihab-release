@@ -173,3 +173,34 @@
     scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important;
   }
 }
+
+/* Keep labelled reader actions labelled at compact widths. The toolbar wraps
+   into additional rows instead of replacing or hiding feature descriptions. */
+@media (max-width: 760px) {
+  .reader-toolbar .reader-back {
+    width: auto;
+    min-width: 0;
+    justify-content: flex-start;
+    padding-inline: 9px;
+  }
+  .reader-toolbar .reader-back span {
+    display: inline;
+  }
+  .reader-controls .revision-toggle {
+    width: auto;
+    min-width: 0;
+    padding-inline: 10px;
+    justify-content: flex-start;
+  }
+  .reader-controls .revision-toggle span {
+    display: inline;
+  }
+  .reader-controls .add-pin-button {
+    width: auto;
+    max-width: 100%;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    line-height: 1.35;
+  }
+}
