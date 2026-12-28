@@ -2762,11 +2762,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 .dashboard-metrics strong, .workspace-nav-item span, .knowledge-header-stats strong { font-variant-numeric: tabular-nums; }
 .library-global-search-launcher .search-field { direction: inherit; }
-.library-global-search-launcher .search-field input { direction: auto; unicode-bidi: plaintext; text-align: start; }
+.library-global-search-launcher .search-field input { direction: inherit; unicode-bidi: plaintext; text-align: start; }
 .library-global-search-launcher .search-field kbd { margin-inline-start: auto; inset-inline-end: 12px; }
 .app-shell[dir="rtl"] { font-family: var(--font-arabic); }
 .app-shell[dir="rtl"] :is(input, textarea, [contenteditable="true"]) { text-align: start; }
-.reader-title { direction: auto; unicode-bidi: plaintext; text-align: start; }
+.reader-title { direction: inherit; unicode-bidi: plaintext; text-align: start; }
 .reader-controls { margin-inline-start: auto; }
 .onboarding-layout { width: min(680px, 100%); max-width: 680px; }
 
