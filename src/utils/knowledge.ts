@@ -11,6 +11,18 @@ export interface KnowledgeSource {
 export interface TagOccurrence extends KnowledgeSource { tag: string; snippet: string; }
 export interface TagSummary { tag: string; normalized: string; count: number; }
 export interface KnowledgeIndex { tags: TagSummary[]; occurrences: TagOccurrence[]; sources: KnowledgeSource[]; }
+
+/** Count distinct source documents behind a tag, not raw mentions. */
+export function getTagSourceBreakdown(occurrences: readonly TagOccurrence[], normalizedTag: string): { pdfs: number; notes: number } {
+  const pdfIds = new Set<string>();
+  const noteIds = new Set<string>();
+  for (const occurrence of occurrences) {
+    if (normalizeTag(occurrence.tag) !== normalizedTag) continue;
+    if (occurrence.noteId) noteIds.add(occurrence.noteId);
+    else if (occurrence.fileId) pdfIds.add(occurrence.fileId);
+  }
+  return { pdfs: pdfIds.size, notes: noteIds.size };
+}
 export interface PinReferenceOption {
   id: string; fileId: string; page: number; number: number; title: string;
   fileName: string; label: string; searchText: string;
