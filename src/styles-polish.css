@@ -2715,7 +2715,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .dashboard-eyebrow { color: var(--text-secondary); font-size: 11px; letter-spacing: .08em; }
 .dashboard-hero-copy { flex: 1 1 58%; }
 .dashboard-hero-visual {
-  display: grid !important; position: relative; inset: auto; top: auto; right: auto; bottom: auto; left: auto; height: auto; min-height: 0; width: min(420px, 40%); min-width: 250px;
+  display: grid !important; position: relative; inset: auto; height: auto; min-height: 0; width: min(420px, 40%); min-width: 250px;
   grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 6px;
   transform: none; isolation: isolate;
 }
@@ -2913,7 +2913,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .app-shell[dir="rtl"] .knowledge-note-header-actions,
 .app-shell[dir="rtl"] .knowledge-note-editor-actions { justify-content: flex-start; }
 .app-shell[dir="rtl"] .reader-backlinks-drawer { inset-inline-end: 14px; inset-inline-start: auto; }
-[dir="rtl"] .reader-backlinks-drawer { right: auto; }
+
 .startup-path-row input { padding-inline: 11px; text-align: start; unicode-bidi: plaintext; }
 .library-backup-menu-list > * { min-height: 40px; }
 
