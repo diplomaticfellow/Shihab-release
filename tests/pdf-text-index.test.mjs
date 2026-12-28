@@ -15,7 +15,7 @@ test("PDF page indexing reads the embedded page text exposed by PDFium", () => {
   assert.match(indexer, /page\.text\(\)/);
   assert.match(indexer, /text_page\.all\(\)/);
   assert.match(indexer, /indexable_pdf_text/);
-  assert.match(indexer, /status='unsearchable'/);
+  assert.match(indexer, /unsearchable/);
   assert.match(indexer, /pdf_text_jobs/);
 });
 

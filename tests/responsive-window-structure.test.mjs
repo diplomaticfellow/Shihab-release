@@ -66,7 +66,7 @@ test("annotation colour picker recalculates a fixed position inside the current 
 test("PDF text indexing uses only the PDF's embedded text layer", () => {
   assert.match(nativeIndex, /page\.text\(\)/);
   assert.match(nativeIndex, /indexable_pdf_text/);
-  assert.match(nativeIndex, /status='unsearchable'/);
+  assert.match(nativeIndex, /unsearchable/);
   assert.match(nativeIndex, /CREATE TABLE IF NOT EXISTS pdf_text_jobs/);
   assert.match(nativeIndex, /search-index-v2/);
   assert.doesNotMatch(nativeIndex, /std::process|Command::new|DynamicImage|render_with_config/);

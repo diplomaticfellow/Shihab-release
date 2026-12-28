@@ -38,5 +38,3 @@ licence notices. Indexing runs locally in a serialized background worker,
 uses page checkpoints, and stores only extracted text in the local database.
 The derived database can be deleted and rebuilt without affecting the library.
 
-The application does not render page images for text recognition and does not
-ship an image-recognition runtime or language models.
