@@ -2730,7 +2730,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     const nextContent = decoratePlainHashtags(currentDraftContent, true);
     const hasDraftChanges = currentNote.title !== nextTitle || currentNote.content !== nextContent;
     if (!hasDraftChanges && noteSaveStatus !== "error") {
-      setNoteSaveStatus("saved");
+      if (noteSaveStatus !== "saving") setNoteSaveStatus("saved");
       return;
     }
     const saveVersion = noteDraftVersionRef.current;
