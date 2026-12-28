@@ -1641,9 +1641,7 @@ pub fn run() {
             write_study_backup_chunk,
             finish_study_backup,
             cancel_study_backup,
-            search_index::start_pdf_indexing,
-            search_index::cancel_pdf_indexing,
-            search_index::get_pdf_index_status,
+            search_index::start_pdf_text_indexing,
             search_index::replace_knowledge_search_index,
             search_index::search_library_index
         ])
