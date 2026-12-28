@@ -56,8 +56,9 @@
   --muted: var(--shihab-text-secondary);
   --text: var(--text-primary);
   --bright: var(--text-primary);
-  --blue: var(--status-info);
+  --blue: var(--accent-primary);
   --violet: #A78BFA;
+  --info: var(--status-info);
   --green: var(--status-success);
   --red: var(--status-danger);
   --amber: var(--status-warning);
@@ -2849,3 +2850,36 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .annotation-tool-buttons { flex: 1 1 100%; }
   .annotation-toolbar .annotation-colors { margin-inline-start: 0; }
 }
+
+
+/* Final logical-direction and metadata refinements. */
+.document-card-open { padding-inline-start: 0; padding-inline-end: 28px; }
+.document-card-open strong {
+  display: block; min-height: 2.8em; white-space: normal; overflow: hidden;
+  text-overflow: clip; overflow-wrap: anywhere;
+}
+.document-card-open strong bdi {
+  display: -webkit-box; width: 100%; max-width: 100%; overflow: hidden;
+  white-space: normal; overflow-wrap: anywhere; text-overflow: ellipsis;
+  -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.folder-card-open { padding-inline-start: 12px; padding-inline-end: 38px; text-align: start; }
+.knowledge-tag-card {
+  position: relative; overflow: hidden; border-inline-start: 2px solid var(--accent-primary);
+  text-align: start;
+}
+.knowledge-tag-card-name { text-align: start; unicode-bidi: plaintext; }
+.knowledge-tag-card > span:last-child { font-variant-numeric: tabular-nums; }
+.drive-sync-slot.is-synced .drive-sync-indicator { border-color: var(--border-subtle); color: var(--text-secondary); }
+.drive-sync-slot.is-synced .drive-sync-indicator i { background: var(--status-success); }
+.app-shell[dir="rtl"] .library-header-actions,
+.app-shell[dir="rtl"] .library-header-file-actions,
+.app-shell[dir="rtl"] .knowledge-note-editor-actions,
+.app-shell[dir="rtl"] .reader-controls { direction: rtl; }
+.app-shell[dir="rtl"] .knowledge-note-editor-heading,
+.app-shell[dir="rtl"] .knowledge-note-header-actions,
+.app-shell[dir="rtl"] .knowledge-note-editor-actions { justify-content: flex-start; }
+.app-shell[dir="rtl"] .reader-backlinks-drawer { inset-inline-end: 14px; inset-inline-start: auto; }
+[dir="rtl"] .reader-backlinks-drawer { right: auto; }
+.startup-path-row input { padding-inline: 11px; text-align: start; unicode-bidi: plaintext; }
+.library-backup-menu-list > * { min-height: 40px; }
