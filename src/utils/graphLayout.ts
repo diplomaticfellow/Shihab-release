@@ -20,6 +20,21 @@ function preferredLength(edge: KnowledgeEdge): number {
   return 132;
 }
 
+/** Return only real graph nodes that participate in at least one edge. */
+export function collectLinkedGraphNodeIds(
+  nodes: readonly KnowledgeNode[],
+  edges: readonly KnowledgeEdge[]
+): Set<string> {
+  const nodeIds = new Set(nodes.map(node => node.id));
+  const linked = new Set<string>();
+  for (const edge of edges) {
+    if (!nodeIds.has(edge.source) || !nodeIds.has(edge.target)) continue;
+    linked.add(edge.source);
+    linked.add(edge.target);
+  }
+  return linked;
+}
+
 function forceSettle(
   nodes: readonly KnowledgeNode[],
   edges: readonly KnowledgeEdge[],
