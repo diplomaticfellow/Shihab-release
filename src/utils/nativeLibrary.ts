@@ -448,13 +448,9 @@ export async function flushNativeLibraryWrites(): Promise<void> {
 }
 
 
-export interface NativePdfIndexStatus {
-  status: "not_indexed" | "indexing" | "ocr_in_progress" | "needs_ocr" | "indexed" | "failed" | "cancelled";
-  totalPages: number;
-  indexedPages: number;
-  needsOcrPages: number;
-  completedPages: number;
-  error: string | null;
+/** Queue local extraction of text already embedded in a PDF. */
+export function startNativePdfTextIndex(id: string): Promise<void> {
+  return invoke<void>("start_pdf_text_indexing", { id });
 }
 
 export interface NativeKnowledgeIndexEntry {
@@ -473,19 +469,6 @@ export interface NativeIndexedSearchResult {
   fileId: string | null;
   page: number | null;
   snippet: string;
-}
-
-/** Queue local extraction/OCR. The Rust worker serializes all documents and resumes page checkpoints. */
-export function startNativePdfIndexing(id: string, retryNeedsOcr = false): Promise<NativePdfIndexStatus> {
-  return invoke<NativePdfIndexStatus>("start_pdf_indexing", { id, retryNeedsOcr });
-}
-
-export function cancelNativePdfIndexing(id: string): Promise<NativePdfIndexStatus> {
-  return invoke<NativePdfIndexStatus>("cancel_pdf_indexing", { id });
-}
-
-export function getNativePdfIndexStatus(id: string): Promise<NativePdfIndexStatus> {
-  return invoke<NativePdfIndexStatus>("get_pdf_index_status", { id });
 }
 
 export function replaceNativeKnowledgeSearchIndex(entries: NativeKnowledgeIndexEntry[]): Promise<void> {
