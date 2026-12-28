@@ -3010,3 +3010,30 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   background: var(--accent-soft);
   color: var(--text-primary);
 }
+
+
+/* Local storage is the default setup path; Drive remains an optional secondary action. */
+.library-storage-choice .library-storage-secondary-button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-block-start: auto;
+  padding-inline: 18px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.library-storage-choice .library-storage-secondary-button:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+.library-storage-choice .library-storage-secondary-button:disabled {
+  opacity: .48;
+  cursor: not-allowed;
+}
