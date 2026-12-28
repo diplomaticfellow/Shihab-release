@@ -27,8 +27,19 @@ Remove-Item -LiteralPath $tesseractRoot -Recurse -Force -ErrorAction SilentlyCon
 New-Item -ItemType Directory -Force -Path $pdfiumRoot, $tesseractRoot, $tessdataRoot | Out-Null
 
 function Assert-Sha256([string]$Path, [string]$Expected, [string]$Name) {
-  $actual = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
-  if ($actual -ne $Expected.ToLowerInvariant()) { throw "$Name checksum mismatch. Expected $Expected, got $actual." }
+  $algorithm = [System.Security.Cryptography.SHA256]::Create()
+  $stream = [IO.File]::OpenRead($Path)
+  try {
+    $hashBytes = $algorithm.ComputeHash($stream)
+    $actual = ([BitConverter]::ToString($hashBytes)).Replace("-", "").ToLowerInvariant()
+  }
+  finally {
+    $stream.Dispose()
+    $algorithm.Dispose()
+  }
+  if ($actual -ne $Expected.ToLowerInvariant()) {
+    throw "$Name checksum mismatch. Expected $Expected, got $actual."
+  }
 }
 function Download-Verified([string]$Url, [string]$Destination, [string]$Sha256) {
   Invoke-WebRequest -Uri $Url -OutFile $Destination
