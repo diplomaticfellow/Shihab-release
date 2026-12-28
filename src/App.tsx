@@ -3127,13 +3127,12 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
 
   return (
     <main className="app-shell" dir={getTextDirection(language)}>
-      {nativeStorageSettings?.driveConnected &&
+      {mode !== "library" && nativeStorageSettings?.driveConnected &&
         (nativeStorageSettings.mode === "drive" || startupConfig.driveSyncEnabled) &&
         (driveSyncRunning || autoDriveSyncPending || Boolean(driveError)) && (
           <div className={driveError ? "drive-global-sync-status error" : "drive-global-sync-status"} role="status" aria-live="polite">
             <Cloud size={14}/>
             <span>{driveError || (driveSyncRunning ? t("driveSyncing") : t("driveSyncPendingShort"))}</span>
-            {driveError && <button type="button" onClick={() => void openSettings()}>{t("settingsButton")}</button>}
           </div>
         )}
       {globalSearchOpen && (
@@ -3475,12 +3474,12 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               <button type="button" className="global-search-button" onClick={() => setGlobalSearchOpen(true)} title={t("globalSearch") + " · " + searchShortcutLabel}><Search size={15}/><span>{t("globalSearch")}</span></button>
               <LanguageSwitcher language={language} onChange={setLanguage}/>
               {isNativeDesktop() && (
-                <div className={driveSyncRunning ? "drive-sync-slot is-active" : "drive-sync-slot is-inactive"} aria-hidden={!driveSyncRunning}>
-                  {driveSyncRunning && (
+                <div className={(driveError ? "drive-sync-slot is-error" : driveSyncRunning || autoDriveSyncPending ? "drive-sync-slot is-active" : "drive-sync-slot is-inactive")} aria-hidden={!driveError && !driveSyncRunning && !autoDriveSyncPending}>
+                  {(driveError || driveSyncRunning || autoDriveSyncPending) && (
                     <span className="drive-sync-indicator" role="status" title={driveSyncProgress?.currentFile || "Google Drive synchronization"}>
                       <i/>
-                      <span>{driveSyncProgress ? driveProgressPhaseLabel(driveSyncProgress.phase) : "Syncing with Drive"}</span>
-                      {driveSyncProgress && driveSyncProgress.totalFiles > 0 && (
+                      <span>{driveError || (driveSyncRunning ? driveProgressPhaseLabel(driveSyncProgress?.phase || "processing") : t("driveSyncPendingShort"))}</span>
+                      {driveSyncRunning && driveSyncProgress && driveSyncProgress.totalFiles > 0 && (
                         <small>{driveSyncProgress.completedFiles}/{driveSyncProgress.totalFiles}</small>
                       )}
                     </span>
