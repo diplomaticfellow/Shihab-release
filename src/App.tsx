@@ -3453,7 +3453,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                     <h3>{t("driveStorageTitle")}</h3>
                     <p>{t("driveStorageDescription")}</p>
                   </div>
-                  <button type="button" className="primary-button" onClick={() => void startGoogleDriveSetup()} disabled={!nativeStorageSettings?.driveConfigured || driveBusy || choosingLibrary}>
+                  <button type="button" className="library-storage-secondary-button" onClick={() => void startGoogleDriveSetup()} disabled={!nativeStorageSettings?.driveConfigured || driveBusy || choosingLibrary}>
                     <Cloud size={16}/>{driveBusy ? t("driveConnecting") : t("driveStartSetup")}
                   </button>
                   <p className="library-storage-note">{t("driveOfflineCacheSetup")}</p>
