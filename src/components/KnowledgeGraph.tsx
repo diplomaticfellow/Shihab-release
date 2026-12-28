@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Minus, Plus, RotateCcw, Search, X } from "lucide-react";
 import { findKnowledgeHoverNodeIds, isKnowledgeHoverEdgeVisible, isKnowledgeFolderNode, type KnowledgeGraphData, type KnowledgeNode, type KnowledgeNodeType } from "../utils/knowledge";
-import { calculateGraphViewportFit, collectGraphDragGroupIds, collectLinkedGraphNodeIds, graphNodeLabelOpacity, layoutKnowledgeGraph, rebaseGraphCamera, relaxKnowledgeGraph, shouldShowGraphNodeLabels, translateGraphDragGroup, type GraphPoint } from "../utils/graphLayout";
+import { calculateGraphViewportFit, collectGraphDragGroupIds, collectLinkedGraphNodeIds, collectTopDegreeLabelIds, graphNodeLabelOpacity, layoutKnowledgeGraph, rebaseGraphCamera, relaxKnowledgeGraph, shouldShowGraphNodeLabels, translateGraphDragGroup, type GraphPoint } from "../utils/graphLayout";
 import { translate, type AppLanguage, type TranslationKey } from "../utils/preferences";
 
 export type GraphColours = Record<KnowledgeNodeType, string> & { tagOverrides?: Record<string, string> };
@@ -183,6 +183,10 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
     }
     return counts;
   }, [visibleEdges]);
+  const topDegreeLabelIds = useMemo(
+    () => collectTopDegreeLabelIds(degree, positionsRef.current),
+    [degree, positionsVersion, layout]
+  );
   const visibleNodesRef = useRef(visibleNodes);
   visibleNodesRef.current = visibleNodes;
 
@@ -354,7 +358,9 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
         context.lineWidth = 1.4 / camera.k;
         context.stroke();
       }
-      const nodeLabelAlpha = isKnowledgeFolderNode(node) ? 1 : nonFolderLabelAlpha;
+      const nodeLabelAlpha = isKnowledgeFolderNode(node) || isHovered || isConnected
+        ? 1
+        : topDegreeLabelIds.has(node.id) ? .72 : nonFolderLabelAlpha;
       if (nodeLabelAlpha > .015) {
         context.globalAlpha = nodeLabelAlpha;
         context.font = (isHovered || isConnected ? "600 " : "500 ") + (11 / camera.k) + "px Inter, system-ui, sans-serif";
@@ -367,7 +373,7 @@ export function KnowledgeGraph({ language = "en", data, colours, onColoursChange
       context.globalAlpha = 1;
     }
     context.restore();
-  }, [data, visibleNodes, visibleEdges, degree, colours, hovered, hoverFocusIds]);
+  }, [data, visibleNodes, visibleEdges, degree, colours, hovered, hoverFocusIds, topDegreeLabelIds]);
 
   drawRef.current = draw;
   useEffect(() => { draw(); }, [draw, positionsVersion]);
