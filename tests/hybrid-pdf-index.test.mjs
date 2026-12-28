@@ -52,7 +52,7 @@ test("PDF indexing is per-page and rasterizes only rejected text layers", () => 
   assert.match(source, /set_maximum_height\(2400\)/);
   assert.match(source, /tempfile::tempdir/);
   assert.match(source, /drop\(temp\)/);
-  assert.match(source, /INDEX_WORKER_ACTIVE/);
+  assert.match(source, /INDEX_WORKER_QUEUE/);
   assert.match(source, /OMP_THREAD_LIMIT/);
   assert.doesNotMatch(source, /rasterizePdfForLibrary/);
 });
