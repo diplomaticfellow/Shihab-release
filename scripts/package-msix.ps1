@@ -125,7 +125,7 @@ $requiredNativeFiles = @(
 foreach ($relativePath in $requiredNativeFiles) {
     $requiredPath = Join-Path $nativeResourceSource $relativePath
     if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
-        throw "Required native resource is missing: $requiredPath. Run npm run prepare:search-engines first."
+        throw "Required native resource is missing: $requiredPath. Run npm run prepare:pdf-runtime first."
     }
 }
 New-Item -ItemType Directory -Path $nativeResourceParent -Force | Out-Null
