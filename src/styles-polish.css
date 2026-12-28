@@ -2808,3 +2808,44 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .dashboard-metrics > div { min-height: 64px; }
   .library-backup-menu > summary span { display: none; }
 }
+
+
+/* Reader toolbar: six everyday tools stay visible; revision symbols are grouped. */
+.annotation-toolbar { min-width: 0; align-items: center; gap: 8px; }
+.annotation-tool-buttons { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.annotation-tool-buttons > .annotation-tool,
+.annotation-study-marks > summary {
+  min-height: 36px; justify-content: center; gap: 7px; padding-inline: 10px;
+  border: 1px solid var(--border-default); border-radius: 8px;
+  background: var(--bg-surface); color: var(--text-secondary); font-size: 12px;
+}
+.annotation-tool-buttons > .annotation-tool:hover,
+.annotation-study-marks > summary:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.annotation-tool-buttons > .annotation-tool.active,
+.annotation-study-marks > summary.active {
+  border-color: var(--border-accent); background: var(--accent-soft); color: var(--text-primary);
+}
+.annotation-study-marks { position: relative; flex: 0 0 auto; }
+.annotation-study-marks > summary { display: inline-flex; align-items: center; cursor: pointer; list-style: none; }
+.annotation-study-marks > summary::-webkit-details-marker { display: none; }
+.annotation-study-marks[open] > summary > svg:last-child { transform: rotate(180deg); }
+.annotation-study-marks-menu {
+  position: absolute; z-index: 90; inset-block-start: calc(100% + 6px); inset-inline-start: 0;
+  display: grid; min-width: 190px; gap: 4px; padding: 6px;
+  border: 1px solid var(--border-default); border-radius: 10px;
+  background: var(--bg-surface-elevated); box-shadow: 0 12px 28px rgba(0,0,0,.38);
+}
+.annotation-study-marks-menu > button { width: 100%; justify-content: flex-start; text-align: start; }
+.annotation-study-marks-menu > button.active { border-color: var(--border-accent); background: var(--accent-soft); }
+.annotation-toolbar .annotation-colors { flex: 0 0 auto; margin-inline-start: auto; }
+.reader-index-status.needs_ocr,
+.reader-index-status.failed { border-color: color-mix(in srgb, var(--status-warning) 52%, transparent); background: color-mix(in srgb, var(--status-warning) 10%, var(--bg-surface)); color: #FBBF24; }
+.reader-index-status button { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.reader-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reader-title bdi { unicode-bidi: isolate; }
+.reader-toolbar, .reader-controls, .annotation-toolbar { min-width: 0; }
+@media (max-width: 900px) {
+  .annotation-toolbar { align-items: stretch; }
+  .annotation-tool-buttons { flex: 1 1 100%; }
+  .annotation-toolbar .annotation-colors { margin-inline-start: 0; }
+}
