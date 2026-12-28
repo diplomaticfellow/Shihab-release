@@ -104,7 +104,7 @@ test("search database is derived app-data state outside the synced library", () 
   const config = read("src-tauri/tauri.conf.json");
   assert.match(source, /app_data_dir\(\).*search-index/s);
   assert.match(source, /search-index/);
-  assert.match(config, /resources\/native\/\*\*/);
+  assert.match(config, /resources\/native/);
   assert.doesNotMatch(source, /save_document_study_data/);
 });
 
