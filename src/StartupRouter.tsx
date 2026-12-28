@@ -12,6 +12,7 @@ import {
   setNativeLibraryRoot,
 } from "./utils/nativeLibrary";
 import { getTextDirection, savePreferredLanguage, type AppLanguage } from "./utils/preferences";
+import { sanitizeWindowsDisplayPath } from "./utils/displayPath";
 import { loadStartupConfig, saveStartupConfig, useStartupConfig, type StartupConfig } from "./utils/startupConfig";
 
 type StartupScreen = "onboarding" | "splash" | "workspace";
@@ -235,7 +236,7 @@ function Onboarding({
           <p className="startup-card-description">{t.localDesc}</p>
           <label className="startup-field-label" htmlFor="shihab-library-path">{t.folder}</label>
           <div className="startup-path-row">
-            <input id="shihab-library-path" value={libraryPath} onChange={event => setLibraryPath(event.target.value)} placeholder={language === "en" ? "Choose a folder on this computer" : "اختر مجلدًا على هذا الكمبيوتر"} spellCheck={false}/>
+            <input id="shihab-library-path" value={sanitizeWindowsDisplayPath(libraryPath)} onChange={event => setLibraryPath(event.target.value)} placeholder={language === "en" ? "Choose a folder on this computer" : "اختر مجلدًا على هذا الكمبيوتر"} spellCheck={false}/>
             <button type="button" className="startup-secondary-button" onClick={() => void chooseFolder()} disabled={pathBusy}>
               {pathBusy ? <LoaderCircle size={15} className="startup-spin"/> : <FolderOpen size={15}/>}
               {t.browse}
