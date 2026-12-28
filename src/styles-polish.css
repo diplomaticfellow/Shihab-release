@@ -14,7 +14,7 @@
   --border-accent: rgba(190,24,52,.45);
   --text-primary: #F4F4F5;
   --text-secondary: #A1A1AA;
-  --text-muted: #71717A;
+  --text-muted: #808089;
   --text-on-accent: #FFFFFF;
   --accent-primary: #B91C3C;
   --accent-primary-hover: #D42246;
@@ -2985,4 +2985,28 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     grid-template-rows: minmax(136px, .72fr) minmax(0, 1.28fr);
     gap: 9px;
   }
+}
+
+
+/* Crimson marks the single primary reader action; utility controls stay neutral. */
+.reader-controls > button:not(.add-pin-button):not(.revision-toggle) {
+  border-color: var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+}
+.reader-controls > button:not(.add-pin-button):not(.revision-toggle):hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+.reader-controls > button.revision-toggle {
+  border-color: var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+}
+.reader-controls > button.revision-toggle.active,
+.reader-controls > button.revision-toggle[aria-pressed="true"] {
+  border-color: var(--border-accent);
+  background: var(--accent-soft);
+  color: var(--text-primary);
 }
