@@ -12,7 +12,7 @@ import { rasterizePdfForLibrary } from "./utils/pdfRasterizer";
 import { deleteLocalPDF, listLocalPDFMetadata, loadLocalPDF, loadLocalPDFs, loadWorkspace, renameLocalPDF, saveLocalPDF } from "./utils/workspaceStorage";
 import { nextPinNumber, normalizeSearchText, type StudyPin } from "./utils/pinNotes";
 import { migratePDFMarks, type PDFMark, type PDFMarkSymbol } from "./utils/pdfMarks";
-import { buildKnowledgeGraph, buildKnowledgeIndex, createPDFReferenceOptions, createPinReferenceOptions, extractPDFReferenceTargets, extractPinReferenceIds, findNoteBacklinks, findPDFBacklinks, isKnowledgeFolderNode, normalizeTag, type KnowledgeBacklink, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
+import { buildKnowledgeGraph, buildKnowledgeIndex, createPDFReferenceOptions, createPinReferenceOptions, extractPDFReferenceTargets, extractPinReferenceIds, findNoteBacklinks, findPDFBacklinks, getTagSourceBreakdown, isKnowledgeFolderNode, normalizeTag, type KnowledgeBacklink, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
 import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, exportNativeOriginalPdf, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection, renameNativeDocument, isNativeReadingCopyCurrent, startNativePdfIndexing, type NativeKnowledgeIndexEntry, replaceNativeKnowledgeSearchIndex, searchNativeLibraryIndex } from "./utils/nativeLibrary";
@@ -1730,8 +1730,10 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const draftPinCitationCount = extractPinReferenceIds(noteDraftContent).length;
   const filteredKnowledgeTags = useMemo(() => {
     const query = normalizeSearchText(knowledgeQuery);
-    return knowledgeIndex.tags.filter(item => !query || normalizeSearchText(item.tag).includes(query));
-  }, [knowledgeIndex.tags, knowledgeQuery]);
+    return knowledgeIndex.tags
+      .filter(item => !query || normalizeSearchText(item.tag).includes(query))
+      .map(item => ({ ...item, ...getTagSourceBreakdown(knowledgeIndex.occurrences, item.normalized) }));
+  }, [knowledgeIndex.tags, knowledgeIndex.occurrences, knowledgeQuery]);
   const selectedTagOccurrences = useMemo(() => selectedTag
     ? knowledgeIndex.occurrences.filter(item => normalizeTag(item.tag) === selectedTag)
     : [], [knowledgeIndex.occurrences, selectedTag]);
@@ -3238,7 +3240,10 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                       {filteredKnowledgeTags.map(item => (
                         <button type="button" key={item.normalized} className="knowledge-tag-card" onClick={() => setSelectedTag(item.normalized)}>
                           <span className="knowledge-tag-card-name">#{item.tag}</span>
-                          <span>{t("mentionCount").replace("{count}", String(item.count)).replace("{plural}", item.count === 1 ? "" : "s")}</span>
+                          <span className="knowledge-tag-card-count">{t("mentionCount").replace("{count}", String(item.count)).replace("{plural}", item.count === 1 ? "" : "s")}</span>
+                          <small className="knowledge-tag-card-sources">
+                            {(item.pdfs === 1 ? t("oneTagPDFSource") : t("manyTagPDFSources")).replace("{count}", String(item.pdfs))} · {(item.notes === 1 ? t("oneTagNoteSource") : t("manyTagNoteSources")).replace("{count}", String(item.notes))}
+                          </small>
                         </button>
                       ))}
                     </div>
