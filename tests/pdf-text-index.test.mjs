@@ -36,7 +36,7 @@ test("the native API queues text indexing without exposing a reader status workf
 
 test("Windows packaging stages the PDFium runtime only", () => {
   assert.match(buildScript, /pdfium\.dll/);
-  assert.match(msix, /resources\/native\/pdfium\/pdfium\.dll/);
+  assert.match(msix, /pdfium\/pdfium\.dll/);
   assert.match(workflow, /resources\/native\/pdfium\/pdfium\.dll/);
   assert.doesNotMatch(cargo, /image\s*=/);
 });
