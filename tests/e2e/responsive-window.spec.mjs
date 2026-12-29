@@ -102,7 +102,7 @@ for (const profile of viewportProfiles) {
         await expect(notesLayout).toHaveAttribute("data-compact-view", "list");
         await expect(notesList).toBeVisible();
         await expect(notesEditor).toBeHidden();
-        await activateNotesControl(page, ".knowledge-note-list-item");
+        await activateNotesControl(page, ".knowledge-note-row:first-child .knowledge-note-list-item");
         await expect(notesLayout).toHaveAttribute("data-compact-view", "editor");
         await expect(notesEditor).toBeVisible();
         await expect(notesList).toBeHidden();
