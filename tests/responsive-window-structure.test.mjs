@@ -36,8 +36,10 @@ test("PDF reader reflows controls and revision guide using its own window width"
   assert.match(polish, /@container\s+shihab-reader\s*\(max-width:\s*780px\)/);
   assert.match(polish, /\.reader-content\s*\{[^}]*min-width:\s*0/);
   assert.match(reader, /handleTrackpadPinch/);
-  assert.match(reader, /annotation-list-sidebar/);
-  assert.match(reader, /pageMarks\.length > 0/);
+  assert.match(reader, /className="reader-page-workspace"/);
+  assert.match(reader, /<aside className="annotation-list-sidebar" data-empty=\{pageMarks\.length === 0\}/);
+  assert.match(polish, /\.reader-page-workspace > \.annotation-list-sidebar\s*\{[^}]*flex:\s*0\s+0\s+clamp\(120px,\s*16vw,\s*190px\)/s);
+  assert.match(polish, /\.reader-page-workspace > \.annotation-list-sidebar\[data-empty="true"\]\s*\{[^}]*visibility:\s*hidden/);
   assert.match(reader, /value=\{selectedMark\.textAlign \|\| "left"\}[\s\S]*?onChange=/);
 });
 

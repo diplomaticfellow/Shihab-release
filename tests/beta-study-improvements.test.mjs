@@ -7,8 +7,11 @@ const [reader,editor,marks,css,polish,native,shortcuts,registry,options,pdfExpor
  read("../src/styles.css"),read("../src/styles-polish.css"),read("../src-tauri/src/lib.rs"),
  read("../src/utils/readerShortcuts.ts"),read("../src/utils/fontRegistry.ts"),read("../src/utils/fontOptions.ts"),read("../src/utils/pdfExport.ts")
 ]);
-test("five annotation swatches remain, with spectrum and HEX picker",()=>{
- assert.match(reader,/const COLORS = \["#7aa2f7", "#bb9af7", "#9ece6a", "#e0af68", "#f7768e"\]/);
+test("five shared annotation swatches remain, with spectrum and HEX picker",()=>{
+ const palette = readFileSync(new URL("../src/utils/annotationPalette.ts", import.meta.url), "utf8");
+ assert.match(reader,/import \{ ANNOTATION_COLORS \} from "\.\.\/utils\/annotationPalette"/);
+ assert.match(reader,/const COLORS = ANNOTATION_COLORS/);
+ for (const color of ["#7aa2f7", "#bb9af7", "#9ece6a", "#e0af68", "#f7768e"]) assert.ok(palette.includes(color));
  assert.match(reader,/COLORS\.map\(color => <button/);assert.match(reader,/<input type="color"/);assert.match(reader,/hexDraft/);
  assert.match(reader,/type: "text", page: pageNumber, color: activeColor, textColor: activeColor/);
 });
