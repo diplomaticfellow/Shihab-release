@@ -189,6 +189,12 @@ for (const profile of viewportProfiles) {
       const pageScroll = page.locator(".reader-scroll");
       const annotationDock = page.locator(".annotation-list-sidebar");
       await expect(annotationDock).toBeVisible();
+      await expect(annotationDock).toHaveAttribute("data-empty", "false");
+      const readerWidthWithMarks = await page.locator(".reader-scroll").evaluate(element => element.clientWidth);
+      await annotationDock.evaluate(element => { element.dataset.empty = "true"; });
+      const readerWidthWithoutMarks = await page.locator(".reader-scroll").evaluate(element => element.clientWidth);
+      expect(readerWidthWithoutMarks).toBe(readerWidthWithMarks);
+      await annotationDock.evaluate(element => { element.dataset.empty = "false"; });
       await expect(annotationDock.locator(".annotation-list-items")).toHaveCSS("overflow-y", "auto");
       const [workspaceRect, pageRect, dockRect] = await Promise.all([
         pageWorkspace.boundingBox(), pageScroll.boundingBox(), annotationDock.boundingBox()

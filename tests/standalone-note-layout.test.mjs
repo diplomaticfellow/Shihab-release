@@ -90,3 +90,13 @@ test("wide Knowledge Graph viewport rules remain intact", () => {
     /\.knowledge-page-graph \.knowledge-graph-canvas\s*\{[^}]*height:\s*clamp\(220px,\s*calc\(100dvh\s*-\s*310px\),\s*680px\)/s
   );
 });
+
+
+test("redesigned Notes workspace uses a resizable splitter and one scroll surface per pane", () => {
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.match(app, /className="knowledge-notes-layout notes-workspace"/);
+  assert.match(app, /className="notes-workspace-resizer" role="separator"/);
+  assert.match(app, /className="knowledge-notes-sidebar notes-workspace-sidebar"/);
+  assert.match(app, /className="notes-editor-scroll"/);
+  assert.match(styles, /\.notes-workspace-editor\s*>\s*\.notes-editor-scroll\s*\{[^}]*overflow-y:\s*auto/s);
+});

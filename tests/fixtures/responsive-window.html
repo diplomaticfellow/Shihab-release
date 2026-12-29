@@ -57,8 +57,8 @@
         <div class="knowledge-header-stats"><div><strong>4</strong><span>Tags</span></div><div><strong>6</strong><span>Notes</span></div></div>
       </header>
       <div class="knowledge-tabs"><button class="knowledge-tab">Tags &amp; backlinks</button><button class="knowledge-tab">Graph</button><button class="knowledge-tab active">Notes</button></div>
-      <div class="knowledge-notes-layout" data-compact-view="editor" data-drawer-open="false">
-        <aside class="knowledge-notes-sidebar qa-fixture-card">
+      <div class="knowledge-notes-layout notes-workspace" data-compact-view="editor" data-drawer-open="false">
+        <aside class="knowledge-notes-sidebar notes-workspace-sidebar qa-fixture-card">
           <div class="knowledge-notes-sidebar-heading">
             <div><h2>Notes</h2><p>Standalone notes</p></div>
             <button class="primary-button">New note</button>
@@ -81,16 +81,20 @@
             <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 12</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
           </div>
         </aside>
-        <section class="knowledge-note-editor knowledge-note-editor-active qa-fixture-card">
+        <button type="button" class="notes-workspace-resizer" role="separator" aria-orientation="vertical"
+          aria-valuemin="252" aria-valuemax="480" aria-valuenow="320" aria-label="Resize Notes list"></button>
+        <section class="knowledge-note-editor notes-workspace-editor knowledge-note-editor-active qa-fixture-card">
           <div class="notes-editor-topbar">
             <button type="button" class="notes-back-button" aria-label="Notes">← Notes</button>
             <div class="notes-editor-topbar-copy"><strong>Standalone note title</strong></div>
             <button type="button" class="primary-button notes-save-compact">Save note</button>
           </div>
+          <div class="notes-editor-scroll">
           <div class="knowledge-note-editor-heading"><div><h2>Standalone note</h2><p>Last saved moments ago</p></div><div class="knowledge-note-header-actions"><button class="quiet-button">Rename</button><button class="danger-text-button">Delete</button></div></div>
           <input class="knowledge-note-title-input" value="Standalone note title"/>
           <div id="real-note-editor"></div>
           <output id="editor-html" aria-live="polite"></output>
+          </div>
           
         </section>
       </div>

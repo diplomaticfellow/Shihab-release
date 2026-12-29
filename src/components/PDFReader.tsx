@@ -12,6 +12,8 @@ import { createPDFEditHistory, recordPDFEdit, undoPDFEdit, redoPDFEdit } from ".
 import { translate, type AppLanguage, type TranslationKey } from "../utils/preferences";
 import { isEditableKeyboardTarget } from "../utils/keyboardTargets.ts";
 import type { PDFMark, PDFMarkSymbol } from "../utils/pdfMarks";
+import { ANNOTATION_COLORS } from "../utils/annotationPalette";
+import { nextPDFMarkSelection } from "../utils/pdfMarkSelection";
 import type { PDFAnnotation } from "./pdfTypes";
 import { MARK_MEANINGS } from "./pdfTypes";
 import { exportAnnotatedPdf } from "../utils/pdfExport";
@@ -35,7 +37,7 @@ import {
 type MarkTool = ReaderToolId;
 type NewPDFMark = Omit<PDFMark, "id" | "createdAt" | "updatedAt">;
 type Handle = "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw";
-type Interaction = { id: string; mode: "move" | "resize"; handle?: Handle; start: { x: number; y: number }; initial: PDFMark };
+type Interaction = { ids: string[]; mode: "move" | "resize"; handle?: Handle; start: { x: number; y: number }; initials: PDFMark[] };
 type PinInteraction = { pin: StudyPin; start: { x: number; y: number }; moved: boolean };
 type RevisionFilter = "tick" | "memorise" | "square" | "arrow" | "optional-arrow" | "star" | "pins";
 interface ZoomAnchor {
@@ -70,6 +72,7 @@ interface Props {
   marks: PDFMark[];
   onAddMark: (mark: NewPDFMark) => string;
   onUpdateMark: (id: string, patch: Partial<PDFMark>) => void;
+  onUpdateMarks: (updates: { id: string; patch: Partial<PDFMark> }[]) => void;
   onDeleteMark: (id: string) => void;
   onDeleteAllMarks: () => void;
   onBack: () => void;
@@ -106,7 +109,7 @@ const MARK_TOOLS: { id: MarkTool; label: string; icon: React.ReactNode }[] = [
   { id: "area", label: "Area marker", icon: <Crop size={15}/> }
 ];
 
-const COLORS = ["#7aa2f7", "#bb9af7", "#9ece6a", "#e0af68", "#f7768e"] as const;
+const COLORS = ANNOTATION_COLORS;
 const TEXT_COLORS = ["#171310", "#3b3b3b", "#d8323c", "#9a6712", "#245aa8", "#28734d", "#6740a5", "#ffffff"] as const;
 const DEFAULT_TEXT_COLOR = "#171310";
 const NIGHT_VIEW_STORAGE_KEY = "shihab:pdf-night-view:v1";
@@ -326,13 +329,15 @@ interface PageSurfaceProps {
   starCount: number;
   isAddingPin: boolean;
   selectedMarkId: string | null;
-  onSelectMark: (id: string | null) => void;
+  selectedMarkIds: string[];
+  onSelectMark: (id: string | null, additive?: boolean, preserveExisting?: boolean) => string[];
   onTextMarkPlaced: () => void;
   onPlacePin: (page: number, x: number, y: number) => void;
   onUpdatePin: (id: string, patch: Partial<StudyPin>) => void;
   onOpenPin: (pin: StudyPin) => void;
   onAddMark: (mark: NewPDFMark) => string;
   onUpdateMark: (id: string, patch: Partial<PDFMark>) => void;
+  onUpdateMarks: (updates: { id: string; patch: Partial<PDFMark> }[]) => void;
   pinOptions: readonly PinReferenceOption[];
   noteOptions: readonly NoteReferenceOption[];
   pdfOptions: readonly PDFReferenceOption[];
@@ -345,7 +350,7 @@ interface PageSurfaceProps {
 
 function PageSurface({
   language, document, onPageSize, pageNumber, width, height, zoom, scrollRoot, pins, marks, activeTool, activeColor,
-  starCount, isAddingPin, selectedMarkId, onSelectMark, onTextMarkPlaced, onPlacePin, onUpdatePin, onOpenPin, onAddMark, onUpdateMark, pinOptions, noteOptions, pdfOptions, tagOptions, onOpenTag, onNavigatePinReference, onNavigateNote, onNavigatePDFReference
+  starCount, isAddingPin, selectedMarkId, selectedMarkIds, onSelectMark, onTextMarkPlaced, onPlacePin, onUpdatePin, onOpenPin, onAddMark, onUpdateMark, onUpdateMarks, pinOptions, noteOptions, pdfOptions, tagOptions, onOpenTag, onNavigatePinReference, onNavigateNote, onNavigatePDFReference
 }: PageSurfaceProps) {
   const t = (key: TranslationKey) => translate(language, key);
   const frameRef = useRef<HTMLDivElement | null>(null);
@@ -357,7 +362,7 @@ function PageSurface({
   const [page, setPage] = useState<PDFPageProxy | null>(null);
   const [drawStart, setDrawStart] = useState<{ x: number; y: number } | null>(null);
   const [drawPoint, setDrawPoint] = useState<{ x: number; y: number } | null>(null);
-  const [interactionPreview, setInteractionPreview] = useState<PDFMark | null>(null);
+  const [interactionPreview, setInteractionPreview] = useState<PDFMark[] | null>(null);
   const [pinPreview, setPinPreview] = useState<StudyPin | null>(null);
   const [focusNewText, setFocusNewText] = useState(false);
   const [editingTextMarkId, setEditingTextMarkId] = useState<string | null>(null);
@@ -448,27 +453,29 @@ function PageSurface({
   const beginMarkInteraction = (event: React.PointerEvent<HTMLDivElement>, mark: PDFMark) => {
     if (activeTool !== "select") return;
     event.stopPropagation();
-    onSelectMark(mark.id);
-    if (mark.locked) return;
+    const nextSelection = onSelectMark(mark.id, event.shiftKey, !event.shiftKey && selectedMarkIds.includes(mark.id));
+    if (!nextSelection.includes(mark.id) || mark.locked) return;
     const target = event.target as HTMLElement;
     if (target.closest("[contenteditable=true]")) return;
     const tagOrReference = target.closest("[data-study-tag], [data-pin-ref]");
     if (mark.type === "text" && tagOrReference && editingTextMarkId !== mark.id) return;
     const handle = target.closest("[data-resize-handle]")?.getAttribute("data-resize-handle") as Handle | null;
     const isTextDragHandle = !!target.closest("[data-text-drag-handle]");
-    // A normal click enters text editing. The explicit grip moves the box.
-    if (mark.type === "text" && !handle && !isTextDragHandle) {
+    if (mark.type === "text" && !handle && !isTextDragHandle && nextSelection.length === 1) {
       setEditingTextMarkId(mark.id);
       setFocusNewText(false);
       return;
     }
-    const start = pointFromEvent(event);
+    const selectedForMove = handle
+      ? [mark]
+      : marks.filter(item => nextSelection.includes(item.id) && !item.locked);
+    if (!selectedForMove.length) return;
     interactionRef.current = {
-      id: mark.id,
+      ids: selectedForMove.map(item => item.id),
       mode: handle ? "resize" : "move",
       handle: handle || undefined,
-      start,
-      initial: mark
+      start: pointFromEvent(event),
+      initials: selectedForMove
     };
     frameRef.current?.setPointerCapture(event.pointerId);
   };
@@ -513,7 +520,10 @@ function PageSurface({
       const active = interactionRef.current;
       const dx = point.x - active.start.x;
       const dy = point.y - active.start.y;
-      setInteractionPreview(active.mode === "move" ? moveMark(active.initial, dx, dy) : resizeMark(active.initial, active.handle || "se", dx, dy));
+      setInteractionPreview(active.initials.map(initial =>
+        active.mode === "move" ? moveMark(initial, dx, dy)
+          : resizeMark(initial, active.handle || "se", dx, dy)
+      ));
       return;
     }
     if (drawStart) setDrawPoint(point);
@@ -540,8 +550,14 @@ function PageSurface({
       const active = interactionRef.current;
       const dx = point.x - active.start.x;
       const dy = point.y - active.start.y;
-      const next = active.mode === "move" ? moveMark(active.initial, dx, dy) : resizeMark(active.initial, active.handle || "se", dx, dy);
-      if (Math.hypot(dx, dy) > .003) onUpdateMark(active.id, next);
+      if (Math.hypot(dx, dy) > .003) {
+        const updates = active.initials.map(initial => ({
+          id: initial.id,
+          patch: active.mode === "move" ? moveMark(initial, dx, dy) : resizeMark(initial, active.handle || "se", dx, dy)
+        }));
+        if (updates.length > 1 && active.mode === "move") onUpdateMarks(updates);
+        else if (updates[0]) onUpdateMark(updates[0].id, updates[0].patch);
+      }
       interactionRef.current = null;
       setInteractionPreview(null);
       return;
@@ -631,8 +647,8 @@ function PageSurface({
       {nearViewport && page ? <canvas ref={canvasRef} className="reader-canvas"/> : <div className="reader-page-placeholder" style={{ width, height }}/>}
       <div className="reader-annotation-layer" style={{ width, height, pointerEvents: activeTool === "select" ? "auto" : "none" }}>
         {marks.map(original => {
-          const mark = interactionPreview?.id === original.id ? interactionPreview : original;
-          const selected = selectedMarkId === original.id;
+          const mark = interactionPreview?.find(item => item.id === original.id) ?? original;
+          const selected = selectedMarkIds.includes(original.id);
           const bounds = markBounds(mark);
           const wrapperStyle: React.CSSProperties = {
             left: bounds.x * 100 + "%", top: bounds.y * 100 + "%",
@@ -725,7 +741,7 @@ function PageSurface({
 
 export function PDFReader({
   language, title, fileId, pdfSource, onPrepareReadingCopy, pageNumber, initialMarkId = null, onPageChange, pins, isAddingPin, onToggleAddPin, onPlacePin, onUpdatePin, onOpenPin, onRestoreDocumentState,
-  marks, onAddMark, onUpdateMark, onDeleteMark, onDeleteAllMarks, onBack, backlinks = [], onOpenBacklink,
+  marks, onAddMark, onUpdateMark, onUpdateMarks, onDeleteMark, onDeleteAllMarks, onBack, backlinks = [], onOpenBacklink,
   pinOptions = [], noteOptions = [], pdfOptions = [], tagOptions = [], onOpenTag, onNavigatePinReference, onNavigateNote, onNavigatePDFReference
 }: Props) {
   const t = (key: TranslationKey) => translate(language, key);
@@ -744,7 +760,21 @@ export function PDFReader({
   const [activeTool, setActiveTool] = useState<MarkTool>("select");
   const [activeColor, setActiveColor] = useState<string>(COLORS[0]);
   const [starCount, setStarCount] = useState(1);
-  const [selectedMarkId, setSelectedMarkId] = useState<string | null>(initialMarkId);
+  const [selectedMarkIds, setSelectedMarkIds] = useState<string[]>(initialMarkId ? [initialMarkId] : []);
+  const selectedMarkIdsRef = useRef(selectedMarkIds);
+  selectedMarkIdsRef.current = selectedMarkIds;
+  const selectedMarkId = selectedMarkIds[selectedMarkIds.length - 1] ?? null;
+  const setSelectedMarkId = useCallback((id: string | null) => {
+    const next = id ? [id] : [];
+    selectedMarkIdsRef.current = next;
+    setSelectedMarkIds(next);
+  }, []);
+  const selectMark = useCallback((id: string | null, additive = false, preserveExisting = false): string[] => {
+    const next = nextPDFMarkSelection(selectedMarkIdsRef.current, id, additive, preserveExisting);
+    selectedMarkIdsRef.current = next;
+    setSelectedMarkIds(next);
+    return next;
+  }, []);
   const [showRevisionGuide, setShowRevisionGuide] = useState(false);
   const [showBacklinks, setShowBacklinks] = useState(false);
   const [revisionFilter, setRevisionFilter] = useState<RevisionFilter>("tick");
@@ -801,6 +831,11 @@ export function PDFReader({
   }, []);
 
   useEffect(() => { setSelectedMarkId(initialMarkId); }, [initialMarkId]);
+  const previousSelectionPageRef = useRef(pageNumber);
+  useEffect(() => {
+    if (previousSelectionPageRef.current !== pageNumber) setSelectedMarkId(null);
+    previousSelectionPageRef.current = pageNumber;
+  }, [pageNumber, setSelectedMarkId]);
 
   useEffect(() => {
     recordPDFEdit(editHistoryRef.current, { pins, marks });
@@ -1437,8 +1472,8 @@ export function PDFReader({
                     width={rendered.width} height={rendered.height} zoom={zoom} scrollRoot={scrollRef.current}
                     pins={pins.filter(pin => pin.page === currentPage)} marks={marks.filter(mark => mark.page === currentPage)}
                     activeTool={activeTool} activeColor={activeColor} starCount={starCount} isAddingPin={isAddingPin}
-                    selectedMarkId={selectedMarkId} onSelectMark={setSelectedMarkId} onTextMarkPlaced={() => setActiveTool("select")} onPlacePin={onPlacePin}
-                    onUpdatePin={onUpdatePin} onOpenPin={onOpenPin} onAddMark={onAddMark} onUpdateMark={onUpdateMark}
+                    selectedMarkId={selectedMarkId} selectedMarkIds={selectedMarkIds} onSelectMark={selectMark} onTextMarkPlaced={() => setActiveTool("select")} onPlacePin={onPlacePin}
+                    onUpdatePin={onUpdatePin} onOpenPin={onOpenPin} onAddMark={onAddMark} onUpdateMark={onUpdateMark} onUpdateMarks={onUpdateMarks}
                     pinOptions={pinOptions} noteOptions={noteOptions} pdfOptions={pdfOptions} tagOptions={tagOptions}
                     onOpenTag={onOpenTag} onNavigatePinReference={onNavigatePinReference} onNavigateNote={onNavigateNote}
                     onNavigatePDFReference={onNavigatePDFReference}/>
@@ -1448,17 +1483,18 @@ export function PDFReader({
             </>
           )}
           </div>
-      {pageMarks.length > 0 && (
-        <aside className="annotation-list-sidebar" aria-label={t("pageAnnotations").replace("{page}", String(pageNumber))}>
-          <div className="annotation-list-heading"><strong>{t("pageAnnotations").replace("{page}", String(pageNumber))}</strong><span>{pageMarks.length}</span></div>
-          <div className="annotation-list-items">
-            {pageMarks.map(mark => <div key={mark.id} className={selectedMarkId === mark.id ? "annotation-list-item selected" : "annotation-list-item"}>
-              <button type="button" className="annotation-list-select" onClick={() => setSelectedMarkId(mark.id)}>{markLabel(mark, t)}</button>
-              <button type="button" title={t("deleteAnnotation")} onClick={() => { onDeleteMark(mark.id); if (selectedMarkId === mark.id) setSelectedMarkId(null); }}><Trash2 size={13}/></button>
-            </div>)}
-          </div>
-        </aside>
-      )}
+      <aside className="annotation-list-sidebar" data-empty={pageMarks.length === 0}
+        aria-hidden={pageMarks.length === 0}
+        aria-label={t("pageAnnotations").replace("{page}", String(pageNumber))}>
+        <div className="annotation-list-heading"><strong>{t("pageAnnotations").replace("{page}", String(pageNumber))}</strong><span>{pageMarks.length}</span></div>
+        <div className="annotation-list-items">
+          {pageMarks.map(mark => <div key={mark.id} className={selectedMarkIds.includes(mark.id) ? "annotation-list-item selected" : "annotation-list-item"}>
+            <button type="button" className="annotation-list-select"
+              onClick={event => selectMark(mark.id, event.shiftKey, selectedMarkIds.includes(mark.id))}>{markLabel(mark, t)}</button>
+            <button type="button" title={t("deleteAnnotation")} onClick={() => { onDeleteMark(mark.id); if (selectedMarkIds.includes(mark.id)) setSelectedMarkId(null); }}><Trash2 size={13}/></button>
+          </div>)}
+        </div>
+      </aside>
         </div>
       </div>
 

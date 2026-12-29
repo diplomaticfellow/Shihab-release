@@ -725,6 +725,28 @@ async fn get_drive_sync_status(app: AppHandle) -> Result<drive_sync::DriveSyncSt
     .map_err(|error| error.to_string())?
 }
 
+fn open_target_with_shell(target: &str, description: &str) -> Result<(), String> {
+    match open::that(target) {
+        Ok(()) => Ok(()),
+        Err(primary_error) => {
+            #[cfg(target_os = "windows")]
+            {
+                std::process::Command::new("explorer.exe")
+                    .arg(target)
+                    .spawn()
+                    .map(|_| ())
+                    .map_err(|fallback_error| format!(
+                        "{description}: {primary_error}. Windows Explorer could not open it either: {fallback_error}"
+                    ))
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                Err(format!("{description}: {primary_error}"))
+            }
+        }
+    }
+}
+
 #[tauri::command]
 fn open_drive_library_folder(app: AppHandle) -> Result<(), String> {
     let preferences = read_storage_preferences(&app)?;
@@ -735,8 +757,10 @@ fn open_drive_library_folder(app: AppHandle) -> Result<(), String> {
     ) {
         return Err("The saved Google Drive folder identifier is invalid.".into());
     }
-    open::that(format!("https://drive.google.com/drive/folders/{folder_id}"))
-        .map_err(|error| format!("Could not open the Shihab Library folder in Google Drive: {error}"))
+    open_target_with_shell(
+        &format!("https://drive.google.com/drive/folders/{folder_id}"),
+        "Could not open the Shihab Library folder in Google Drive"
+    )
 }
 
 #[tauri::command]
@@ -746,7 +770,7 @@ fn open_drive_conflicts_folder(app: AppHandle) -> Result<(), String> {
     if !conflicts.is_dir() {
         return Err("There are no saved Drive conflict copies in this library.".to_string());
     }
-    open::that(&conflicts).map_err(|error| format!("Could not open the Conflicts folder: {error}"))
+    open_target_with_shell(&conflicts.to_string_lossy(), "Could not open the Conflicts folder")
 }
 
 #[tauri::command]
