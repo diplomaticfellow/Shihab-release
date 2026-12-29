@@ -3549,3 +3549,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   flex: 0 0 34px;
   pointer-events: auto;
 }
+
+
+/* The title and description are non-interactive. Let pointer input pass through
+   their text box so the separate drawer-action overlay receives every click. */
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading > div:first-child,
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading > div:first-child * {
+  pointer-events: none !important;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-actions,
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-actions * {
+  pointer-events: auto !important;
+}
