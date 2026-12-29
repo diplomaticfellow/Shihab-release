@@ -61,7 +61,38 @@ for (const profile of viewportProfiles) {
 
       await openScreen("notes");
       await expect(page.locator(".knowledge-page-notes")).toBeVisible();
-      await expect(page.locator(".knowledge-note-editor-actions .primary-button")).toBeVisible();
+      const notesLayout = page.locator(".knowledge-notes-layout");
+      const notesList = page.locator(".knowledge-notes-sidebar");
+      const notesEditor = page.locator(".knowledge-note-editor");
+      await expect(page.locator(".notes-save-compact")).toBeVisible();
+      await expect(notesLayout).toHaveAttribute("data-compact-view", "editor");
+
+      if (profile.width <= 759) {
+        await expect(notesList).toBeHidden();
+        await expect(notesEditor).toBeVisible();
+        await page.locator(".notes-back-button").click();
+        await expect(notesLayout).toHaveAttribute("data-compact-view", "list");
+        await expect(notesList).toBeVisible();
+        await expect(notesEditor).toBeHidden();
+        await page.locator(".knowledge-note-list-item").first().click();
+        await expect(notesLayout).toHaveAttribute("data-compact-view", "editor");
+        await expect(notesEditor).toBeVisible();
+        await expect(notesList).toBeHidden();
+      } else if (profile.width <= 1099) {
+        await expect(notesList).toBeHidden();
+        await expect(notesEditor).toBeVisible();
+        await page.locator(".notes-back-button").click();
+        await expect(notesLayout).toHaveAttribute("data-drawer-open", "true");
+        await expect(notesList).toBeVisible();
+        await expect(page.locator(".notes-drawer-close")).toBeVisible();
+        await page.locator(".notes-drawer-close").click();
+        await expect(notesLayout).toHaveAttribute("data-drawer-open", "false");
+        await expect(notesList).toBeHidden();
+      } else {
+        await expect(notesList).toBeVisible();
+        await expect(notesEditor).toBeVisible();
+      }
+
       await expect(page.locator(".rich-editor-font-select")).toBeVisible();
       await page.locator(".rich-editor-content p").click();
       await page.keyboard.press("Control+A");
@@ -71,7 +102,7 @@ for (const profile of viewportProfiles) {
       await fontSelect.selectOption("lora");
       await expect(page.locator(".rich-editor-content [data-shihab-font-family='lora']")).toContainText("Shihab font selection works.");
       await expect(fontSelect).toHaveValue("lora");
-      await page.locator(".knowledge-note-editor-actions .primary-button").scrollIntoViewIfNeeded();
+      await page.locator(".notes-save-compact").scrollIntoViewIfNeeded();
       await expectNoClippedLayout(page, [".knowledge-page-notes", ".knowledge-notes-layout", ".knowledge-notes-sidebar", ".knowledge-note-editor"]);
 
       await openScreen("graph");
@@ -96,6 +127,19 @@ for (const profile of viewportProfiles) {
       await expect(page.locator(".reader-controls .revision-toggle")).toBeVisible();
       await expect(page.locator(".reader-controls .add-pin-button")).toBeVisible();
       await expect(page.locator(".annotation-tool")).toHaveCount(9);
+      const pageWorkspace = page.locator(".reader-page-workspace");
+      const pageScroll = page.locator(".reader-scroll");
+      const annotationDock = page.locator(".annotation-list-sidebar");
+      await expect(annotationDock).toBeVisible();
+      await expect(annotationDock.locator(".annotation-list-items")).toHaveCSS("overflow-y", "auto");
+      const [workspaceRect, pageRect, dockRect] = await Promise.all([
+        pageWorkspace.boundingBox(), pageScroll.boundingBox(), annotationDock.boundingBox()
+      ]);
+      expect(workspaceRect).not.toBeNull();
+      expect(pageRect).not.toBeNull();
+      expect(dockRect).not.toBeNull();
+      expect(dockRect.x).toBeGreaterThanOrEqual(pageRect.x + pageRect.width - 1);
+      expect(dockRect.x + dockRect.width).toBeLessThanOrEqual(workspaceRect.x + workspaceRect.width + 1);
       await expectButtonsDoNotOverlap(page, ".reader-controls button");
       await expectNoClippedLayout(page, [".reader-shell", ".reader-toolbar", ".annotation-toolbar", ".reader-content"]);
 
