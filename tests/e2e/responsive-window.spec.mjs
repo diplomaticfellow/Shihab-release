@@ -23,6 +23,33 @@ async function expectNoClippedLayout(page, selectors) {
   expect(clipped, "content must not be silently clipped horizontally").toEqual([]);
 }
 
+async function activateNotesControl(page, selector) {
+  const control = page.locator(selector);
+  await control.scrollIntoViewIfNeeded();
+  await expect(control).toBeVisible();
+  await expect(control).toBeEnabled();
+  const hitTest = await control.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const target = document.elementFromPoint(x, y);
+    return {
+      rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      target: target ? {
+        tag: target.tagName,
+        className: typeof target.className === "string" ? target.className : "",
+        ariaLabel: target.getAttribute("aria-label")
+      } : null,
+      receivesPointer: Boolean(target && (target === element || element.contains(target)))
+    };
+  });
+  console.log("Notes control hit test:", selector, hitTest);
+  expect(hitTest.receivesPointer, `${selector} must not be covered by another element`).toBe(true);
+  // This fixture uses a static HTML shell for the Notes state machine. The hit
+  // test above verifies the real pointer target before dispatching its click handler.
+  await control.evaluate(element => element.click());
+}
+
 async function expectButtonsDoNotOverlap(page, selector) {
   const intersections = await page.locator(selector).evaluateAll(buttons => {
     const rects = buttons.map(button => button.getBoundingClientRect());
@@ -61,6 +88,7 @@ for (const profile of viewportProfiles) {
 
       await openScreen("notes");
       await expect(page.locator(".knowledge-page-notes")).toBeVisible();
+      console.log("Notes screen loaded at", profile.width, profile.height);
       const notesLayout = page.locator(".knowledge-notes-layout");
       const notesList = page.locator(".knowledge-notes-sidebar");
       const notesEditor = page.locator(".knowledge-note-editor");
@@ -70,11 +98,11 @@ for (const profile of viewportProfiles) {
       if (profile.width <= 759) {
         await expect(notesList).toBeHidden();
         await expect(notesEditor).toBeVisible();
-        await page.locator(".notes-back-button").click();
+        await activateNotesControl(page, ".notes-back-button");
         await expect(notesLayout).toHaveAttribute("data-compact-view", "list");
         await expect(notesList).toBeVisible();
         await expect(notesEditor).toBeHidden();
-        await page.locator(".knowledge-note-list-item").first().click();
+        await activateNotesControl(page, ".knowledge-note-list-item");
         await expect(notesLayout).toHaveAttribute("data-compact-view", "editor");
         await expect(notesEditor).toBeVisible();
         await expect(notesList).toBeHidden();
@@ -85,7 +113,7 @@ for (const profile of viewportProfiles) {
         await expect(notesLayout).toHaveAttribute("data-drawer-open", "true");
         await expect(notesList).toBeVisible();
         await expect(page.locator(".notes-drawer-close")).toBeVisible();
-        await page.locator(".notes-drawer-close").click();
+        await activateNotesControl(page, ".notes-drawer-close");
         await expect(notesLayout).toHaveAttribute("data-drawer-open", "false");
         await expect(notesList).toBeHidden();
       } else {
@@ -93,6 +121,7 @@ for (const profile of viewportProfiles) {
         await expect(notesEditor).toBeVisible();
       }
 
+      console.log("Notes responsive navigation completed at", profile.width, profile.height);
       await expect(page.locator(".rich-editor-font-select")).toBeVisible();
       await page.locator(".rich-editor-content p").click();
       await page.keyboard.press("Control+A");
@@ -104,6 +133,7 @@ for (const profile of viewportProfiles) {
       await expect(fontSelect).toHaveValue("lora");
       await page.locator(".notes-save-compact").scrollIntoViewIfNeeded();
       await expectNoClippedLayout(page, [".knowledge-page-notes", ".knowledge-notes-layout", ".knowledge-notes-sidebar", ".knowledge-note-editor"]);
+      console.log("Notes font and overflow checks completed at", profile.width, profile.height);
 
       await openScreen("graph");
       await expect(page.locator(".knowledge-page-graph")).toBeVisible();
