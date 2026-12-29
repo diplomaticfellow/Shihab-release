@@ -3440,3 +3440,48 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     margin: 0 0 4px;
   }
 }
+
+
+/* Keep drawer actions in a separate grid column so long note labels can
+   never overlap the close button or intercept its pointer events. */
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading {
+  display: grid !important;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  justify-content: initial;
+  gap: 8px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading > div:first-child {
+  min-width: 0;
+  overflow: hidden;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-actions {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  background: var(--shihab-panel);
+}
+.knowledge-page.knowledge-page-notes .notes-drawer-close {
+  position: relative;
+  z-index: 21;
+  display: inline-flex;
+  flex: 0 0 34px;
+  pointer-events: auto;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-list > .knowledge-note-row {
+  content-visibility: visible !important;
+  contain: none !important;
+  pointer-events: auto !important;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-row > .knowledge-note-list-item {
+  position: relative;
+  z-index: 1;
+  content-visibility: visible !important;
+  pointer-events: auto !important;
+}
