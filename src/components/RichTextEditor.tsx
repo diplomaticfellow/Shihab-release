@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { NoteReferenceMark, PinReferenceMark, PDFReferenceMark, StudyTagMark, FontFamilyMark, TextColorMark, decoratePlainHashtags, plainTextToRichHtml } from "./knowledgeMarks";
 import { FONT_FAMILY_OPTIONS } from "../utils/fontOptions";
+import { ANNOTATION_COLORS, HIGHLIGHT_DEFAULT_COLOR } from "../utils/annotationPalette";
 import { importCustomFontFile, loadRegisteredCustomFonts, type RegisteredCustomFont } from "../utils/fontRegistry";
 import { normalizeTag, type PDFReferenceOption, type PinReferenceOption, type TagSummary } from "../utils/knowledge";
 import type { NoteReferenceOption } from "../utils/standaloneNotes";
@@ -73,6 +74,7 @@ export function RichTextEditor({
   const [customFonts, setCustomFonts] = useState<RegisteredCustomFont[]>([]);
   const [selectedFontFamily, setSelectedFontFamily] = useState("");
   const [fontImportError, setFontImportError] = useState("");
+  const [highlightColor, setHighlightColor] = useState<string>(HIGHLIGHT_DEFAULT_COLOR);
   const fontInputRef = useRef<HTMLInputElement | null>(null);
   const fontSelectionRef = useRef<{ from: number; to: number } | null>(null);
 
@@ -181,7 +183,7 @@ export function RichTextEditor({
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
-      Highlight.configure({ multicolor: false }),
+      Highlight.configure({ multicolor: true }),
       Underline,
       StudyTagMark,
       PinReferenceMark,
@@ -376,7 +378,22 @@ export function RichTextEditor({
         <ToolbarButton title={t("italic")} active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic size={15}/></ToolbarButton>
         <ToolbarButton title={t("underline")} active={editor.isActive("underline")} onClick={() => editor.chain().focus().toggleUnderline().run()}><UnderlineIcon size={15}/></ToolbarButton>
         <ToolbarButton title={t("strikethrough")} active={editor.isActive("strike")} onClick={() => editor.chain().focus().toggleStrike().run()}><Strikethrough size={15}/></ToolbarButton>
-        <ToolbarButton title={t("highlight")} active={editor.isActive("highlight")} onClick={() => editor.chain().focus().toggleHighlight().run()}><Highlighter size={15}/></ToolbarButton>
+        <div className="rich-editor-highlight-control" role="group" aria-label={t("highlightColour")}>
+          <ToolbarButton title={t("highlight")} active={editor.isActive("highlight")} onClick={() => editor.chain().focus().toggleHighlight({ color: highlightColor }).run()}><Highlighter size={15}/></ToolbarButton>
+          <div className="rich-editor-highlight-swatches">
+            {ANNOTATION_COLORS.map(color => <button key={color} type="button"
+              className={editor.isActive("highlight", { color }) ? "active" : ""}
+              style={{ backgroundColor: color }}
+              aria-label={t("chooseHighlightColour") + " " + color}
+              aria-pressed={editor.isActive("highlight", { color })}
+              title={color}
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => {
+                setHighlightColor(color);
+                editor.chain().focus().setHighlight({ color }).run();
+              }}/>)}
+          </div>
+        </div>
         <ToolbarButton title={t("quote")} active={editor.isActive("blockquote")} onClick={() => editor.chain().focus().toggleBlockquote().run()}><Quote size={15}/></ToolbarButton>
         <span className="rich-editor-divider"/>
         <ToolbarButton title={t("bulletedList")} active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()}><List size={15}/></ToolbarButton>

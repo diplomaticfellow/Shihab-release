@@ -287,6 +287,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [libraryRoot, setLibraryRoot] = useState<string | null>(null);
   const [nativeStorageSettings, setNativeStorageSettings] = useState<NativeStorageSettings | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsLoadWarning, setSettingsLoadWarning] = useState("");
   const [driveBusy, setDriveBusy] = useState(false);
   const [driveSyncRunning, setDriveSyncRunning] = useState(false);
   const [driveSyncProgress, setDriveSyncProgress] = useState<NativeDriveSyncProgress | null>(null);
@@ -348,6 +349,13 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [notesCompactView, setNotesCompactView] = useState<"list" | "editor">("list");
   const [notesDrawerOpen, setNotesDrawerOpen] = useState(false);
+  const [notesSidebarWidth, setNotesSidebarWidth] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem("shihab:notes-sidebar-width:v1"));
+      return Number.isFinite(saved) ? Math.max(252, Math.min(480, saved)) : 320;
+    } catch { return 320; }
+  });
+  const notesResizeDragRef = useRef<{ pointerId: number; startX: number; startWidth: number; rtl: boolean } | null>(null);
   const [activeActionMenu, setActiveActionMenu] = useState<ActionMenuTarget | null>(null);
   const [actionMenuPosition, setActionMenuPosition] = useState<{ top: number; left: number } | null>(null);
   const actionMenuTriggerRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -360,6 +368,37 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [selectedNoteFolderId, setSelectedNoteFolderId] = useState<string | null>(null);
   const [noteDraftTitle, setNoteDraftTitle] = useState("");
   const [noteDraftContent, setNoteDraftContent] = useState("");
+
+  const beginNotesSidebarResize = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    notesResizeDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startWidth: notesSidebarWidth,
+      rtl: language === "ar"
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const moveNotesSidebarResize = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = notesResizeDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const delta = drag.rtl ? event.clientX - drag.startX : drag.startX - event.clientX;
+    setNotesSidebarWidth(Math.max(252, Math.min(480, drag.startWidth + delta)));
+  };
+  const endNotesSidebarResize = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (notesResizeDragRef.current?.pointerId === event.pointerId) notesResizeDragRef.current = null;
+  };
+  const handleNotesSidebarResizeKey = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const direction = (event.key === "ArrowRight" ? 1 : -1) * (language === "ar" ? 1 : -1);
+    setNotesSidebarWidth(current => Math.max(252, Math.min(480, current + direction * (event.shiftKey ? 40 : 16))));
+  };
+  useEffect(() => {
+    try { localStorage.setItem("shihab:notes-sidebar-width:v1", String(notesSidebarWidth)); }
+    catch { /* optional layout preference */ }
+  }, [notesSidebarWidth]);
   const selectedNoteIdRef = useRef<string | null>(null);
   selectedNoteIdRef.current = selectedNoteId;
   const noteDraftTitleRef = useRef(noteDraftTitle);
@@ -651,16 +690,26 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   }, [activeActionMenu, language]);
 
   const openSettings = async () => {
-    if (isNativeDesktop()) {
-      try {
-        const [storage, status] = await Promise.all([getNativeStorageSettings(), getNativeDriveSyncStatus()]);
-        setNativeStorageSettings(storage);
-        setDriveSyncStatus(status);
-      } catch (error) {
-        setUploadStatus(error instanceof Error ? error.message : "Could not read storage settings.");
-      }
-    }
     setSettingsOpen(true);
+    setSettingsLoadWarning("");
+    if (!isNativeDesktop()) return;
+    try {
+      const storage = await getNativeStorageSettings();
+      setNativeStorageSettings(storage);
+      if (storage.mode === "drive" || storage.driveConnected) {
+        try {
+          setDriveSyncStatus(await getNativeDriveSyncStatus());
+        } catch {
+          // A locked sync-history file must not prevent access to the local
+          // library, storage controls, or Settings itself.
+          setSettingsLoadWarning(t("settingsDriveHistoryUnavailable"));
+        }
+      } else {
+        setDriveSyncStatus(null);
+      }
+    } catch (error) {
+      setSettingsLoadWarning(error instanceof Error ? error.message : t("settingsReadFailure"));
+    }
   };
 
   const startGoogleDriveSetup = async () => {
@@ -1746,6 +1795,16 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const updateMark = (fileId: string, markId: string, patch: Partial<PDFMark>) => {
     const current = marksByFile[fileId] ?? [];
     saveMarks(fileId, current.map(mark => mark.id === markId ? { ...mark, ...patch, updatedAt: Date.now() } : mark));
+  };
+
+  const updateMarks = (fileId: string, updates: { id: string; patch: Partial<PDFMark> }[]) => {
+    const current = marksByFile[fileId] ?? [];
+    const patches = new Map(updates.map(update => [update.id, update.patch]));
+    const now = Date.now();
+    saveMarks(fileId, current.map(mark => {
+      const patch = patches.get(mark.id);
+      return patch ? { ...mark, ...patch, updatedAt: now } : mark;
+    }));
   };
 
   const deleteMark = (fileId: string, markId: string) => {
@@ -3218,8 +3277,10 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           ) : knowledgeTab === "graph" ? (
             <KnowledgeGraph language={language} data={knowledgeGraph} colours={graphColours} onColoursChange={setGraphColours} onOpenNode={openKnowledgeNode}/>
           ) : (
-            <section className="knowledge-notes-layout" data-compact-view={notesCompactView} data-drawer-open={notesDrawerOpen}>
-              <aside className="knowledge-notes-sidebar">
+            <section className="knowledge-notes-layout notes-workspace" dir={language === "ar" ? "rtl" : "ltr"}
+              style={{ "--notes-sidebar-width": notesSidebarWidth + "px" } as React.CSSProperties}
+              data-compact-view={notesCompactView} data-drawer-open={notesDrawerOpen}>
+              <aside className="knowledge-notes-sidebar notes-workspace-sidebar">
                 <div className="knowledge-notes-sidebar-heading">
                   <div><h2>{t("standaloneNotes")}</h2><p>{t("standaloneNotesDescription")}</p></div>
                   <button type="button" className="primary-button" onClick={createStandaloneNote}><Plus size={14}/> {t("newNote")}</button>
@@ -3343,9 +3404,14 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                   {filteredStandaloneNotes.length > visibleNotes.length && <button type="button" className="library-show-more" onClick={() => setNoteVisibleLimit(value => value + 60)}>{t("showMoreLibraryItems").replace("{count}", String(filteredStandaloneNotes.length - visibleNotes.length))}</button>}
                 </div>
               </aside>
-              <main className={selectedNoteId && notes.some(note => note.id === selectedNoteId)
-                  ? "knowledge-note-editor knowledge-note-editor-active"
-                  : "knowledge-note-editor"}>
+              <button type="button" className="notes-workspace-resizer" role="separator" aria-orientation="vertical"
+                aria-label={t("resizeNotesSidebar")} aria-valuemin={252} aria-valuemax={480} aria-valuenow={Math.round(notesSidebarWidth)}
+                title={t("resizeNotesSidebar")} onPointerDown={beginNotesSidebarResize}
+                onPointerMove={moveNotesSidebarResize} onPointerUp={endNotesSidebarResize}
+                onPointerCancel={endNotesSidebarResize} onKeyDown={handleNotesSidebarResizeKey}/>
+              <main className={"knowledge-note-editor notes-workspace-editor" + (selectedNoteId && notes.some(note => note.id === selectedNoteId)
+                  ? " knowledge-note-editor-active"
+                  : "")}>
                 <div className="notes-editor-topbar">
                   <button type="button" className="notes-back-button" aria-label={t("notes")} title={t("notes")}
                     onClick={() => {
@@ -3367,6 +3433,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                     <Save size={14}/><span>{t("saveNote")}</span>
                   </button>
                 </div>
+                <div className="notes-editor-scroll">
                 {selectedNoteId && notes.some(note => note.id === selectedNoteId) ? (
                   <>
                     <div className="knowledge-note-editor-heading">
@@ -3417,6 +3484,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                     <button type="button" className="primary-button" onClick={createStandaloneNote}><Plus size={14}/> {t("createFirstNote")}</button>
                   </div>
                 )}
+                </div>
               </main>
             </section>
           )}
@@ -3765,6 +3833,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             marks={selectedMarks}
             onAddMark={mark => addMark(selectedFile.id, mark)}
             onUpdateMark={(id, patch) => updateMark(selectedFile.id, id, patch)}
+            onUpdateMarks={updates => updateMarks(selectedFile.id, updates)}
             onDeleteMark={id => deleteMark(selectedFile.id, id)}
             onDeleteAllMarks={() => deleteAllMarks(selectedFile.id)}
             onBack={() => { setIsAddingPin(false); setDialog(null); setMode("library"); }}
@@ -3908,6 +3977,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               </div>
               <button type="button" className="icon-button" onClick={() => setSettingsOpen(false)} aria-label={t("settingsClose")}><X size={18}/></button>
             </header>
+            {settingsLoadWarning && <p className="settings-drive-error settings-load-warning" role="status">{settingsLoadWarning}</p>}
             <div className="settings-section">
               <h3>{t("settingsLanguage")}</h3>
               <LanguageSwitcher language={language} onChange={setLanguage}/>
