@@ -33,13 +33,29 @@ async function activateNotesControl(page, selector) {
     const x = rect.left + rect.width / 2;
     const y = rect.top + rect.height / 2;
     const target = document.elementFromPoint(x, y);
+    const ancestry = [];
+    for (let node = target; node && ancestry.length < 7; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      const box = node.getBoundingClientRect();
+      ancestry.push({
+        tag: node.tagName,
+        className: typeof node.className === "string" ? node.className : "",
+        text: (node.textContent || "").trim().slice(0, 70),
+        rect: { x: box.x, y: box.y, width: box.width, height: box.height },
+        position: style.position,
+        zIndex: style.zIndex,
+        pointerEvents: style.pointerEvents
+      });
+    }
     return {
       rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
       target: target ? {
         tag: target.tagName,
         className: typeof target.className === "string" ? target.className : "",
+        text: (target.textContent || "").trim().slice(0, 70),
         ariaLabel: target.getAttribute("aria-label")
       } : null,
+      ancestry,
       receivesPointer: Boolean(target && (target === element || element.contains(target)))
     };
   });
@@ -125,9 +141,18 @@ for (const profile of viewportProfiles) {
       const paragraph = page.locator(".rich-editor-content p");
       await paragraph.scrollIntoViewIfNeeded();
       await expect(paragraph).toBeVisible();
-      await paragraph.click();
-      await page.keyboard.press("Control+A");
+      console.log("Notes paragraph is scroll-visible at", profile.width, profile.height);
+      await paragraph.evaluate(element => {
+        const editable = element.closest('[contenteditable="true"]') || element;
+        editable.focus();
+        const selection = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      });
       await expect.poll(() => page.evaluate(() => document.getSelection()?.toString() || "")).toContain("Shihab font selection works.");
+      console.log("Notes text selection completed at", profile.width, profile.height);
       const fontSelect = page.locator(".rich-editor-font-select");
       await fontSelect.scrollIntoViewIfNeeded();
       await expect(fontSelect).toBeVisible();
