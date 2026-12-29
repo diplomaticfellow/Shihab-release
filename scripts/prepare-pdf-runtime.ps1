@@ -44,7 +44,7 @@ function Download-Verified([string]$Url, [string]$Destination, [string]$Sha256) 
 # PDFium's non-V8 Windows build supplies the native PDF parser used for viewing and embedded-text extraction.
 $pdfiumArchive = Join-Path $tempRoot "pdfium-win-x64.tgz"
 $pdfiumExtract = Join-Path $tempRoot "pdfium-extract"
-Download-Verified "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8179/pdfium-win-x64.tgz" $pdfiumArchive "836a77c9053f624839c66010cddea7b675628a36b8831d2330178bb169d241b"
+Download-Verified "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8179/pdfium-win-x64.tgz" $pdfiumArchive "836a77c9053f624839c66010cddea7b675628a36b8831d2330178bb169d241b6"
 Remove-Item -LiteralPath $pdfiumExtract -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $pdfiumExtract | Out-Null
 & tar.exe -xzf $pdfiumArchive -C $pdfiumExtract
