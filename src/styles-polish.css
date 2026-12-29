@@ -3360,3 +3360,83 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     display: none;
   }
 }
+
+
+/* The Notes sidebar heading is a real two-column row: title on the left,
+   actions on the right. Without this flex row, the title text can cover the
+   drawer close control when the list is opened on a tablet. */
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading > div:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-actions {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.knowledge-page.knowledge-page-notes .notes-drawer-close {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 34px;
+  pointer-events: auto;
+}
+.knowledge-page.knowledge-page-notes .notes-back-button {
+  position: relative;
+  z-index: 5;
+  flex: 0 0 auto;
+  pointer-events: auto;
+}
+@media (max-height: 360px) {
+  .knowledge-page.knowledge-page-notes > .knowledge-header {
+    min-height: 42px;
+    gap: 4px;
+    padding: 5px 9px;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-header .knowledge-back-button {
+    display: none;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-header .knowledge-heading-copy > span,
+  .knowledge-page.knowledge-page-notes > .knowledge-header .knowledge-heading-copy p {
+    display: none;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-header .knowledge-heading-copy h1 {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.2;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-header .knowledge-header-actions {
+    gap: 4px;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-header .knowledge-header-actions button {
+    min-height: 28px;
+    padding: 0 7px;
+    font-size: 10px;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-tabs {
+    min-height: 32px;
+    gap: 3px;
+    padding: 2px 0;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-tabs .knowledge-tab {
+    min-height: 28px;
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout {
+    margin-top: 4px;
+  }
+  .knowledge-page.knowledge-page-notes .notes-editor-topbar {
+    top: 0;
+    margin: 0 0 4px;
+  }
+}
