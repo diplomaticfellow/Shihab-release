@@ -84,3 +84,7 @@ test("monitor-aware sizing runs before onboarding and does not impose a permanen
   assert.match(nativeWindowLayout, /setPosition\(new LogicalPosition\(x, y\)\)/);
   assert.doesNotMatch(nativeWindowLayout, /maxWidth:|maxHeight:/);
 });
+
+test("PDF annotation rail remains on the physical right in RTL layouts", () => {
+  assert.match(polish, /\.app-shell\[dir="rtl"\] \.reader-page-workspace\s*\{[^}]*flex-direction:\s*row-reverse/s);
+});

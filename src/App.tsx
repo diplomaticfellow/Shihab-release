@@ -383,7 +383,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const moveNotesSidebarResize = (event: React.PointerEvent<HTMLButtonElement>) => {
     const drag = notesResizeDragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
-    const delta = drag.rtl ? event.clientX - drag.startX : drag.startX - event.clientX;
+    const delta = drag.rtl ? drag.startX - event.clientX : event.clientX - drag.startX;
     setNotesSidebarWidth(Math.max(252, Math.min(480, drag.startWidth + delta)));
   };
   const endNotesSidebarResize = (event: React.PointerEvent<HTMLButtonElement>) => {

@@ -4054,3 +4054,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .notes-workspace-editor > .notes-editor-topbar { min-height: 46px; padding: 6px 9px; }
   .notes-workspace-editor > .notes-editor-scroll { padding: 12px; }
 }
+
+/* Keep the annotation rail on the physical right edge in RTL. */
+.app-shell[dir="rtl"] .reader-page-workspace {
+  flex-direction: row-reverse;
+}
