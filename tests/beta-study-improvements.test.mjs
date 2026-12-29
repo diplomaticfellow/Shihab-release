@@ -2,13 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const read=path=>readFile(new URL(path,import.meta.url),"utf8");
-const [reader,editor,marks,css,polish,native,shortcuts,registry,options,pdfExport]=await Promise.all([
+const [reader,editor,marks,css,polish,native,shortcuts,registry,options,pdfExport,palette]=await Promise.all([
  read("../src/components/PDFReader.tsx"),read("../src/components/RichTextEditor.tsx"),read("../src/components/knowledgeMarks.ts"),
  read("../src/styles.css"),read("../src/styles-polish.css"),read("../src-tauri/src/lib.rs"),
- read("../src/utils/readerShortcuts.ts"),read("../src/utils/fontRegistry.ts"),read("../src/utils/fontOptions.ts"),read("../src/utils/pdfExport.ts")
+ read("../src/utils/readerShortcuts.ts"),read("../src/utils/fontRegistry.ts"),read("../src/utils/fontOptions.ts"),read("../src/utils/pdfExport.ts"),
+ read("../src/utils/annotationPalette.ts")
 ]);
 test("five shared annotation swatches remain, with spectrum and HEX picker",()=>{
- const palette = readFileSync(new URL("../src/utils/annotationPalette.ts", import.meta.url), "utf8");
  assert.match(reader,/import \{ ANNOTATION_COLORS \} from "\.\.\/utils\/annotationPalette"/);
  assert.match(reader,/const COLORS = ANNOTATION_COLORS/);
  for (const color of ["#7aa2f7", "#bb9af7", "#9ece6a", "#e0af68", "#f7768e"]) assert.ok(palette.includes(color));
