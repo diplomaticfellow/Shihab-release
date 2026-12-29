@@ -3615,3 +3615,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     display: none !important;
   }
 }
+
+
+/* When the Notes list is opened as a tablet drawer, lift the whole sidebar
+   above the editor pane so its close control and list rows remain the top hit
+   targets even where the editor has sticky toolbars. */
+@media (max-width: 1099px) {
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout[data-drawer-open="true"] > .knowledge-notes-sidebar {
+    z-index: 10000 !important;
+    isolation: isolate;
+  }
+}
+.knowledge-page.knowledge-page-notes .notes-drawer-close {
+  z-index: 10001 !important;
+}
