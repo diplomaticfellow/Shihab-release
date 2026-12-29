@@ -3222,12 +3222,10 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               <aside className="knowledge-notes-sidebar">
                 <div className="knowledge-notes-sidebar-heading">
                   <div><h2>{t("standaloneNotes")}</h2><p>{t("standaloneNotesDescription")}</p></div>
-                  <div className="knowledge-notes-sidebar-actions">
-                    <button type="button" className="primary-button" onClick={createStandaloneNote}><Plus size={14}/> {t("newNote")}</button>
-                    <button type="button" className="notes-drawer-close" aria-label={t("close")} title={t("close")}
-                      onClick={() => setNotesDrawerOpen(false)}><X size={15}/></button>
-                  </div>
+                  <button type="button" className="primary-button" onClick={createStandaloneNote}><Plus size={14}/> {t("newNote")}</button>
                 </div>
+                <button type="button" className="notes-drawer-close" aria-label={t("close")} title={t("close")}
+                  onClick={() => setNotesDrawerOpen(false)}><X size={15}/></button>
                                 <div className="folder-browser note-folder-browser" aria-label={t("standaloneNoteFolders")}>
                   <div className="folder-browser-toolbar">
                     <button
