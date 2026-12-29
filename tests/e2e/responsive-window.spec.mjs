@@ -122,12 +122,15 @@ for (const profile of viewportProfiles) {
       }
 
       console.log("Notes responsive navigation completed at", profile.width, profile.height);
-      await expect(page.locator(".rich-editor-font-select")).toBeVisible();
-      await page.locator(".rich-editor-content p").click();
+      const paragraph = page.locator(".rich-editor-content p");
+      await paragraph.scrollIntoViewIfNeeded();
+      await expect(paragraph).toBeVisible();
+      await paragraph.click();
       await page.keyboard.press("Control+A");
       await expect.poll(() => page.evaluate(() => document.getSelection()?.toString() || "")).toContain("Shihab font selection works.");
       const fontSelect = page.locator(".rich-editor-font-select");
-      await fontSelect.click();
+      await fontSelect.scrollIntoViewIfNeeded();
+      await expect(fontSelect).toBeVisible();
       await fontSelect.selectOption("lora");
       await expect(page.locator(".rich-editor-content [data-shihab-font-family='lora']")).toContainText("Shihab font selection works.");
       await expect(fontSelect).toHaveValue("lora");
