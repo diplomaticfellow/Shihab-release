@@ -3561,3 +3561,57 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-actions * {
   pointer-events: auto !important;
 }
+
+
+/* The drawer close action is a direct child of the sidebar, not nested inside
+   the title row, so it has an independent hit target. */
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar {
+  position: relative;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading {
+  position: relative;
+  display: flex !important;
+  min-width: 0;
+  min-height: 38px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-inline-end: 46px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading > div:first-child {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 130px;
+  overflow: hidden;
+  pointer-events: none !important;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading > div:first-child * {
+  pointer-events: none !important;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading > .primary-button {
+  position: relative;
+  z-index: 1;
+  flex: 0 1 auto;
+  pointer-events: auto;
+}
+.knowledge-page.knowledge-page-notes .notes-drawer-close {
+  position: absolute !important;
+  z-index: 1000 !important;
+  inset-inline-end: 10px;
+  top: 10px;
+  display: inline-flex;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto !important;
+}
+@media (max-width: 759px) {
+  .knowledge-page.knowledge-page-notes .notes-drawer-close {
+    display: none !important;
+  }
+}
