@@ -3227,3 +3227,53 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 @font-face { font-family: "Shihab Noto Sans Arabic"; src: url("/fonts/NotoSansArabic-Variable.ttf") format("truetype"); font-style: normal; font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Shihab Lora"; src: url("/fonts/Lora-Variable.ttf") format("truetype"); font-style: normal; font-weight: 100 900; font-display: swap; }
 .rich-editor-content,.reader-mark-text-visual { font-feature-settings: "kern", "liga", "mark", "mkmk"; }
+
+
+/* Rich text formatting must be visible in standalone notes, pin notes and PDF text. */
+.rich-editor-content em,
+.rich-editor-content i,
+.reader-mark-text-visual .rich-editor-content em,
+.reader-mark-text-visual .rich-editor-content i {
+  font-style: italic !important;
+}
+.rich-editor-content mark,
+.reader-mark-text-visual .rich-editor-content mark {
+  border-radius: 2px;
+  background-color: #e0af68;
+  color: #171310;
+}
+.rich-editor-highlight-control {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 3px;
+}
+.rich-editor-highlight-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-inline: 2px;
+}
+.rich-editor-highlight-swatches button {
+  width: 13px;
+  height: 13px;
+  min-width: 13px;
+  min-height: 13px;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,.36);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.rich-editor-highlight-swatches button.active {
+  outline: 2px solid var(--shihab-text, #f4f4f5);
+  outline-offset: 2px;
+}
+.rich-editor-content .knowledge-pin-reference,
+.reader-mark-text-visual .knowledge-pin-reference {
+  display: inline;
+  max-width: 100%;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  vertical-align: baseline;
+}

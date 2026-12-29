@@ -71,6 +71,49 @@ Run this checklist on a physical Windows 10/11 machine using the NSIS and MSI ar
 - [ ] Create a disposable library with at least 500 PDFs, 500 folders and 1,000 standalone notes. Record cold-start time, memory, search latency, scrolling and graph responsiveness. Confirm progressive Show more controls reveal additional items without arbitrary collection caps.
 - [ ] Verify Favourites and Recently opened update correctly, survive application restart for the same library profile, and do not cause documents to open in the wrong folder.
 
+## Responsive functionality matrix
+
+Run these checks against the **installed Windows build**, not only the Vite development server. Record Windows version, monitor resolution, the actual resizable window's logical width and height, display scaling, and whether the window is maximized, restored, or snapped.
+
+Test at these logical window sizes:
+
+- 1440 × 900 and 1920 × 1080 (large desktop).
+- 1280 × 720 and 1024 × 768 (typical laptop work areas).
+- 800 × 600 and the configured 640 × 440 minimum window.
+- Half-screen and narrow snapped layouts on a 1920 px or wider monitor.
+- Maximize, restore, resize from every edge, and move between monitors with different scaling.
+
+Repeat at Windows display scaling of 100%, 125%, 150%, and 200% where supported. A monitor's physical diagonal size is not the test dimension; record the logical area actually available to the app after scaling and taskbar space are accounted for.
+
+At **every** size, verify:
+
+- Library: Import PDF, Backup, Restore, Settings, Search, library/knowledge navigation, folder controls, sort/search controls, and every document-card action are visible or reachable by an intentional scrollbar. Header actions must not disappear behind the window edge.
+- Knowledge: Tags & backlinks, Graph, Notes, search, language/settings controls, folder controls, note list, note editor toolbar, font selection, and Save remain reachable. The page, note list, and editor must each scroll only where intended; no clipped Save row.
+- PDF reader: Back, page count, zoom, night view, export, undo/redo, backlinks, Revision Guide, Add numbered pin, every annotation tool, image insertion, shortcut help, formatting controls, and annotation colours remain reachable. At compact widths, the Revision Guide may move above the page; it must not be removed.
+- Open the custom colour picker when its trigger is near the bottom, right, and left edges. Confirm the full picker stays on screen, updates after window resize/scroll, and can be closed with Escape.
+- Change the standalone-note font while text is selected. Confirm the native select opens, the selected text receives the chosen font, then save, leave the note, reopen it, and verify the font persists.
+- Check Arabic and English layouts, long filenames, long translated labels, large note titles, and graph settings. No overlapping hit targets, inaccessible menu entries, clipped dialogs, or hidden scrollbars when content overflows.
+- Confirm no important action is made inaccessible merely to save space. Controls may wrap, move into a documented overflow menu, or scroll; they must remain operable and identifiable.
+
+### Startup window fit
+
+- On a logical work area larger than 1280 × 820, confirm Shihab opens at its normal startup size and remains centred.
+- On a work area smaller than the configured startup window, confirm Shihab shrinks to fit with its title bar and taskbar clear of the window.
+- Repeat at 100%, 125%, 150% and 200% Windows display scaling. Confirm the calculated size uses the current monitor's logical work area, not physical screen pixels.
+- Move the window to a larger monitor after startup and confirm the user can manually resize it larger; startup fitting must not impose a permanent maximum size.
+- Confirm startup fitting does not change a maximized/fullscreen window and failure to query monitor data does not prevent the application opening.
+
+## PDF embedded-text search
+
+Use the exact NSIS/MSI/MSIX artifact being considered for release:
+
+- Import a PDF with selectable English text and a PDF with selectable Arabic text. Confirm their embedded text becomes searchable after local indexing.
+- Search for known words from several pages and confirm results identify the correct document and page.
+- Import a scan or image-only PDF. Confirm it remains readable and annotatable, but pages without an embedded text layer do not appear as full-text results.
+- Use a mixed PDF containing both searchable text and image-only pages. Confirm pages with usable text are indexed independently of pages without it.
+- Confirm a page with an unusable character map does not prevent the rest of the document from opening or the remaining pages from being indexed.
+- Replace a PDF with a different source file and confirm its derived text index is rebuilt without modifying the source PDF, annotations or notes.
+
 ## Google Drive multi-device and privacy acceptance
 
 - [ ] Use a throwaway Google account and two separate Windows installations. Confirm sign-in uses the loopback OAuth flow, PKCE and state validation, and that refresh-token storage is in Windows Credential Manager.

@@ -21,7 +21,6 @@ sha2 = "0.10"
 pdfium-render = { version = "0.9.8", features = ["thread_safe"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 unicode-normalization = "0.1"
-image = { version = "0.25", default-features = false, features = ["png"] }
 url = "2.5"
 tauri = { version = "~2.13.1" }
 tauri-plugin-dialog = "2"

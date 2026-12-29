@@ -15,7 +15,7 @@ import { migratePDFMarks, type PDFMark, type PDFMarkSymbol } from "./utils/pdfMa
 import { buildKnowledgeGraph, buildKnowledgeIndex, createPDFReferenceOptions, createPinReferenceOptions, extractPDFReferenceTargets, extractPinReferenceIds, findNoteBacklinks, findPDFBacklinks, isKnowledgeFolderNode, normalizeTag, type KnowledgeBacklink, type KnowledgeNode, type TagOccurrence } from "./utils/knowledge";
 import { createNoteReferenceOptions, markdownFilename, richHtmlToMarkdown, type StudyNote } from "./utils/standaloneNotes";
 import { EMPTY_FOLDER_COLLECTION, flattenFolderOptions, getFolderPath, mergeFolderCollections, sanitizeFolderCollection, type FolderCollection, type StudyFolder } from "./utils/folders";
-import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, exportNativeOriginalPdf, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection, renameNativeDocument, isNativeReadingCopyCurrent, startNativePdfIndexing, type NativeKnowledgeIndexEntry, replaceNativeKnowledgeSearchIndex, searchNativeLibraryIndex } from "./utils/nativeLibrary";
+import { chooseNativeLibraryFolder, copyNativeLibraryToFolder, deleteNativeDocument, getNativeLibraryRoot, getNativeStorageSettings, setNativeDriveReadableScope, setNativeDriveSyncPaused, prepareNativeDriveLibrary, flushNativeLibraryWrites, type NativeStorageSettings, type NativeDriveSyncSummary, type NativeDriveSyncStatus, type NativeDriveSyncProgress, connectNativeGoogleDrive, disconnectNativeGoogleDrive, syncNativeGoogleDrive, resolveNativeDriveConflicts, getNativeDriveSyncStatus, openNativeDriveConflictsFolder, openNativeDriveLibraryFolder, getNativePdfRangeSource, isNativeDesktop, listNativeDocuments, loadNativeStudyData, readNativeDocumentPdf, replaceNativeReadingCopy, saveNativeDocument, saveNativeStudyData, setNativeLibraryRoot, writeNativeStudyBackup, exportNativeOriginalPdf, loadNativeNotes, saveNativeNotes, writeNativeMarkdownExport, loadNativeFolderCollection, saveNativeFolderCollection, renameNativeDocument, isNativeReadingCopyCurrent, startNativePdfTextIndex, type NativeKnowledgeIndexEntry, replaceNativeKnowledgeSearchIndex, searchNativeLibraryIndex } from "./utils/nativeLibrary";
 import { createBlobPDFRangeSource, type PDFRangeSource } from "./utils/pdfRangeSource";
 import { LOCAL_LIBRARY_CHANGED_EVENT } from "./utils/libraryChangeEvents";
 import { isEditableKeyboardTarget } from "./utils/keyboardTargets.ts";
@@ -287,6 +287,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [libraryRoot, setLibraryRoot] = useState<string | null>(null);
   const [nativeStorageSettings, setNativeStorageSettings] = useState<NativeStorageSettings | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsLoadWarning, setSettingsLoadWarning] = useState("");
   const [driveBusy, setDriveBusy] = useState(false);
   const [driveSyncRunning, setDriveSyncRunning] = useState(false);
   const [driveSyncProgress, setDriveSyncProgress] = useState<NativeDriveSyncProgress | null>(null);
@@ -346,6 +347,15 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   notesRef.current = notes;
   const saveStandaloneNoteRef = useRef<(preserveEditorState?: boolean) => void>(() => undefined);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [notesCompactView, setNotesCompactView] = useState<"list" | "editor">("list");
+  const [notesDrawerOpen, setNotesDrawerOpen] = useState(false);
+  const [notesSidebarWidth, setNotesSidebarWidth] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem("shihab:notes-sidebar-width:v1"));
+      return Number.isFinite(saved) ? Math.max(252, Math.min(480, saved)) : 320;
+    } catch { return 320; }
+  });
+  const notesResizeDragRef = useRef<{ pointerId: number; startX: number; startWidth: number; rtl: boolean } | null>(null);
   const [activeActionMenu, setActiveActionMenu] = useState<ActionMenuTarget | null>(null);
   const [actionMenuPosition, setActionMenuPosition] = useState<{ top: number; left: number } | null>(null);
   const actionMenuTriggerRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -358,6 +368,37 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const [selectedNoteFolderId, setSelectedNoteFolderId] = useState<string | null>(null);
   const [noteDraftTitle, setNoteDraftTitle] = useState("");
   const [noteDraftContent, setNoteDraftContent] = useState("");
+
+  const beginNotesSidebarResize = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    notesResizeDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startWidth: notesSidebarWidth,
+      rtl: language === "ar"
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const moveNotesSidebarResize = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = notesResizeDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const delta = drag.rtl ? drag.startX - event.clientX : event.clientX - drag.startX;
+    setNotesSidebarWidth(Math.max(252, Math.min(480, drag.startWidth + delta)));
+  };
+  const endNotesSidebarResize = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (notesResizeDragRef.current?.pointerId === event.pointerId) notesResizeDragRef.current = null;
+  };
+  const handleNotesSidebarResizeKey = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const direction = (event.key === "ArrowRight" ? 1 : -1) * (language === "ar" ? 1 : -1);
+    setNotesSidebarWidth(current => Math.max(252, Math.min(480, current + direction * (event.shiftKey ? 40 : 16))));
+  };
+  useEffect(() => {
+    try { localStorage.setItem("shihab:notes-sidebar-width:v1", String(notesSidebarWidth)); }
+    catch { /* optional layout preference */ }
+  }, [notesSidebarWidth]);
   const selectedNoteIdRef = useRef<string | null>(null);
   selectedNoteIdRef.current = selectedNoteId;
   const noteDraftTitleRef = useRef(noteDraftTitle);
@@ -649,16 +690,26 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   }, [activeActionMenu, language]);
 
   const openSettings = async () => {
-    if (isNativeDesktop()) {
-      try {
-        const [storage, status] = await Promise.all([getNativeStorageSettings(), getNativeDriveSyncStatus()]);
-        setNativeStorageSettings(storage);
-        setDriveSyncStatus(status);
-      } catch (error) {
-        setUploadStatus(error instanceof Error ? error.message : "Could not read storage settings.");
-      }
-    }
     setSettingsOpen(true);
+    setSettingsLoadWarning("");
+    if (!isNativeDesktop()) return;
+    try {
+      const storage = await getNativeStorageSettings();
+      setNativeStorageSettings(storage);
+      if (storage.mode === "drive" || storage.driveConnected) {
+        try {
+          setDriveSyncStatus(await getNativeDriveSyncStatus());
+        } catch {
+          // A locked sync-history file must not prevent access to the local
+          // library, storage controls, or Settings itself.
+          setSettingsLoadWarning(t("settingsDriveHistoryUnavailable"));
+        }
+      } else {
+        setDriveSyncStatus(null);
+      }
+    } catch (error) {
+      setSettingsLoadWarning(error instanceof Error ? error.message : t("settingsReadFailure"));
+    }
   };
 
   const startGoogleDriveSetup = async () => {
@@ -1625,15 +1676,15 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     void write.catch(error => console.warn("Could not refresh the local full-text index.", error));
   }, [ready, libraryRoot, files, knowledgeIndex.sources, knowledgeIndex.tags, globalSearchFolders]);
 
-  // Queue the library's PDFs through one Rust worker. Existing page checkpoints
-  // are respected, so this does not rasterize already-indexed pages again.
+  // Queue local extraction of text already embedded in each native PDF. Pages
+  // without usable text remain readable but are not included in full-text search.
   useEffect(() => {
     if (!ready || !isNativeDesktop() || !libraryRoot || !files.length) return;
     let cancelled = false;
     void (async () => {
       for (const file of files) {
         if (cancelled) break;
-        try { await startNativePdfIndexing(file.id, false); }
+        try { await startNativePdfTextIndex(file.id); }
         catch (error) { console.warn("Could not queue PDF text indexing for", file.name, error); }
       }
     })();
@@ -1744,6 +1795,16 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
   const updateMark = (fileId: string, markId: string, patch: Partial<PDFMark>) => {
     const current = marksByFile[fileId] ?? [];
     saveMarks(fileId, current.map(mark => mark.id === markId ? { ...mark, ...patch, updatedAt: Date.now() } : mark));
+  };
+
+  const updateMarks = (fileId: string, updates: { id: string; patch: Partial<PDFMark> }[]) => {
+    const current = marksByFile[fileId] ?? [];
+    const patches = new Map(updates.map(update => [update.id, update.patch]));
+    const now = Date.now();
+    saveMarks(fileId, current.map(mark => {
+      const patch = patches.get(mark.id);
+      return patch ? { ...mark, ...patch, updatedAt: now } : mark;
+    }));
   };
 
   const deleteMark = (fileId: string, markId: string) => {
@@ -2532,6 +2593,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     noteDraftTitleRef.current = note.title;
     noteDraftContentRef.current = note.content;
     setSelectedNoteId(note.id);
+    setNotesCompactView("editor");
+    setNotesDrawerOpen(false);
     setNoteDraftTitle(note.title);
     setNoteDraftContent(note.content);
     setSelectedTag(null);
@@ -2557,6 +2620,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     noteDraftTitleRef.current = note.title;
     noteDraftContentRef.current = note.content;
     setSelectedNoteId(note.id);
+    setNotesCompactView("editor");
+    setNotesDrawerOpen(false);
     setNoteDraftTitle(note.title);
     setNoteDraftContent(note.content);
     setSelectedTag(null);
@@ -2597,6 +2662,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
     noteDraftTitleRef.current = note.title;
     noteDraftContentRef.current = note.content;
     setSelectedNoteId(note.id);
+    setNotesCompactView("editor");
+    setNotesDrawerOpen(false);
     setNoteDraftTitle(note.title);
     setNoteDraftContent(note.content);
     setSelectedTag(null);
@@ -2839,6 +2906,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           return { ...current, assignments };
         });
         setSelectedNoteId(null);
+        setNotesCompactView("list");
+        setNotesDrawerOpen(true);
         setNoteDraftTitle("");
         setNoteDraftContent("");
       }
@@ -2959,6 +3028,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         if (selectedNoteIdRef.current) saveStandaloneNoteRef.current();
         setSelectedNoteFolderId(result.folderId);
         setSelectedNoteId(null);
+        setNotesCompactView("list");
+        setNotesDrawerOpen(true);
       }
     }
   };
@@ -3047,6 +3118,8 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
         setKnowledgeTab("notes");
         setSelectedNoteFolderId(node.folderId);
         setSelectedNoteId(null);
+        setNotesCompactView("list");
+        setNotesDrawerOpen(true);
       }
       return;
     }
@@ -3144,7 +3217,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setKnowledgeTab("graph"); }}><Network size={15}/> {t("graphView")}</button>
             <button type="button" role="tab" aria-selected={knowledgeTab === "notes"}
               className={knowledgeTab === "notes" ? "knowledge-tab active" : "knowledge-tab"}
-              onClick={() => setKnowledgeTab("notes")}><BookOpen size={15}/> {t("notes")} <span>{notes.length}</span></button>
+              onClick={() => { setKnowledgeTab("notes"); setNotesCompactView(selectedNoteId ? "editor" : "list"); setNotesDrawerOpen(false); }}><BookOpen size={15}/> {t("notes")} <span>{notes.length}</span></button>
           </div>
 
           {knowledgeTab === "tags" ? (
@@ -3204,12 +3277,16 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
           ) : knowledgeTab === "graph" ? (
             <KnowledgeGraph language={language} data={knowledgeGraph} colours={graphColours} onColoursChange={setGraphColours} onOpenNode={openKnowledgeNode}/>
           ) : (
-            <section className="knowledge-notes-layout">
-              <aside className="knowledge-notes-sidebar">
+            <section className="knowledge-notes-layout notes-workspace" dir={language === "ar" ? "rtl" : "ltr"}
+              style={{ "--notes-sidebar-width": notesSidebarWidth + "px" } as React.CSSProperties}
+              data-compact-view={notesCompactView} data-drawer-open={notesDrawerOpen}>
+              <aside className="knowledge-notes-sidebar notes-workspace-sidebar">
                 <div className="knowledge-notes-sidebar-heading">
                   <div><h2>{t("standaloneNotes")}</h2><p>{t("standaloneNotesDescription")}</p></div>
                   <button type="button" className="primary-button" onClick={createStandaloneNote}><Plus size={14}/> {t("newNote")}</button>
                 </div>
+                <button type="button" className="notes-drawer-close" aria-label={t("close")} title={t("close")}
+                  onClick={() => setNotesDrawerOpen(false)}><X size={15}/></button>
                                 <div className="folder-browser note-folder-browser" aria-label={t("standaloneNoteFolders")}>
                   <div className="folder-browser-toolbar">
                     <button
@@ -3225,12 +3302,12 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                     <button type="button" className="quiet-button" onClick={createNoteFolder}><Plus size={13}/> {t("new")}</button>
                   </div>
                   <div className="folder-navigation">
-                    <button type="button" className={selectedNoteFolderId === null ? "active" : ""} onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setSelectedNoteFolderId(null); setSelectedNoteId(null); }}>{t("allNotes")}</button>
-                    {selectedNoteFolderId === UNFILED_FOLDER_ID && <button type="button" className="active" onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setSelectedNoteFolderId(UNFILED_FOLDER_ID); setSelectedNoteId(null); }}>{t("unfiled")}</button>}
+                    <button type="button" className={selectedNoteFolderId === null ? "active" : ""} onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setSelectedNoteFolderId(null); setSelectedNoteId(null); setNotesCompactView("list"); }}>{t("allNotes")}</button>
+                    {selectedNoteFolderId === UNFILED_FOLDER_ID && <button type="button" className="active" onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setSelectedNoteFolderId(UNFILED_FOLDER_ID); setSelectedNoteId(null); setNotesCompactView("list"); }}>{t("unfiled")}</button>}
                     {getFolderPath(noteFolderState.folders, selectedNoteFolderId === UNFILED_FOLDER_ID ? null : selectedNoteFolderId).map(folder => (
-                      <React.Fragment key={folder.id}><span>/</span><button type="button" className={selectedNoteFolderId === folder.id ? "active" : ""} onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setSelectedNoteFolderId(folder.id); setSelectedNoteId(null); }}>{folder.name}</button></React.Fragment>
+                      <React.Fragment key={folder.id}><span>/</span><button type="button" className={selectedNoteFolderId === folder.id ? "active" : ""} onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setSelectedNoteFolderId(folder.id); setSelectedNoteId(null); setNotesCompactView("list"); }}>{folder.name}</button></React.Fragment>
                     ))}
-                    <button type="button" className="folder-unfiled-link" onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setSelectedNoteFolderId(UNFILED_FOLDER_ID); setSelectedNoteId(null); }}>
+                    <button type="button" className="folder-unfiled-link" onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setSelectedNoteFolderId(UNFILED_FOLDER_ID); setSelectedNoteId(null); setNotesCompactView("list"); }}>
                       {t("unfiledCount").replace("{count}", String(notes.filter(note => !noteFolderState.assignments[note.id]).length))}
                     </button>
                   </div>
@@ -3238,7 +3315,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                     <div id="standalone-note-folder-options" className="folder-card-grid note-folder-card-grid">
                       {visibleNoteFolderCards.map(folder => (
                         <article key={folder.id} className="folder-card">
-                          <button type="button" className="folder-card-open" onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setSelectedNoteFolderId(folder.id); setSelectedNoteId(null); }}>
+                          <button type="button" className="folder-card-open" onClick={() => { if (selectedNoteIdRef.current) saveStandaloneNoteRef.current(); setSelectedNoteFolderId(folder.id); setSelectedNoteId(null); setNotesCompactView("list"); }}>
                             <FolderOpen size={16}/><strong>{folder.name}</strong>
                             <small>{t("subfolderCount").replace("{notes}", String(notes.filter(note => noteFolderState.assignments[note.id] === folder.id).length)).replace("{folders}", String(noteFolderState.folders.filter(item => item.parentId === folder.id).length))}</small>
                           </button>
@@ -3307,13 +3384,56 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                       </button>
                     </div>
                   ))}
-                  {!filteredStandaloneNotes.length && <div className="empty-state compact">{notes.length ? t("noNotesInFolderMatch") : t("noStandaloneNotes")}</div>}
+                  {!filteredStandaloneNotes.length && (
+                    <div className="empty-state compact note-filter-empty">
+                      {notes.length ? (
+                        <>
+                          <span>{t("noNotesInFolderMatch")}</span>
+                          <button type="button" className="quiet-button" onClick={() => {
+                            if (selectedNoteIdRef.current) saveStandaloneNoteRef.current();
+                            setKnowledgeQuery("");
+                            setSelectedNoteFolderId(null);
+                            setSelectedNoteId(null);
+                            setNotesCompactView("list");
+                            setNotesDrawerOpen(false);
+                          }}>{t("allNotes")}</button>
+                        </>
+                      ) : t("noStandaloneNotes")}
+                    </div>
+                  )}
                   {filteredStandaloneNotes.length > visibleNotes.length && <button type="button" className="library-show-more" onClick={() => setNoteVisibleLimit(value => value + 60)}>{t("showMoreLibraryItems").replace("{count}", String(filteredStandaloneNotes.length - visibleNotes.length))}</button>}
                 </div>
               </aside>
-              <main className={selectedNoteId && notes.some(note => note.id === selectedNoteId)
-                  ? "knowledge-note-editor knowledge-note-editor-active"
-                  : "knowledge-note-editor"}>
+              <button type="button" className="notes-workspace-resizer" role="separator" aria-orientation="vertical"
+                aria-label={t("resizeNotesSidebar")} aria-valuemin={252} aria-valuemax={480} aria-valuenow={Math.round(notesSidebarWidth)}
+                title={t("resizeNotesSidebar")} onPointerDown={beginNotesSidebarResize}
+                onPointerMove={moveNotesSidebarResize} onPointerUp={endNotesSidebarResize}
+                onPointerCancel={endNotesSidebarResize} onKeyDown={handleNotesSidebarResizeKey}/>
+              <main className={"knowledge-note-editor notes-workspace-editor" + (selectedNoteId && notes.some(note => note.id === selectedNoteId)
+                  ? " knowledge-note-editor-active"
+                  : "")}>
+                <div className="notes-editor-topbar">
+                  <button type="button" className="notes-back-button" aria-label={t("notes")} title={t("notes")}
+                    onClick={() => {
+                      if (selectedNoteIdRef.current) saveStandaloneNoteRef.current();
+                      if (window.matchMedia("(max-width: 759px)").matches) {
+                        setNotesCompactView("list");
+                        setNotesDrawerOpen(false);
+                      } else {
+                        setNotesDrawerOpen(value => !value);
+                      }
+                    }}>
+                    <ArrowLeft size={15}/><span>{t("notes")}</span>
+                  </button>
+                  <div className="notes-editor-topbar-copy">
+                    <strong>{selectedNoteId ? (notes.find(note => note.id === selectedNoteId)?.title || t("untitledNote")) : t("standaloneNotes")}</strong>
+                  </div>
+                  <button type="button" className="primary-button notes-save-compact"
+                    onClick={() => saveStandaloneNote()} disabled={!selectedNoteId || !notes.some(note => note.id === selectedNoteId)}>
+                    <Save size={14}/><span>{t("saveNote")}</span>
+                  </button>
+                </div>
+                <div className="notes-editor-scroll">
                 {selectedNoteId && notes.some(note => note.id === selectedNoteId) ? (
                   <>
                     <div className="knowledge-note-editor-heading">
@@ -3346,11 +3466,16 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                       pinOptions={pinReferenceOptions} noteOptions={noteReferenceOptions} pdfOptions={pdfReferenceOptions}
                       onOpenTag={openKnowledgeTag} onNavigatePinReference={openPinReference}
                       onNavigateNote={openStandaloneNote} onNavigatePDFReference={openPDFReference} tagOptions={knowledgeIndex.tags}/>
-                    <div className="knowledge-note-editor-actions">
-                      <span>{t("changesSavedOnSave")}</span>
-                      <button type="button" className="primary-button" onClick={() => saveStandaloneNote()}><Save size={14}/> {t("saveNote")}</button>
-                    </div>
                   </>
+                ) : notes.length > 0 ? (
+                  <div className="knowledge-note-empty knowledge-note-select-empty">
+                    <BookOpen size={28}/>
+                    <h2>{t("selectNotePrompt")}</h2>
+                    <button type="button" className="quiet-button notes-empty-browse"
+                      onClick={() => { setNotesCompactView("list"); setNotesDrawerOpen(true); }}>
+                      <BookOpen size={14}/>{t("browseNotes")}
+                    </button>
+                  </div>
                 ) : (
                   <div className="knowledge-note-empty">
                     <BookOpen size={28}/>
@@ -3359,6 +3484,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
                     <button type="button" className="primary-button" onClick={createStandaloneNote}><Plus size={14}/> {t("createFirstNote")}</button>
                   </div>
                 )}
+                </div>
               </main>
             </section>
           )}
@@ -3707,6 +3833,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
             marks={selectedMarks}
             onAddMark={mark => addMark(selectedFile.id, mark)}
             onUpdateMark={(id, patch) => updateMark(selectedFile.id, id, patch)}
+            onUpdateMarks={updates => updateMarks(selectedFile.id, updates)}
             onDeleteMark={id => deleteMark(selectedFile.id, id)}
             onDeleteAllMarks={() => deleteAllMarks(selectedFile.id)}
             onBack={() => { setIsAddingPin(false); setDialog(null); setMode("library"); }}
@@ -3850,6 +3977,7 @@ export function WorkspaceApp({ onReady }: { onReady?: () => void }) {
               </div>
               <button type="button" className="icon-button" onClick={() => setSettingsOpen(false)} aria-label={t("settingsClose")}><X size={18}/></button>
             </header>
+            {settingsLoadWarning && <p className="settings-drive-error settings-load-warning" role="status">{settingsLoadWarning}</p>}
             <div className="settings-section">
               <h3>{t("settingsLanguage")}</h3>
               <LanguageSwitcher language={language} onChange={setLanguage}/>

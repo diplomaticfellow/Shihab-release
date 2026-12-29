@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Shihab responsive layout fixture</title>
+  <link rel="stylesheet" href="/src/styles.css"/>
+  <link rel="stylesheet" href="/src/styles-polish.css"/>
+  <style>
+    .qa-screen { display:none; width:100%; height:100%; min-width:0; min-height:0; }
+    .qa-screen.active { display:block; }
+    .qa-screen.active.reader-shell { display:flex; }
+    .qa-fixture-copy { color:var(--shihab-text-secondary); font-size:12px; line-height:1.55; }
+    .qa-fixture-card { min-width:0; padding:12px; border:1px solid var(--shihab-border); border-radius:9px; background:var(--shihab-panel); }
+    .qa-fixture-page { width: min(100%, 620px); min-height:420px; margin:0 auto; padding:30px; background:#fff; color:#171717; }
+    .reader-content { min-width:0; }
+    .reader-page-count { white-space:nowrap; }
+  </style>
+</head>
+<body>
+  <main class="app-shell">
+    <section class="qa-screen library-page active" data-screen="library" aria-label="Library screen">
+      <header class="library-header">
+        <div class="library-brand brand-copy"><h1>Shihab</h1><p>PDF study workspace</p></div>
+        <div class="library-header-actions">
+          <div class="library-header-file-actions">
+            <button class="upload-button"><span>Import PDF</span></button>
+            <button class="backup-action-button upload-button"><span>Backup</span></button>
+            <button class="quiet-button">Restore backup</button>
+            <button class="quiet-button">Settings</button>
+            <button class="quiet-button">Search library</button>
+          </div>
+        </div>
+      </header>
+      <section class="dashboard-hero">
+        <div class="dashboard-hero-copy"><span class="dashboard-eyebrow">YOUR LIBRARY</span><h2>Read. Annotate. Connect.</h2><p>A focused place to study books and notes.</p></div>
+        <div class="dashboard-hero-visual">
+          <div class="dashboard-flow-card"><span class="dashboard-flow-icon">PDF</span><span><strong>Read and annotate</strong><small>Keep your sources together</small></span></div>
+          <div class="dashboard-flow-card"><span class="dashboard-flow-icon">Notes</span><span><strong>Connect ideas</strong><small>Build your knowledge graph</small></span></div>
+        </div>
+      </section>
+      <section class="dashboard-metrics">
+        <div class="qa-fixture-card"><strong>4</strong><span>Sources</span></div><div class="qa-fixture-card"><strong>8</strong><span>Pins</span></div>
+        <div class="qa-fixture-card"><strong>12</strong><span>Annotations</span></div><div class="qa-fixture-card"><strong>6</strong><span>Topics</span></div>
+      </section>
+      <nav class="workspace-nav"><button class="workspace-nav-item active"><span>Library</span></button><button class="workspace-nav-item"><span>Knowledge</span></button></nav>
+      <section class="library-section"><div class="section-heading"><h2>Your PDFs</h2><p>4 sources</p></div><div class="document-grid">
+        <button class="document-card"><strong>Book One</strong><span>PDF</span></button><button class="document-card"><strong>Book Two</strong><span>PDF</span></button><button class="document-card"><strong>Book Three</strong><span>PDF</span></button>
+      </div></section>
+    </section>
+
+    <section class="qa-screen knowledge-page knowledge-page-notes" data-screen="notes" aria-label="Standalone notes screen">
+      <header class="knowledge-header">
+        <button class="knowledge-back-button"><span>Library</span></button>
+        <div class="knowledge-heading-copy"><span>KNOWLEDGE</span><h1>Knowledge</h1><p>Notes, tags and connections</p></div>
+        <div class="knowledge-header-actions"><button class="global-search-button">Search</button><button class="settings-button">Settings</button></div>
+        <div class="knowledge-header-stats"><div><strong>4</strong><span>Tags</span></div><div><strong>6</strong><span>Notes</span></div></div>
+      </header>
+      <div class="knowledge-tabs"><button class="knowledge-tab">Tags &amp; backlinks</button><button class="knowledge-tab">Graph</button><button class="knowledge-tab active">Notes</button></div>
+      <div class="knowledge-notes-layout notes-workspace" data-compact-view="editor" data-drawer-open="false">
+        <aside class="knowledge-notes-sidebar notes-workspace-sidebar qa-fixture-card">
+          <div class="knowledge-notes-sidebar-heading">
+            <div><h2>Notes</h2><p>Standalone notes</p></div>
+            <button class="primary-button">New note</button>
+          </div>
+          <button type="button" class="notes-drawer-close" aria-label="Close">×</button>
+          <div class="note-folder-browser"><button class="quiet-button">All notes</button></div>
+          <div class="knowledge-search-controls"><input class="search-field" placeholder="Search notes"/></div>
+          <div class="knowledge-note-list">
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 1</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 2</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 3</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 4</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 5</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 6</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 7</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 8</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 9</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 10</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 11</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 12</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+          </div>
+        </aside>
+        <button type="button" class="notes-workspace-resizer" role="separator" aria-orientation="vertical"
+          aria-valuemin="252" aria-valuemax="480" aria-valuenow="320" aria-label="Resize Notes list"></button>
+        <section class="knowledge-note-editor notes-workspace-editor knowledge-note-editor-active qa-fixture-card">
+          <div class="notes-editor-topbar">
+            <button type="button" class="notes-back-button" aria-label="Notes">← Notes</button>
+            <div class="notes-editor-topbar-copy"><strong>Standalone note title</strong></div>
+            <button type="button" class="primary-button notes-save-compact">Save note</button>
+          </div>
+          <div class="notes-editor-scroll">
+          <div class="knowledge-note-editor-heading"><div><h2>Standalone note</h2><p>Last saved moments ago</p></div><div class="knowledge-note-header-actions"><button class="quiet-button">Rename</button><button class="danger-text-button">Delete</button></div></div>
+          <input class="knowledge-note-title-input" value="Standalone note title"/>
+          <div id="real-note-editor"></div>
+          <output id="editor-html" aria-live="polite"></output>
+          </div>
+          
+        </section>
+      </div>
+    </section>
+
+    <section class="qa-screen knowledge-page knowledge-page-graph" data-screen="graph" aria-label="Knowledge graph screen">
+      <header class="knowledge-header">
+        <button class="knowledge-back-button">Library</button>
+        <div class="knowledge-heading-copy"><span>KNOWLEDGE</span><h1>Knowledge graph</h1><p>Explore relationships between books, notes and tags.</p></div>
+        <div class="knowledge-header-actions"><button class="global-search-button">Search</button><button class="settings-button">Settings</button></div>
+        <div class="knowledge-header-stats"><div><strong>18</strong><span>Nodes</span></div><div><strong>24</strong><span>Connections</span></div></div>
+      </header>
+      <div class="knowledge-tabs"><button class="knowledge-tab">Tags &amp; backlinks</button><button class="knowledge-tab active">Graph</button><button class="knowledge-tab">Notes</button></div>
+      <section class="knowledge-graph-panel">
+        <div class="knowledge-graph-toolbar">
+          <label class="knowledge-graph-search"><span>Search</span><input placeholder="Find a book, note or tag"/></label>
+          <div class="knowledge-graph-zoom"><button aria-label="Zoom out">−</button><span>100%</span><button aria-label="Zoom in">+</button><button>Fit graph</button><button>Reset</button></div>
+        </div>
+        <div class="knowledge-graph-layout">
+          <div class="knowledge-graph-canvas">
+            <svg class="knowledge-graph-surface" viewBox="0 0 800 500" role="img" aria-label="Knowledge graph" preserveAspectRatio="xMidYMid meet">
+              <line x1="180" y1="160" x2="390" y2="250" stroke="#8492b4"/>
+              <line x1="390" y1="250" x2="620" y2="160" stroke="#8492b4"/>
+              <circle cx="180" cy="160" r="25" fill="#648CFF"/><circle cx="390" cy="250" r="25" fill="#F4D35E"/><circle cx="620" cy="160" r="25" fill="#B08CFF"/>
+              <text x="180" y="205" text-anchor="middle" fill="currentColor">Book</text><text x="390" y="295" text-anchor="middle" fill="currentColor">Pin</text><text x="620" y="205" text-anchor="middle" fill="currentColor">Tag</text>
+            </svg>
+            <div class="knowledge-graph-hint">Drag nodes · Scroll to zoom</div>
+          </div>
+          <aside class="knowledge-graph-settings">
+            <div class="knowledge-graph-settings-heading"><strong>Graph settings</strong><span>18 nodes</span></div>
+            <strong>Visible nodes</strong>
+            <label class="graph-toggle-row"><input type="checkbox" checked/> Books <small>4</small></label>
+            <label class="graph-toggle-row"><input type="checkbox" checked/> Notes <small>8</small></label>
+            <label class="graph-toggle-row"><input type="checkbox" checked/> Pins <small>6</small></label>
+            <div class="graph-settings-divider"></div>
+            <strong>Colours</strong>
+            <label class="graph-colour-row"><span>Books</span><input type="color" value="#648CFF"/></label>
+            <label class="graph-colour-row"><span>Notes</span><input type="color" value="#F0719B"/></label>
+            <details class="graph-tag-colour-settings"><summary>Tag colours</summary><div class="graph-tag-colour-list"><label class="graph-colour-row"><span>#study</span><input type="color" value="#B08CFF"/></label></div></details>
+            <button class="graph-reset-colours">Reset colours</button>
+            <div class="knowledge-graph-legend"><span>● Books</span><span>● Notes</span><span>● Tags</span></div>
+          </aside>
+        </div>
+      </section>
+    </section>
+
+    <section class="qa-screen reader-shell" data-screen="reader" aria-label="PDF reader screen">
+      <header class="reader-toolbar">
+        <button class="reader-back"><span>Library</span></button>
+        <div class="reader-title">A long scholarly PDF title that should wrap or truncate without displacing controls</div>
+        <div class="reader-controls">
+          <span class="reader-page-count">Page 12 / 240</span><span class="reader-control-divider"></span>
+          <button aria-label="Zoom out">−</button><span class="reader-zoom">100%</span><button aria-label="Zoom in">+</button>
+          <button aria-label="Night view">Night</button><button aria-label="Export">Export</button>
+          <button aria-label="Undo">Undo</button><button aria-label="Redo">Redo</button>
+          <button class="revision-toggle"><span>Revision guide</span></button><button class="add-pin-button">Add numbered pin</button>
+        </div>
+      </header>
+      <div class="annotation-toolbar">
+        <div class="annotation-tool-buttons">
+          <button class="annotation-tool"><span>Select</span></button><button class="annotation-tool"><span>Highlight</span></button><button class="annotation-tool"><span>Underline</span></button><button class="annotation-tool"><span>Bracket</span></button><button class="annotation-tool"><span>Text</span></button><button class="annotation-tool"><span>Image</span></button><button class="annotation-tool"><span>Area</span></button><button class="annotation-tool"><span>Memorise</span></button><button class="annotation-tool"><span>Stars</span></button>
+        </div>
+        <div class="annotation-colors">
+          <button class="annotation-color" aria-label="Blue"></button><button class="annotation-color" aria-label="Red"></button><button class="annotation-color" aria-label="Green"></button>
+          <div id="demo-picker" class="annotation-color-picker">
+            <button class="annotation-color-trigger" type="button" aria-label="Custom annotation colour" aria-expanded="false"><span class="annotation-color-current"></span>Palette</button>
+            <div class="annotation-color-popover" hidden><label><span>Spectrum</span><input type="color" value="#5577aa"/></label><label><span>HEX colour</span><input type="text" value="#5577aa"/></label></div>
+          </div>
+        </div>
+      </div>
+      <div class="reader-content">
+        <aside class="revision-sidebar"><div class="revision-sidebar-upper"><div class="revision-filter-list"><button class="revision-filter">Bookmarks</button><button class="revision-filter">Memorise</button><button class="revision-filter">Important</button></div></div><div class="revision-sidebar-results"><div class="revision-page-list"><button class="revision-page">Page 1</button><button class="revision-page">Page 4</button><button class="revision-page">Page 8</button></div></div></aside>
+        <div class="reader-page-workspace">
+          <div class="reader-scroll"><div class="qa-fixture-page"><h2>PDF page preview</h2><p>Scroll and annotate this document.</p></div></div>
+          <aside class="annotation-list-sidebar" data-empty="false" aria-label="Page 12 annotations">
+            <div class="annotation-list-heading"><strong>Page 12 annotations</strong><span>8</span></div>
+            <div class="annotation-list-items">
+              <div class="annotation-list-item"><button class="annotation-list-select">Highlight · opening definition</button><button aria-label="Delete annotation">×</button></div>
+              <div class="annotation-list-item"><button class="annotation-list-select">Underline · key condition</button><button aria-label="Delete annotation">×</button></div>
+              <div class="annotation-list-item"><button class="annotation-list-select">Bracket · explanation</button><button aria-label="Delete annotation">×</button></div>
+              <div class="annotation-list-item"><button class="annotation-list-select">Text · margin note</button><button aria-label="Delete annotation">×</button></div>
+              <div class="annotation-list-item"><button class="annotation-list-select">Important · reference</button><button aria-label="Delete annotation">×</button></div>
+              <div class="annotation-list-item"><button class="annotation-list-select">Pin · detailed note</button><button aria-label="Delete annotation">×</button></div>
+              <div class="annotation-list-item"><button class="annotation-list-select">Memorise · principle</button><button aria-label="Delete annotation">×</button></div>
+              <div class="annotation-list-item"><button class="annotation-list-select">Star · review this</button><button aria-label="Delete annotation">×</button></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+      <footer class="reader-footer"><span>12 pins · 8 marks</span><span>Scroll to navigate</span></footer>
+    </section>
+  </main>
+  <script>
+    const screen = new URLSearchParams(location.search).get("screen") || "library";
+    document.querySelectorAll("[data-screen]").forEach(element => element.classList.toggle("active", element.dataset.screen === screen));
+    const notesLayout = document.querySelector(".knowledge-notes-layout");
+    const notesBack = document.querySelector(".notes-back-button");
+    const drawerClose = document.querySelector(".notes-drawer-close");
+    notesBack?.addEventListener("click", () => {
+      if (innerWidth <= 759) {
+        notesLayout.dataset.compactView = "list";
+        notesLayout.dataset.drawerOpen = "false";
+      } else {
+        notesLayout.dataset.drawerOpen = notesLayout.dataset.drawerOpen === "true" ? "false" : "true";
+      }
+    });
+    drawerClose?.addEventListener("click", () => { notesLayout.dataset.drawerOpen = "false"; });
+    document.querySelectorAll(".knowledge-note-list-item").forEach(button => button.addEventListener("click", () => {
+      notesLayout.dataset.compactView = "editor";
+      notesLayout.dataset.drawerOpen = "false";
+    }));
+  </script>
+  <script type="module">
+    import React from "react";
+    import { createRoot } from "react-dom/client";
+    import { RichTextEditor } from "/src/components/RichTextEditor.tsx";
+    import { positionPopupWithinViewport } from "/src/utils/viewportPositioning.ts";
+    const editorRoot = document.querySelector("#real-note-editor");
+    createRoot(editorRoot).render(React.createElement(RichTextEditor, {
+      language: "en",
+      value: "<p>Select this complete phrase to test its font: Shihab font selection works.</p>",
+      editable: true,
+      className: "knowledge-standalone-editor",
+      onChange: html => { document.querySelector("#editor-html").textContent = html; }
+    }));
+    const picker = document.querySelector("#demo-picker");
+    const trigger = picker.querySelector(".annotation-color-trigger");
+    const panel = picker.querySelector(".annotation-color-popover");
+    document.body.append(panel);
+    panel.style.visibility = "hidden";
+
+    const positionPopover = () => {
+      const anchor = trigger.getBoundingClientRect();
+      const position = positionPopupWithinViewport(
+        { top: anchor.top, right: anchor.right, bottom: anchor.bottom },
+        { width: panel.offsetWidth || 220, height: panel.offsetHeight || panel.scrollHeight || 110 },
+        { width: window.innerWidth, height: window.innerHeight }
+      );
+      Object.assign(panel.style, {
+        position: "fixed", left: position.left + "px", top: position.top + "px",
+        right: "auto", bottom: "auto", insetInlineEnd: "auto",
+        boxSizing: "border-box", width: "max-content", minHeight: "0",
+        maxWidth: position.maxWidth + "px", maxHeight: position.maxHeight + "px", height: position.height + "px",
+        overflowX: "hidden", overflowY: "auto", zIndex: "1000"
+      });
+      panel.style.visibility = "visible";
+    };
+
+    const closePopup = () => {
+      panel.hidden = true;
+      panel.style.display = "none";
+      panel.style.visibility = "hidden";
+      trigger.setAttribute("aria-expanded", "false");
+    };
+    trigger.addEventListener("click", () => {
+      if (!panel.hidden) { closePopup(); return; }
+      panel.hidden = false;
+      panel.style.display = "grid";
+      trigger.setAttribute("aria-expanded", "true");
+      requestAnimationFrame(positionPopover);
+    });
+    window.addEventListener("resize", positionPopover);
+    document.addEventListener("scroll", positionPopover, true);
+    document.addEventListener("pointerdown", event => {
+      if (!picker.contains(event.target) && !panel.contains(event.target)) closePopup();
+    }, true);
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && !panel.hidden) closePopup();
+    });
+  </script></body>
+</html>

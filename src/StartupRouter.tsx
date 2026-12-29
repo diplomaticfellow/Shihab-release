@@ -12,6 +12,7 @@ import {
   setNativeLibraryRoot,
 } from "./utils/nativeLibrary";
 import { getTextDirection, savePreferredLanguage, type AppLanguage } from "./utils/preferences";
+import { fitNativeWindowToWorkArea } from "./utils/nativeWindowLayout";
 import { loadStartupConfig, saveStartupConfig, useStartupConfig, type StartupConfig } from "./utils/startupConfig";
 
 type StartupScreen = "onboarding" | "splash" | "workspace";
@@ -309,6 +310,11 @@ function SplashScreen({ language }: { language: AppLanguage }) {
 }
 
 export default function StartupRouter() {
+  useEffect(() => {
+    if (!isNativeDesktop()) return;
+    void fitNativeWindowToWorkArea();
+  }, []);
+
   const [config, setConfig] = useStartupConfig();
   const [screen, setScreen] = useState<StartupScreen>(() => loadStartupConfig().onboardingCompleted ? "splash" : "onboarding");
   const [workspaceReady, setWorkspaceReady] = useState(false);

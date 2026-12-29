@@ -1940,7 +1940,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 @media (max-width: 900px) {
   .knowledge-header {
     grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: auto auto auto;
+    grid-template-rows: auto auto;
   }
   .knowledge-header > .knowledge-back-button { grid-column: 1; grid-row: 1 / span 2; }
   .knowledge-header > .knowledge-heading-copy { grid-column: 2; grid-row: 1; }
@@ -2586,12 +2586,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 
 /* Native full-spectrum picker dropdown with optional exact HEX entry. */
 .annotation-color-picker { position:relative; flex:0 0 auto; }
-.annotation-color-picker > summary {
+.annotation-color-picker > .annotation-color-trigger {
  display:inline-flex; width:34px; height:31px; align-items:center; justify-content:center; gap:5px;
- border:1px solid var(--shihab-border-strong,var(--border)); border-radius:7px;
- background:var(--shihab-panel,#141417); color:var(--shihab-text,#f4f4f5); cursor:pointer; list-style:none;
+ padding:0; border:1px solid var(--shihab-border-strong,var(--border)); border-radius:7px;
+ background:var(--shihab-panel,#141417); color:var(--shihab-text,#f4f4f5); cursor:pointer;
 }
-.annotation-color-picker > summary::-webkit-details-marker { display:none; }
+.annotation-color-picker > .annotation-color-trigger:hover,
+.annotation-color-picker > .annotation-color-trigger[aria-expanded="true"] {
+ border-color:var(--shihab-border-strong,var(--border)); background:var(--shihab-panel-hover,#1A1A20);
+}
 .annotation-color-current { width:12px; height:12px; border:1px solid rgba(255,255,255,.55); border-radius:50%; }
 .annotation-color-popover {
  position:absolute; z-index:60; inset-inline-end:0; top:calc(100% + 7px);
@@ -2640,27 +2643,1419 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 
 
-/* Native PDF extraction / Arabic OCR state. Keep this compact so the toolbar
-   does not push the reading controls off screen at narrower window widths. */
-.reader-index-status {
-  display:flex; align-items:center; justify-content:center; gap:7px;
-  flex:0 1 auto; min-width:0; max-width:230px; padding:5px 8px;
-  border:1px solid var(--shihab-border); border-radius:999px;
-  background:var(--shihab-panel); color:var(--shihab-text-secondary);
-  font-size:10px; line-height:1.25; white-space:nowrap;
+/* Responsive behaviour is based on each resizable workspace pane, not the
+   monitor width. Keep every action in the layout; controls wrap or scroll. */
+.library-page {
+  container-name: shihab-library;
+  container-type: inline-size;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: clip;
+  overflow-y: auto;
 }
-.reader-index-status > span { overflow:hidden; text-overflow:ellipsis; }
-.reader-index-status.indexed { color:#9ece6a; border-color:rgba(158,206,106,.28); }
-.reader-index-status.needs_ocr,.reader-index-status.failed { color:#e0af68; border-color:rgba(224,175,104,.3); }
-.reader-index-status.ocr_in_progress,.reader-index-status.indexing { color:#7aa2f7; border-color:rgba(122,162,247,.3); }
-.reader-index-status button {
-  flex:0 0 auto; padding:2px 6px; border:0; border-inline-start:1px solid var(--shihab-border);
-  background:transparent; color:inherit; font:inherit; cursor:pointer;
+.library-header,
+.library-header-actions,
+.library-header-file-actions,
+.workspace-nav,
+.library-section {
+  min-width: 0;
+  max-width: 100%;
 }
-.reader-index-status button:disabled { opacity:.55; cursor:default; }
-@media (max-width:900px) {
-  .reader-index-status { max-width:150px; font-size:9px; }
+.library-header-file-actions {
+  scrollbar-width: thin;
+  scrollbar-color: var(--shihab-text-muted) transparent;
 }
-@media (max-width:720px) {
-  .reader-index-status { max-width:120px; }
+.library-header-file-actions::-webkit-scrollbar {
+  display: block;
+  height: 6px;
+}
+.library-header-file-actions::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--shihab-text-muted);
+}
+@container shihab-library (max-width: 900px) {
+  .library-header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .library-header .library-brand {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+  .library-header-actions {
+    width: 100%;
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    margin: 0;
+  }
+  .library-header-file-actions {
+    width: 100%;
+    max-width: 100%;
+    flex: 0 1 auto;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 4px;
+  }
+  .dashboard-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .dashboard-hero-visual {
+    width: 100%;
+    min-height: 160px;
+  }
+  .dashboard-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .workspace-nav {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .workspace-nav-item {
+    min-width: 0;
+    flex: 1 1 160px;
+    justify-content: center;
+  }
+  .section-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+}
+@container shihab-library (max-width: 560px) {
+  .library-page {
+    padding-inline: 12px;
+  }
+  .library-header-actions,
+  .library-header-file-actions {
+    width: 100%;
+    max-width: 100%;
+  }
+  .library-header-file-actions > * {
+    flex: 0 0 auto;
+  }
+  .dashboard-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .workspace-nav-item {
+    flex: 1 1 130px;
+  }
+  .library-section {
+    padding: 12px;
+  }
+}
+
+/* Notes becomes a page-flow layout when the window is narrow. The note list,
+   editor, toolbar and Save action remain reachable by vertical scrolling. */
+.knowledge-page {
+  min-width: 0;
+  max-width: 100%;
+  scrollbar-gutter: stable;
+}
+.knowledge-page.knowledge-page-notes {
+  min-height: 0;
+  overflow-x: clip;
+  overflow-y: auto;
+}
+.knowledge-page.knowledge-page-notes > .knowledge-notes-layout {
+  min-width: 0;
+  max-width: 100%;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar,
+.knowledge-page.knowledge-page-notes .knowledge-note-editor {
+  min-width: 0;
+  max-width: 100%;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-list,
+.knowledge-page.knowledge-page-notes .rich-editor-content {
+  scrollbar-gutter: stable;
+}
+@container shihab-knowledge (max-width: 720px) {
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout {
+    display: flex !important;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    overflow: visible;
+  }
+  .knowledge-page.knowledge-page-notes .knowledge-notes-sidebar {
+    width: 100%;
+    max-height: min(38dvh, 340px) !important;
+    overflow: visible !important;
+  }
+  .knowledge-page.knowledge-page-notes .knowledge-note-list {
+    max-height: 220px;
+    overflow-y: auto !important;
+  }
+  .knowledge-page.knowledge-page-notes .knowledge-note-editor {
+    width: 100%;
+    height: auto;
+    min-height: 360px;
+    max-height: none;
+    overflow: visible;
+  }
+  .knowledge-page.knowledge-page-notes .knowledge-note-header-actions,
+  .knowledge-page.knowledge-page-notes .knowledge-note-editor-actions {
+    flex-wrap: wrap;
+  }
+  .knowledge-page.knowledge-page-notes .knowledge-note-editor-actions > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .knowledge-page.knowledge-page-notes .knowledge-standalone-editor .rich-editor-toolbar {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .knowledge-page.knowledge-page-notes .knowledge-standalone-editor .rich-editor-font-select {
+    max-width: 100%;
+    min-width: 0;
+  }
+}
+
+/* PDF reader toolbars and the revision guide adapt to the reader's own width.
+   This also handles a snapped window on a wide external monitor. */
+.reader-shell {
+  container-name: shihab-reader;
+  container-type: inline-size;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: clip;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.reader-toolbar {
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.reader-title {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+.reader-controls {
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+  justify-content: flex-end;
+}
+.annotation-toolbar {
+  min-width: 0;
+  max-width: 100%;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+.annotation-tool-buttons {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+}
+.annotation-tool,
+.annotation-tool span {
+  max-width: 100%;
+  white-space: normal;
+}
+.annotation-colors {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.pdf-text-format-tools {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.reader-content {
+  min-width: 0;
+  min-height: 0;
+}
+.reader-shortcut-panel {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.annotation-color-picker {
+  position: relative;
+  z-index: 200;
+}
+.annotation-color-popover {
+  z-index: 1000;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+@container shihab-reader (max-width: 1080px) {
+  .reader-controls {
+    width: 100%;
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+  }
+@container shihab-reader (max-width: 780px) {
+  .reader-toolbar {
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+  .reader-back {
+    flex: 0 0 auto;
+  }
+  .reader-back span {
+    display: inline !important;
+  }
+  .reader-title {
+    min-width: 0;
+    flex: 1 1 160px;
+    display: block;
+  }
+  .reader-controls {
+    width: 100%;
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  .reader-controls .revision-toggle span {
+    display: inline !important;
+  }
+  .annotation-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .annotation-tool-buttons {
+    width: 100%;
+    flex: 1 1 auto;
+  }
+  .annotation-colors {
+    width: 100%;
+    flex: 1 1 auto;
+  }
+  .reader-content {
+    flex-direction: column;
+  }
+  .revision-sidebar {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    max-height: clamp(150px, 32dvh, 280px);
+    flex: 0 0 auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--shihab-border);
+  }
+  .revision-sidebar-upper,
+  .revision-sidebar-results {
+    min-width: 0;
+    flex: 1 1 50%;
+  }
+  .revision-sidebar-results .revision-page-list {
+    max-height: 150px;
+  }
+  .reader-scroll {
+    min-width: 0;
+    min-height: 220px;
+  }
+}
+@container shihab-reader (max-width: 480px) {
+  .reader-title {
+    flex-basis: 100%;
+    order: 2;
+  }
+  .reader-controls {
+    order: 3;
+    gap: 5px;
+  }
+  .reader-controls .add-pin-button {
+    max-width: 100%;
+    margin-inline-start: 0;
+    white-space: normal;
+  }
+  .reader-page-count,
+  .reader-zoom {
+    min-width: 0;
+  }
+  .pdf-text-format-tools {
+    width: 100%;
+    padding: 7px 0 0;
+    border-left: 0;
+  }
+  .pdf-text-font-select,
+  .rich-editor-font-select {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+@media (max-height: 650px) {
+  .library-page,
+  .knowledge-page {
+    padding-block: 12px 18px;
+  }
+  .knowledge-graph-canvas {
+    min-height: 300px;
+  }
+  .reader-toolbar {
+    padding-block: 6px;
+  }
+  .reader-footer {
+    min-height: 30px;
+    flex-wrap: wrap;
+    padding-block: 5px;
+  }
+}
+
+
+/* Keep native and custom scroll surfaces discoverable when they overflow. */
+* {
+  scrollbar-width: thin;
+}
+.knowledge-tabs {
+  scrollbar-width: thin !important;
+}
+.knowledge-tabs::-webkit-scrollbar {
+  display: block !important;
+  height: 6px;
+}
+
+
+/* The reader title is important context. Keep it visible at every width;
+   ellipsis/wrapping is preferable to silently removing the document identity. */
+.reader-title {
+  display: block;
+  min-width: 0;
+}
+
+
+/* Keep the PDF title visible and reserve a dedicated row for all controls. */
+.reader-toolbar > .reader-title {
+  display: block !important;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.annotation-color-popover {
+  box-sizing: border-box;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.reader-toolbar {
+  display: grid !important;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+}
+.reader-toolbar > .reader-back {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+.reader-toolbar > .reader-title {
+  grid-column: 2;
+  grid-row: 1;
+  width: 100%;
+  max-width: 100%;
+  flex: none;
+}
+.reader-toolbar > .reader-controls {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  flex: none;
+  margin: 0;
+}
+@container shihab-reader (max-width: 780px) {
+  .reader-toolbar {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    gap: 7px 9px;
+    padding: 8px 9px;
+  }
+  .reader-toolbar > .reader-title {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-height: 1.4em;
+    width: 100%;
+    max-width: 100%;
+    font-size: 12px;
+  }
+  .reader-toolbar > .reader-controls {
+    grid-row: 3;
+  }
+}
+
+
+/* Standalone Notes: master-detail first, with a drawer and a strict
+   list/editor drill-down on narrow windows. */
+.knowledge-page.knowledge-page-notes {
+  display: flex !important; min-width: 0; min-height: 0; height: 100%;
+  flex-direction: column; overflow: hidden;
+}
+.knowledge-page.knowledge-page-notes > .knowledge-header {
+  flex: 0 0 auto; min-height: 0; padding-bottom: 10px;
+}
+.knowledge-page.knowledge-page-notes > .knowledge-header .knowledge-heading-copy p,
+.knowledge-page.knowledge-page-notes > .knowledge-header .knowledge-header-stats { display: none; }
+.knowledge-page.knowledge-page-notes > .knowledge-tabs {
+  flex: 0 0 auto; width: 100%; min-width: 0; overflow-x: auto; overflow-y: hidden;
+}
+.knowledge-page.knowledge-page-notes > .knowledge-notes-layout {
+  position: relative; display: grid !important; width: 100%; height: auto !important;
+  min-width: 0; min-height: 0; max-height: none; flex: 1 1 0;
+  grid-template-columns: minmax(270px,315px) minmax(0,1fr);
+  grid-template-rows: minmax(0,1fr); align-items: stretch; gap: 14px;
+  margin: 12px 0 0; padding: 0; overflow: hidden;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar {
+  display: flex; width: auto; min-width: 0; min-height: 0; max-height: none !important;
+  flex-direction: column; overflow: hidden !important; padding: 12px;
+  border: 1px solid var(--shihab-border); border-radius: 12px; background: var(--shihab-panel);
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading {
+  flex: 0 0 auto; align-items: center; gap: 8px; margin-bottom: 10px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading p,
+.knowledge-page.knowledge-page-notes .note-folder-browser .folder-browser-toolbar small { display: none; }
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading h2 { margin: 0; font-size: 16px; }
+.knowledge-page.knowledge-page-notes .note-folder-browser {
+  flex: 0 0 auto; min-width: 0; margin-bottom: 10px; padding: 8px;
+}
+.knowledge-page.knowledge-page-notes .note-folder-browser .folder-navigation {
+  max-height: 58px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
+}
+.knowledge-page.knowledge-page-notes .note-folder-card-grid {
+  max-height: min(18vh,150px) !important; overflow-y: auto !important;
+}
+.knowledge-page.knowledge-page-notes .knowledge-search-controls {
+  flex: 0 0 auto; min-width: 0; flex-wrap: wrap; gap: 7px; margin-bottom: 8px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-search-controls .knowledge-search { flex-basis: 100%; }
+.knowledge-page.knowledge-page-notes .knowledge-search-controls .library-sort-select {
+  width: 100%; max-width: none;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-list {
+  display: flex; min-height: 0 !important; max-height: none !important; flex: 1 1 0 !important;
+  flex-direction: column; overflow-x: hidden !important; overflow-y: auto !important;
+  overscroll-behavior-y: contain; scrollbar-gutter: stable;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-row {
+  display: flex; min-width: 0; flex: 0 0 auto; align-items: stretch; gap: 4px; padding: 3px 0;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-list-item {
+  display: grid !important; min-width: 0; min-height: 0; flex: 1 1 auto;
+  grid-template-columns: minmax(0,1fr) auto; grid-template-rows: auto auto;
+  align-items: baseline; column-gap: 8px; row-gap: 2px; padding: 9px 10px; text-align: start;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-list-item strong {
+  grid-column: 1; grid-row: 1; min-width: 0; overflow: hidden; font-size: 12px;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-list-item small {
+  grid-column: 2; grid-row: 1; white-space: nowrap; font-size: 10px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-list-item > span {
+  grid-column: 1 / -1; grid-row: 2; display: -webkit-box; min-width: 0; overflow: hidden;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 1; font-size: 11px;
+  line-height: 1.45; overflow-wrap: anywhere;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-menu-trigger { align-self: center; }
+.knowledge-page.knowledge-page-notes .knowledge-note-editor {
+  display: flex; min-width: 0; min-height: 0; height: 100%; max-height: none;
+  flex-direction: column; gap: 10px; overflow-x: hidden; overflow-y: auto;
+  overscroll-behavior-y: contain; scrollbar-gutter: stable;
+  padding: 14px clamp(14px,2vw,26px); border: 1px solid var(--shihab-border);
+  border-radius: 12px; background: var(--shihab-panel);
+}
+.notes-editor-topbar {
+  position: sticky; z-index: 4; top: -14px; display: flex; min-width: 0; min-height: 46px;
+  flex: 0 0 auto; align-items: center; gap: 10px; margin: -14px 0 4px; padding: 8px 0;
+  border-bottom: 1px solid var(--shihab-border); background: var(--shihab-panel);
+}
+.notes-back-button {
+  display: none; min-width: 0; min-height: 34px; align-items: center; gap: 6px;
+  padding: 0 9px; border: 1px solid var(--shihab-border); border-radius: 8px;
+  background: var(--shihab-panel-hover); color: var(--shihab-text);
+}
+.notes-editor-topbar-copy {
+  display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; gap: 1px;
+}
+.notes-editor-topbar-copy strong {
+  overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap;
+}
+.notes-editor-topbar-copy small {
+  overflow: hidden; color: var(--shihab-text-muted); font-size: 10px;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.notes-save-compact {
+  min-height: 34px; flex: 0 0 auto; gap: 6px; padding: 0 11px; white-space: nowrap;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-editor-heading {
+  display: flex; min-width: 0; flex-wrap: wrap; align-items: flex-start; gap: 8px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-editor-heading > div:first-child {
+  min-width: 0; flex: 1 1 220px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-editor-heading p {
+  margin: 2px 0 0; font-size: 11px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-header-actions {
+  min-width: 0; flex-wrap: wrap; gap: 6px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-header-actions button {
+  min-height: 32px; padding-inline: 8px; font-size: 11px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-citation-summary {
+  flex: 0 0 auto; padding-block: 7px; font-size: 11px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-title-input {
+  flex: 0 0 auto; min-height: 48px; font-size: clamp(20px,2vw,28px);
+}
+.knowledge-page.knowledge-page-notes .knowledge-standalone-editor {
+  display: flex; min-width: 0; min-height: 0; flex: 0 0 auto; flex-direction: column;
+}
+.knowledge-page.knowledge-page-notes .knowledge-standalone-editor .rich-editor-toolbar {
+  position: sticky; z-index: 3; top: 46px; flex-wrap: wrap;
+  max-width: 100%; overflow: visible; background: var(--shihab-panel);
+}
+.knowledge-page.knowledge-page-notes .knowledge-standalone-editor .rich-editor-content {
+  min-width: 0; min-height: 340px; max-width: 72ch; overflow: visible !important;
+  overflow-wrap: anywhere; scrollbar-gutter: auto;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-empty {
+  display: flex; min-width: 0; min-height: 220px; flex: 1 1 auto; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px; margin: auto; padding: 20px; text-align: center;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-empty h2 { margin: 0; font-size: 17px; }
+.knowledge-page.knowledge-page-notes .knowledge-note-empty p {
+  max-width: 42ch; margin: 0; color: var(--shihab-text-secondary); font-size: 12px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-empty .notes-empty-browse { min-height: 36px; }
+.knowledge-page.knowledge-page-notes .knowledge-note-editor-actions { display: none !important; }
+@media (max-width: 1099px) {
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout { grid-template-columns: minmax(0,1fr); }
+  .knowledge-page.knowledge-page-notes .knowledge-notes-sidebar { display: none !important; }
+  .knowledge-page.knowledge-page-notes .knowledge-note-editor { width: 100%; max-width: none; }
+  .knowledge-page.knowledge-page-notes .notes-back-button { display: inline-flex; }
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout[data-drawer-open="true"] > .knowledge-notes-sidebar {
+    position: absolute; z-index: 30; inset-block: 0; inset-inline-start: 0;
+    display: flex !important; width: min(340px,88%); max-width: 100%; height: 100%;
+    box-shadow: 14px 0 38px rgba(0,0,0,.36);
+  }
+}
+@media (max-width: 759px) {
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout { display: block !important; }
+  .knowledge-page.knowledge-page-notes .knowledge-notes-sidebar,
+  .knowledge-page.knowledge-page-notes .knowledge-note-editor {
+    width: 100%; height: 100%; max-height: none; min-height: 0;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout[data-compact-view="list"] > .knowledge-notes-sidebar {
+    display: flex !important; position: relative; inset: auto; box-shadow: none;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout[data-compact-view="list"] > .knowledge-note-editor {
+    display: none !important;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout[data-compact-view="editor"] > .knowledge-notes-sidebar {
+    display: none !important;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout[data-compact-view="editor"] > .knowledge-note-editor {
+    display: flex !important; height: 100%;
+  }
+  .knowledge-page.knowledge-page-notes .knowledge-note-editor { padding: 10px 12px; }
+  .knowledge-page.knowledge-page-notes .notes-editor-topbar { top: -10px; margin: -10px 0 2px; }
+  .knowledge-page.knowledge-page-notes .knowledge-note-header-actions { width: 100%; }
+  .knowledge-page.knowledge-page-notes .knowledge-note-header-actions button { flex: 0 1 auto; }
+  .knowledge-page.knowledge-page-notes .knowledge-standalone-editor .rich-editor-content { min-height: 260px; }
+}
+@media (max-height: 650px) {
+  .knowledge-page.knowledge-page-notes .note-folder-browser { margin-bottom: 6px; }
+  .knowledge-page.knowledge-page-notes .knowledge-note-title-input { min-height: 40px; }
+  .knowledge-page.knowledge-page-notes .knowledge-standalone-editor .rich-editor-content { min-height: 220px; }
+}
+
+/* A scrollable, right-side page annotation dock preserves PDF page height. */
+.reader-page-workspace {
+  display: flex; min-width: 0; min-height: 0; flex: 1 1 0; overflow: hidden;
+}
+.reader-page-workspace > .reader-scroll { min-width: 0; min-height: 0; flex: 1 1 0; }
+.reader-page-workspace > .annotation-list-sidebar {
+  display: flex; width: clamp(150px,19vw,225px); min-width: 0; max-width: 31%;
+  min-height: 0; flex: 0 0 clamp(150px,19vw,225px); flex-direction: column;
+  gap: 9px; overflow: hidden; padding: 10px;
+  border-inline-start: 1px solid var(--shihab-border); background: var(--shihab-panel);
+}
+.annotation-list-sidebar .annotation-list-heading {
+  display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between;
+  gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--shihab-border);
+}
+.annotation-list-sidebar .annotation-list-heading strong {
+  min-width: 0; font-size: 11px; line-height: 1.4;
+}
+.annotation-list-sidebar .annotation-list-heading span { flex: 0 0 auto; color: var(--shihab-text-muted); font-size: 11px; }
+.annotation-list-sidebar .annotation-list-items {
+  display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; gap: 6px;
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable;
+}
+.annotation-list-sidebar .annotation-list-item {
+  display: grid; min-width: 0; flex: 0 0 auto;
+  grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 4px;
+}
+.annotation-list-sidebar .annotation-list-item > button {
+  min-width: 0; min-height: 34px; padding: 6px; overflow-wrap: anywhere;
+}
+.annotation-list-sidebar .annotation-list-select { text-align: start; white-space: normal; line-height: 1.4; }
+@container shihab-reader (max-width: 780px) {
+  .reader-page-workspace > .annotation-list-sidebar { width: 150px; flex-basis: 150px; padding: 7px; }
+}
+@container shihab-reader (max-width: 480px) {
+  .reader-page-workspace > .annotation-list-sidebar { width: 132px; flex-basis: 132px; padding: 6px; }
+  .annotation-list-sidebar .annotation-list-item > button { min-height: 30px; padding: 4px; font-size: 10px; }
+}
+
+
+/* Notes drawer controls stay reachable while the tablet list is overlaid. */
+.knowledge-notes-sidebar-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+.notes-drawer-close {
+  display: none;
+  min-width: 34px;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--shihab-border);
+  border-radius: 8px;
+  background: var(--shihab-panel-hover);
+  color: var(--shihab-text);
+}
+.note-filter-empty {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+}
+.note-filter-empty .quiet-button {
+  min-height: 32px;
+}
+@media (max-width: 1099px) {
+  .knowledge-page.knowledge-page-notes .notes-drawer-close {
+    display: inline-flex;
+  }
+}
+@media (max-width: 759px) {
+  .knowledge-page.knowledge-page-notes .notes-drawer-close {
+    display: none;
+  }
+}
+
+
+/* The Notes sidebar heading is a real two-column row: title on the left,
+   actions on the right. Without this flex row, the title text can cover the
+   drawer close control when the list is opened on a tablet. */
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading > div:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-actions {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.knowledge-page.knowledge-page-notes .notes-drawer-close {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 34px;
+  pointer-events: auto;
+}
+.knowledge-page.knowledge-page-notes .notes-back-button {
+  position: relative;
+  z-index: 5;
+  flex: 0 0 auto;
+  pointer-events: auto;
+}
+@media (max-height: 360px) {
+  .knowledge-page.knowledge-page-notes > .knowledge-header {
+    min-height: 42px;
+    gap: 4px;
+    padding: 5px 9px;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-header .knowledge-back-button {
+    display: none;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-header .knowledge-heading-copy > span,
+  .knowledge-page.knowledge-page-notes > .knowledge-header .knowledge-heading-copy p {
+    display: none;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-header .knowledge-heading-copy h1 {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.2;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-header .knowledge-header-actions {
+    gap: 4px;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-header .knowledge-header-actions button {
+    min-height: 28px;
+    padding: 0 7px;
+    font-size: 10px;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-tabs {
+    min-height: 32px;
+    gap: 3px;
+    padding: 2px 0;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-tabs .knowledge-tab {
+    min-height: 28px;
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout {
+    margin-top: 4px;
+  }
+  .knowledge-page.knowledge-page-notes .notes-editor-topbar {
+    top: 0;
+    margin: 0 0 4px;
+  }
+}
+
+
+/* Keep drawer actions in a separate grid column so long note labels can
+   never overlap the close button or intercept its pointer events. */
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading {
+  display: grid !important;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  justify-content: initial;
+  gap: 8px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading > div:first-child {
+  min-width: 0;
+  overflow: hidden;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-actions {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  background: var(--shihab-panel);
+}
+.knowledge-page.knowledge-page-notes .notes-drawer-close {
+  position: relative;
+  z-index: 21;
+  display: inline-flex;
+  flex: 0 0 34px;
+  pointer-events: auto;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-list > .knowledge-note-row {
+  content-visibility: visible !important;
+  contain: none !important;
+  pointer-events: auto !important;
+}
+.knowledge-page.knowledge-page-notes .knowledge-note-row > .knowledge-note-list-item {
+  position: relative;
+  z-index: 1;
+  content-visibility: visible !important;
+  pointer-events: auto !important;
+}
+
+
+/* Tablet and narrow Notes use one scroll surface for the whole list pane.
+   The nested list scrollbar can collapse to zero height when the folder/search
+   chrome consumes the remaining space, leaving visible rows without hit targets. */
+@media (max-width: 1099px) {
+  .knowledge-page.knowledge-page-notes .knowledge-notes-sidebar {
+    min-height: 0;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+  }
+  .knowledge-page.knowledge-page-notes .knowledge-note-list {
+    display: flex;
+    min-height: auto !important;
+    height: auto !important;
+    max-height: none !important;
+    flex: 0 0 auto !important;
+    overflow: visible !important;
+    overscroll-behavior: auto;
+    scrollbar-gutter: auto;
+  }
+  .knowledge-page.knowledge-page-notes .knowledge-note-list > .knowledge-note-row {
+    position: relative;
+    flex: 0 0 auto;
+  }
+}
+
+/* Explicitly reserve room for the action cluster in the Notes drawer heading;
+   place it over a dedicated end-aligned area rather than beside expanding text. */
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading {
+  position: relative;
+  display: block !important;
+  min-height: 38px;
+  padding-inline-end: 122px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading > div:first-child {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-actions {
+  position: absolute !important;
+  z-index: 40 !important;
+  inset-inline-end: 0;
+  top: 50%;
+  display: flex !important;
+  width: 116px;
+  min-width: 116px;
+  justify-content: flex-end;
+  align-items: center;
+  transform: translateY(-50%);
+  background: var(--shihab-panel);
+  pointer-events: auto;
+}
+.knowledge-page.knowledge-page-notes .notes-drawer-close {
+  position: relative;
+  z-index: 41;
+  flex: 0 0 34px;
+  pointer-events: auto;
+}
+
+
+/* The title and description are non-interactive. Let pointer input pass through
+   their text box so the separate drawer-action overlay receives every click. */
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading > div:first-child,
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading > div:first-child * {
+  pointer-events: none !important;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-actions,
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-actions * {
+  pointer-events: auto !important;
+}
+
+
+/* The drawer close action is a direct child of the sidebar, not nested inside
+   the title row, so it has an independent hit target. */
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar {
+  position: relative;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading {
+  position: relative;
+  display: flex !important;
+  min-width: 0;
+  min-height: 38px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-inline-end: 46px;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading > div:first-child {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 130px;
+  overflow: hidden;
+  pointer-events: none !important;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading > div:first-child * {
+  pointer-events: none !important;
+}
+.knowledge-page.knowledge-page-notes .knowledge-notes-sidebar-heading > .primary-button {
+  position: relative;
+  z-index: 1;
+  flex: 0 1 auto;
+  pointer-events: auto;
+}
+.knowledge-page.knowledge-page-notes .notes-drawer-close {
+  position: absolute !important;
+  z-index: 1000 !important;
+  inset-inline-end: 10px;
+  top: 10px;
+  display: inline-flex;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto !important;
+}
+@media (max-width: 759px) {
+  .knowledge-page.knowledge-page-notes .notes-drawer-close {
+    display: none !important;
+  }
+}
+
+
+/* When the Notes list is opened as a tablet drawer, lift the whole sidebar
+   above the editor pane so its close control and list rows remain the top hit
+   targets even where the editor has sticky toolbars. */
+@media (max-width: 1099px) {
+  .knowledge-page.knowledge-page-notes > .knowledge-notes-layout[data-drawer-open="true"] > .knowledge-notes-sidebar {
+    z-index: 10000 !important;
+    isolation: isolate;
+  }
+}
+.knowledge-page.knowledge-page-notes .notes-drawer-close {
+  z-index: 10001 !important;
+}
+
+
+/* Keep an annotation rail present at all times, even on pages with no marks.
+   The scroll region therefore never gets narrower when the page changes. */
+.reader-page-workspace {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+}
+.reader-page-workspace > .reader-scroll {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+  width: 0;
+  max-width: none;
+}
+.reader-page-workspace > .annotation-list-sidebar {
+  display: flex;
+  box-sizing: border-box;
+  width: clamp(120px, 16vw, 190px);
+  min-width: 120px;
+  max-width: 190px;
+  min-height: 0;
+  flex: 0 0 clamp(120px, 16vw, 190px);
+}
+.reader-page-workspace > .annotation-list-sidebar[data-empty="true"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+.reader-page-workspace > .annotation-list-sidebar[data-empty="false"] {
+  visibility: visible;
+  pointer-events: auto;
+}
+@container shihab-reader (max-width: 780px) {
+  .reader-page-workspace > .annotation-list-sidebar {
+    width: 128px;
+    min-width: 128px;
+    flex-basis: 128px;
+    padding: 6px;
+  }
+}
+@container shihab-reader (max-width: 480px) {
+  .reader-page-workspace > .annotation-list-sidebar {
+    width: 116px;
+    min-width: 116px;
+    flex-basis: 116px;
+    padding: 5px;
+  }
+  .annotation-list-sidebar .annotation-list-item > button {
+    min-height: 28px;
+    padding: 3px;
+    font-size: 9px;
+  }
+}
+
+/* Notes is a real split workspace on wide screens and becomes a drawer on
+   tablet, then a single list/editor view on compact screens. Each pane owns
+   one scroll area so toolbars and note content no longer fight nested scroll. */
+.knowledge-page.knowledge-page-notes > .notes-workspace {
+  display: grid !important;
+  position: relative;
+  grid-template-columns: minmax(252px, var(--notes-sidebar-width, 320px)) 9px minmax(0, 1fr) !important;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
+  height: clamp(230px, calc(100dvh - 330px), 820px);
+  min-height: 230px;
+  max-height: calc(100dvh - 205px);
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid var(--shihab-border);
+  border-radius: 14px;
+  background: var(--shihab-panel);
+  box-shadow: 0 12px 32px rgba(0,0,0,.16);
+}
+.knowledge-page.knowledge-page-notes > .notes-workspace > .notes-workspace-sidebar {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1;
+  display: flex !important;
+  min-width: 0;
+  min-height: 0;
+  max-height: none !important;
+  height: 100%;
+  flex-direction: column;
+  gap: 10px;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding: 14px;
+  border: 0;
+  border-inline-end: 1px solid var(--shihab-border);
+  border-radius: 0;
+  background: var(--shihab-panel);
+}
+.notes-workspace-sidebar .knowledge-notes-sidebar-heading {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline-end: 0;
+}
+.notes-workspace-sidebar .knowledge-notes-sidebar-heading > div:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.notes-workspace-sidebar .knowledge-notes-sidebar-heading h2 {
+  margin: 0;
+  color: var(--shihab-text);
+  font-size: 14px;
+}
+.notes-workspace-sidebar .knowledge-notes-sidebar-heading p {
+  margin: 4px 0 0;
+  color: var(--shihab-text-secondary);
+  font-size: 10px;
+  line-height: 1.45;
+}
+.notes-workspace-sidebar .knowledge-notes-sidebar-heading .primary-button {
+  min-height: 34px;
+  flex: 0 0 auto;
+  padding-inline: 10px;
+}
+.notes-workspace-sidebar > .notes-drawer-close {
+  position: absolute !important;
+  z-index: 5;
+  inset-block-start: 12px;
+  inset-inline-end: 12px;
+  display: none;
+}
+.notes-workspace-sidebar .note-folder-browser {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--shihab-border);
+  border-radius: 10px;
+  background: var(--shihab-surface);
+}
+.notes-workspace-sidebar .note-folder-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 6px;
+  max-height: none !important;
+  overflow: visible !important;
+}
+.notes-workspace-sidebar .knowledge-search-controls {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+}
+.notes-workspace-sidebar .knowledge-search-controls .knowledge-search {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  flex-basis: auto;
+}
+.notes-workspace-sidebar .knowledge-search-controls .library-sort-select {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+.notes-workspace-sidebar .knowledge-note-list {
+  display: flex;
+  min-width: 0;
+  min-height: auto !important;
+  height: auto !important;
+  max-height: none !important;
+  flex: 0 0 auto !important;
+  flex-direction: column;
+  gap: 5px;
+  overflow: visible !important;
+}
+.notes-workspace-sidebar .knowledge-note-row {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr) 30px;
+  align-items: stretch;
+  gap: 4px;
+  padding: 2px 0;
+  content-visibility: visible !important;
+  contain: none !important;
+}
+.notes-workspace-sidebar .knowledge-note-list-item {
+  display: grid !important;
+  min-width: 0;
+  min-height: 52px;
+  grid-template-columns: minmax(0,1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: var(--shihab-surface);
+  color: var(--shihab-text);
+  text-align: start;
+  white-space: normal;
+  pointer-events: auto !important;
+}
+.notes-workspace-sidebar .knowledge-note-list-item.active {
+  border-color: var(--shihab-border-strong);
+  background: var(--shihab-panel-hover);
+}
+.notes-workspace-sidebar .knowledge-note-list-item strong {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notes-workspace-sidebar .knowledge-note-list-item small {
+  grid-column: 2;
+  grid-row: 1;
+  white-space: nowrap;
+  color: var(--shihab-text-muted);
+  font-size: 9px;
+}
+.notes-workspace-sidebar .knowledge-note-list-item > span {
+  display: -webkit-box;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--shihab-text-secondary);
+  font-size: 10px;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow-wrap: anywhere;
+}
+.notes-workspace-sidebar .knowledge-note-menu-trigger { align-self: center; }
+.notes-workspace-resizer {
+  position: relative;
+  z-index: 2;
+  grid-column: 2;
+  grid-row: 1;
+  display: block;
+  width: 9px;
+  min-width: 9px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+.notes-workspace-resizer::after {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 3px;
+  width: 2px;
+  background: transparent;
+  content: "";
+}
+.notes-workspace-resizer:hover::after,
+.notes-workspace-resizer:focus-visible::after { background: var(--shihab-border-strong); }
+.notes-workspace-resizer:focus-visible { outline: 2px solid var(--shihab-border-strong); outline-offset: -2px; }
+.knowledge-page.knowledge-page-notes > .notes-workspace > .notes-workspace-editor {
+  position: relative;
+  grid-column: 3;
+  grid-row: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden !important;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--shihab-panel);
+}
+.notes-workspace-editor > .notes-editor-topbar {
+  position: relative;
+  z-index: 4;
+  inset-block-start: auto;
+  display: flex;
+  min-width: 0;
+  min-height: 50px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--shihab-border);
+  border-radius: 0;
+  background: var(--shihab-panel);
+  box-shadow: none;
+}
+.notes-workspace-editor .notes-back-button { display: none; min-height: 34px; flex: 0 0 auto; }
+.notes-workspace-editor .notes-editor-topbar-copy { min-width: 0; flex: 1 1 auto; overflow: hidden; }
+.notes-workspace-editor .notes-editor-topbar-copy strong {
+  display: block;
+  overflow: hidden;
+  color: var(--shihab-text);
+  font-size: 12px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notes-workspace-editor .notes-save-compact { min-height: 34px; flex: 0 0 auto; }
+.notes-workspace-editor > .notes-editor-scroll {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding: clamp(14px, 2.2vw, 28px);
+}
+.notes-workspace-editor .knowledge-note-editor-heading {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.notes-workspace-editor .knowledge-note-editor-heading > div:first-child { min-width: 0; flex: 1 1 180px; }
+.notes-workspace-editor .knowledge-note-header-actions { display: flex; min-width: 0; flex-wrap: wrap; gap: 6px; }
+.notes-workspace-editor .knowledge-note-citation-summary { flex: 0 0 auto; }
+.notes-workspace-editor .knowledge-note-title-input { min-width: 0; flex: 0 0 auto; width: 100%; }
+.notes-workspace-editor .knowledge-standalone-editor {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: visible;
+}
+.notes-workspace-editor .knowledge-standalone-editor > .rich-editor-toolbar {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  overflow: visible;
+  background: var(--shihab-panel);
+}
+.notes-workspace-editor .knowledge-standalone-editor > .rich-editor-content-host { min-width: 0; flex: 1 1 auto; overflow: visible; }
+.notes-workspace-editor .knowledge-standalone-editor .rich-editor-content {
+  width: 100%;
+  min-width: 0;
+  min-height: 280px;
+  max-height: none;
+  height: auto;
+  overflow: visible !important;
+  overflow-wrap: anywhere;
+}
+.notes-workspace-editor .knowledge-note-empty { flex: 1 1 auto; }
+@media (max-width: 1099px) {
+  .knowledge-page.knowledge-page-notes > .notes-workspace {
+    display: grid !important;
+    grid-template-columns: minmax(0,1fr) !important;
+  }
+  .knowledge-page.knowledge-page-notes > .notes-workspace > .notes-workspace-resizer { display: none !important; }
+  .knowledge-page.knowledge-page-notes > .notes-workspace > .notes-workspace-editor { grid-column: 1; grid-row: 1; }
+  .knowledge-page.knowledge-page-notes > .notes-workspace > .notes-workspace-sidebar {
+    position: absolute;
+    z-index: 100;
+    inset-block: 0;
+    inset-inline-start: 0;
+    display: none !important;
+    width: min(360px, 88vw);
+    max-width: calc(100% - 28px);
+    height: 100%;
+    border-inline-end: 1px solid var(--shihab-border);
+    box-shadow: 18px 0 44px rgba(0,0,0,.35);
+  }
+  .knowledge-page.knowledge-page-notes > .notes-workspace[data-drawer-open="true"] > .notes-workspace-sidebar { display: flex !important; }
+  .notes-workspace-editor .notes-back-button { display: inline-flex; }
+  .notes-workspace-editor > .notes-editor-topbar { padding-inline: 12px; }
+}
+@media (max-width: 759px) {
+  .knowledge-page.knowledge-page-notes > .notes-workspace {
+    display: block !important;
+    height: clamp(230px, calc(100dvh - 270px), 720px);
+    min-height: 230px;
+  }
+  .knowledge-page.knowledge-page-notes > .notes-workspace > .notes-workspace-sidebar {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    border: 0;
+    box-shadow: none;
+  }
+  .knowledge-page.knowledge-page-notes > .notes-workspace[data-compact-view="list"] > .notes-workspace-sidebar { display: flex !important; }
+  .knowledge-page.knowledge-page-notes > .notes-workspace[data-compact-view="list"] > .notes-workspace-editor { display: none !important; }
+  .knowledge-page.knowledge-page-notes > .notes-workspace[data-compact-view="editor"] > .notes-workspace-sidebar { display: none !important; }
+  .knowledge-page.knowledge-page-notes > .notes-workspace[data-compact-view="editor"] > .notes-workspace-editor {
+    display: flex !important;
+    width: 100%;
+    height: 100%;
+  }
+  .notes-workspace-editor > .notes-editor-topbar { min-height: 46px; padding: 6px 9px; }
+  .notes-workspace-editor > .notes-editor-scroll { padding: 12px; }
+}
+
+/* Keep the annotation rail on the physical right edge in RTL. */
+.app-shell[dir="rtl"] .reader-page-workspace {
+  flex-direction: row-reverse;
 }

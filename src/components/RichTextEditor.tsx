@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { NoteReferenceMark, PinReferenceMark, PDFReferenceMark, StudyTagMark, FontFamilyMark, TextColorMark, decoratePlainHashtags, plainTextToRichHtml } from "./knowledgeMarks";
 import { FONT_FAMILY_OPTIONS } from "../utils/fontOptions";
+import { ANNOTATION_COLORS, HIGHLIGHT_DEFAULT_COLOR } from "../utils/annotationPalette";
 import { importCustomFontFile, loadRegisteredCustomFonts, type RegisteredCustomFont } from "../utils/fontRegistry";
 import { normalizeTag, type PDFReferenceOption, type PinReferenceOption, type TagSummary } from "../utils/knowledge";
 import type { NoteReferenceOption } from "../utils/standaloneNotes";
@@ -71,8 +72,11 @@ export function RichTextEditor({
   const [mention, setMention] = useState<MentionState | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [customFonts, setCustomFonts] = useState<RegisteredCustomFont[]>([]);
+  const [selectedFontFamily, setSelectedFontFamily] = useState("");
   const [fontImportError, setFontImportError] = useState("");
+  const [highlightColor, setHighlightColor] = useState<string>(HIGHLIGHT_DEFAULT_COLOR);
   const fontInputRef = useRef<HTMLInputElement | null>(null);
+  const fontSelectionRef = useRef<{ from: number; to: number } | null>(null);
 
   const setActiveMention = useCallback((next: MentionState | null) => {
     mentionRef.current = next;
@@ -179,7 +183,7 @@ export function RichTextEditor({
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
-      Highlight.configure({ multicolor: false }),
+      Highlight.configure({ multicolor: true }),
       Underline,
       StudyTagMark,
       PinReferenceMark,
@@ -265,7 +269,16 @@ export function RichTextEditor({
       onChange?.(current.getHTML());
       refreshMention(current);
     },
-    onSelectionUpdate: ({ editor: current }) => refreshMention(current)
+    onSelectionUpdate: ({ editor: current }) => {
+      const selection = current.state.selection;
+      // Preserve the most recent non-empty range. Native selects and colour
+      // inputs move focus outside ProseMirror before their change event fires.
+      if (!selection.empty) {
+        fontSelectionRef.current = { from: selection.from, to: selection.to };
+      }
+      setSelectedFontFamily(current.getAttributes("studyFontFamily").fontFamily || "");
+      refreshMention(current);
+    }
   });
 
   useEffect(() => { editorRef.current = editor; }, [editor]);
@@ -304,12 +317,35 @@ export function RichTextEditor({
         <ToolbarButton title={t("heading2")} active={editor.isActive("heading", { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}><Heading2 size={16}/></ToolbarButton>
         <ToolbarButton title={t("heading3")} active={editor.isActive("heading", { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}><Heading3 size={16}/></ToolbarButton>
         <select className="rich-editor-font-select" aria-label={t("fontFamily")} title={t("fontFamily")}
-          value={editor.getAttributes("studyFontFamily").fontFamily || ""}
-          onMouseDown={event => event.preventDefault()}
+          value={selectedFontFamily || editor.getAttributes("studyFontFamily").fontFamily || ""}
+          onMouseDown={() => {
+            const selection = editor.state.selection;
+            if (!selection.empty) fontSelectionRef.current = { from: selection.from, to: selection.to };
+          }}
+          onFocus={() => {
+            // Keyboard focus is the fallback. A mouse interaction captures the
+            // ProseMirror range before the native select moves focus away.
+            if (!fontSelectionRef.current && !editor.state.selection.empty) {
+              const selection = editor.state.selection;
+              fontSelectionRef.current = { from: selection.from, to: selection.to };
+            }
+          }}
           onChange={event => {
             const family = event.target.value;
-            if (family) editor.chain().focus().setMark("studyFontFamily", { fontFamily: family }).run();
-            else editor.chain().focus().unsetMark("studyFontFamily").run();
+            const selection = fontSelectionRef.current;
+            // Restore the ProseMirror range before applying the mark. Native
+            // selects move focus out of the editor and can collapse its live
+            // DOM selection, so use the last remembered non-empty text range.
+            if (selection && selection.to > selection.from) {
+              editor.commands.setTextSelection(selection);
+            }
+            if (family) editor.chain().setMark("studyFontFamily", { fontFamily: family }).run();
+            else editor.chain().unsetMark("studyFontFamily").run();
+            // Put the caret back inside the formatted range so the selector
+            // continues to reflect the font at the current insertion point.
+            editor.commands.focus(selection && selection.to > selection.from ? selection.from + 1 : undefined);
+            setSelectedFontFamily(family);
+            fontSelectionRef.current = null;
           }}>
           <option value="">{t("defaultFont")}</option>
           <optgroup label={t("englishFonts")}>{FONT_FAMILY_OPTIONS.filter(option=>option.group==="english").map(option =>
@@ -342,7 +378,22 @@ export function RichTextEditor({
         <ToolbarButton title={t("italic")} active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic size={15}/></ToolbarButton>
         <ToolbarButton title={t("underline")} active={editor.isActive("underline")} onClick={() => editor.chain().focus().toggleUnderline().run()}><UnderlineIcon size={15}/></ToolbarButton>
         <ToolbarButton title={t("strikethrough")} active={editor.isActive("strike")} onClick={() => editor.chain().focus().toggleStrike().run()}><Strikethrough size={15}/></ToolbarButton>
-        <ToolbarButton title={t("highlight")} active={editor.isActive("highlight")} onClick={() => editor.chain().focus().toggleHighlight().run()}><Highlighter size={15}/></ToolbarButton>
+        <div className="rich-editor-highlight-control" role="group" aria-label={t("highlightColour")}>
+          <ToolbarButton title={t("highlight")} active={editor.isActive("highlight")} onClick={() => editor.chain().focus().toggleHighlight({ color: highlightColor }).run()}><Highlighter size={15}/></ToolbarButton>
+          <div className="rich-editor-highlight-swatches">
+            {ANNOTATION_COLORS.map(color => <button key={color} type="button"
+              className={editor.isActive("highlight", { color }) ? "active" : ""}
+              style={{ backgroundColor: color }}
+              aria-label={t("chooseHighlightColour") + " " + color}
+              aria-pressed={editor.isActive("highlight", { color })}
+              title={color}
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => {
+                setHighlightColor(color);
+                editor.chain().focus().setHighlight({ color }).run();
+              }}/>)}
+          </div>
+        </div>
         <ToolbarButton title={t("quote")} active={editor.isActive("blockquote")} onClick={() => editor.chain().focus().toggleBlockquote().run()}><Quote size={15}/></ToolbarButton>
         <span className="rich-editor-divider"/>
         <ToolbarButton title={t("bulletedList")} active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()}><List size={15}/></ToolbarButton>

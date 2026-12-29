@@ -23,6 +23,12 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - name: Install the isolated browser-test runner
+        run: npm install --no-save --package-lock=false @playwright/test@1.66.1
+      - name: Install Chromium for responsive layout checks
+        run: npx playwright install --with-deps chromium
+      - name: Test responsive desktop layouts and interactions
+        run: npm run test:responsive
       - name: Benchmark disposable library scale fixtures
         run: npm run benchmark:library
 
@@ -72,10 +78,10 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
       - run: npm ci
-      - name: Validate Microsoft Store MSIX packaging script syntax and native engine staging
+      - name: Validate Microsoft Store MSIX packaging script syntax and PDF runtime staging
         shell: pwsh
         run: |
-          foreach ($scriptPath in @("scripts/package-msix.ps1", "scripts/prepare-search-engines.ps1")) {
+          foreach ($scriptPath in @("scripts/package-msix.ps1", "scripts/prepare-pdf-runtime.ps1")) {
             $tokens = $null
             $parseErrors = $null
             [System.Management.Automation.Language.Parser]::ParseFile(
@@ -130,18 +136,12 @@ jobs:
             }
             $requiredNativeEntries = @(
               "resources/native/pdfium/pdfium.dll",
-              "resources/native/tesseract/tesseract.exe",
-              "resources/native/tesseract/tessdata/ara.traineddata",
-              "resources/native/tesseract/tessdata/eng.traineddata",
-              "resources/native/pdfium/THIRD_PARTY_NOTICES/PDFium-LICENSE",
-              "resources/native/pdfium/THIRD_PARTY_NOTICES/tesseract-LICENSE",
-              "resources/native/pdfium/THIRD_PARTY_NOTICES/tessdata_fast-LICENSE",
-              "resources/native/pdfium/THIRD_PARTY_NOTICES/tesseract-5.5.6.spdx.json"
+              "resources/native/pdfium/THIRD_PARTY_NOTICES/PDFium-LICENSE"
             )
             foreach ($entryPath in $requiredNativeEntries) {
               $entry = $archive.GetEntry($entryPath)
               if (-not $entry -or $entry.Length -le 0) {
-                throw "Store MSIX is missing native PDF/OCR resource: $entryPath"
+                throw "Store MSIX is missing native PDF resource: $entryPath"
               }
             }
           }
