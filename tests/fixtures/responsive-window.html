@@ -57,32 +57,43 @@
         <div class="knowledge-header-stats"><div><strong>4</strong><span>Tags</span></div><div><strong>6</strong><span>Notes</span></div></div>
       </header>
       <div class="knowledge-tabs"><button class="knowledge-tab">Tags &amp; backlinks</button><button class="knowledge-tab">Graph</button><button class="knowledge-tab active">Notes</button></div>
-      <div class="knowledge-notes-layout">
+      <div class="knowledge-notes-layout" data-compact-view="editor" data-drawer-open="false">
         <aside class="knowledge-notes-sidebar qa-fixture-card">
-          <div class="knowledge-notes-sidebar-heading"><h2>Notes</h2><p>Standalone notes</p></div>
+          <div class="knowledge-notes-sidebar-heading">
+            <div><h2>Notes</h2><p>Standalone notes</p></div>
+            <div class="knowledge-notes-sidebar-actions">
+              <button class="primary-button">New note</button>
+              <button type="button" class="notes-drawer-close" aria-label="Close">×</button>
+            </div>
+          </div>
           <div class="note-folder-browser"><button class="quiet-button">All notes</button></div>
           <div class="knowledge-search-controls"><input class="search-field" placeholder="Search notes"/></div>
           <div class="knowledge-note-list">
-            <button class="knowledge-note-list-item"><strong>Study note 1</strong><small>Edited recently</small></button>
-            <button class="knowledge-note-list-item"><strong>Study note 2</strong><small>Edited recently</small></button>
-            <button class="knowledge-note-list-item"><strong>Study note 3</strong><small>Edited recently</small></button>
-            <button class="knowledge-note-list-item"><strong>Study note 4</strong><small>Edited recently</small></button>
-            <button class="knowledge-note-list-item"><strong>Study note 5</strong><small>Edited recently</small></button>
-            <button class="knowledge-note-list-item"><strong>Study note 6</strong><small>Edited recently</small></button>
-            <button class="knowledge-note-list-item"><strong>Study note 7</strong><small>Edited recently</small></button>
-            <button class="knowledge-note-list-item"><strong>Study note 8</strong><small>Edited recently</small></button>
-            <button class="knowledge-note-list-item"><strong>Study note 9</strong><small>Edited recently</small></button>
-            <button class="knowledge-note-list-item"><strong>Study note 10</strong><small>Edited recently</small></button>
-            <button class="knowledge-note-list-item"><strong>Study note 11</strong><small>Edited recently</small></button>
-            <button class="knowledge-note-list-item"><strong>Study note 12</strong><small>Edited recently</small></button>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 1</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 2</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 3</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 4</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 5</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 6</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 7</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 8</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 9</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 10</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 11</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
+            <div class="knowledge-note-row"><button class="knowledge-note-list-item"><strong>Study note 12</strong><span>A concise preview of the note content.</span><small>Edited recently</small></button><button class="action-menu-trigger knowledge-note-menu-trigger" aria-label="Note actions">⋮</button></div>
           </div>
         </aside>
         <section class="knowledge-note-editor knowledge-note-editor-active qa-fixture-card">
+          <div class="notes-editor-topbar">
+            <button type="button" class="notes-back-button" aria-label="Notes">← Notes</button>
+            <div class="notes-editor-topbar-copy"><strong>Standalone note title</strong></div>
+            <button type="button" class="primary-button notes-save-compact">Save note</button>
+          </div>
           <div class="knowledge-note-editor-heading"><div><h2>Standalone note</h2><p>Last saved moments ago</p></div><div class="knowledge-note-header-actions"><button class="quiet-button">Rename</button><button class="danger-text-button">Delete</button></div></div>
           <input class="knowledge-note-title-input" value="Standalone note title"/>
           <div id="real-note-editor"></div>
           <output id="editor-html" aria-live="polite"></output>
-          <div class="knowledge-note-editor-actions"><span>Changes save automatically.</span><button class="primary-button">Save note</button></div>
+          
         </section>
       </div>
     </section>
@@ -154,7 +165,22 @@
       </div>
       <div class="reader-content">
         <aside class="revision-sidebar"><div class="revision-sidebar-upper"><div class="revision-filter-list"><button class="revision-filter">Bookmarks</button><button class="revision-filter">Memorise</button><button class="revision-filter">Important</button></div></div><div class="revision-sidebar-results"><div class="revision-page-list"><button class="revision-page">Page 1</button><button class="revision-page">Page 4</button><button class="revision-page">Page 8</button></div></div></aside>
-        <div class="reader-scroll"><div class="qa-fixture-page"><h2>PDF page preview</h2><p>Scroll and annotate this document.</p></div></div>
+        <div class="reader-page-workspace">
+          <div class="reader-scroll"><div class="qa-fixture-page"><h2>PDF page preview</h2><p>Scroll and annotate this document.</p></div></div>
+          <aside class="annotation-list-sidebar" aria-label="Page 12 annotations">
+            <div class="annotation-list-heading"><strong>Page 12 annotations</strong><span>8</span></div>
+            <div class="annotation-list-items">
+              <div class="annotation-list-item"><button class="annotation-list-select">Highlight · opening definition</button><button aria-label="Delete annotation">×</button></div>
+              <div class="annotation-list-item"><button class="annotation-list-select">Underline · key condition</button><button aria-label="Delete annotation">×</button></div>
+              <div class="annotation-list-item"><button class="annotation-list-select">Bracket · explanation</button><button aria-label="Delete annotation">×</button></div>
+              <div class="annotation-list-item"><button class="annotation-list-select">Text · margin note</button><button aria-label="Delete annotation">×</button></div>
+              <div class="annotation-list-item"><button class="annotation-list-select">Important · reference</button><button aria-label="Delete annotation">×</button></div>
+              <div class="annotation-list-item"><button class="annotation-list-select">Pin · detailed note</button><button aria-label="Delete annotation">×</button></div>
+              <div class="annotation-list-item"><button class="annotation-list-select">Memorise · principle</button><button aria-label="Delete annotation">×</button></div>
+              <div class="annotation-list-item"><button class="annotation-list-select">Star · review this</button><button aria-label="Delete annotation">×</button></div>
+            </div>
+          </aside>
+        </div>
       </div>
       <footer class="reader-footer"><span>12 pins · 8 marks</span><span>Scroll to navigate</span></footer>
     </section>
@@ -162,6 +188,22 @@
   <script>
     const screen = new URLSearchParams(location.search).get("screen") || "library";
     document.querySelectorAll("[data-screen]").forEach(element => element.classList.toggle("active", element.dataset.screen === screen));
+    const notesLayout = document.querySelector(".knowledge-notes-layout");
+    const notesBack = document.querySelector(".notes-back-button");
+    const drawerClose = document.querySelector(".notes-drawer-close");
+    notesBack?.addEventListener("click", () => {
+      if (innerWidth <= 759) {
+        notesLayout.dataset.compactView = "list";
+        notesLayout.dataset.drawerOpen = "false";
+      } else {
+        notesLayout.dataset.drawerOpen = notesLayout.dataset.drawerOpen === "true" ? "false" : "true";
+      }
+    });
+    drawerClose?.addEventListener("click", () => { notesLayout.dataset.drawerOpen = "false"; });
+    document.querySelectorAll(".knowledge-note-list-item").forEach(button => button.addEventListener("click", () => {
+      notesLayout.dataset.compactView = "editor";
+      notesLayout.dataset.drawerOpen = "false";
+    }));
   </script>
   <script type="module">
     import React from "react";
